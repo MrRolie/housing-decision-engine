@@ -467,8 +467,8 @@ path, which the report stamps "not a forecast"):
   `min(annual_hazard × tilt, 1)` — `tilt` = the path scenario's `drawdown_weight_tilt`
   row, 1 without a prior — the value drops by `severity = min(severity_mean · exp(σ_s z − σ_s²/2), 1)`.
   For a house the drop hits both the maintenance base and the terminal value; for a
-  condo the terminal value. More than one drawdown can occur on a path. The central
-  line prices this channel's expected loss and no crash in any year (above).
+  condo the terminal value. More than one drawdown can occur on a path.
+  The central line prices this channel's expected loss and no crash in any year (above).
   The uniform and `z` are the PATH's, shared by every owned option: one housing market. Each
   option still applies its OWN hazard, tilt, `severity_mean` and `severity_vol` to them, so
   options with the same EFFECTIVE hazard (`annual_hazard × tilt`) crash in the same years, and

@@ -296,6 +296,13 @@ scope.
 `examples/showcase_demographic_prior.yaml` goes from house by $4,135 (`disagreement`, rent 44%) to rent by
 $4,740 (`tie`, rent 44%). Its rent crossing moves from $2,298/mo to $2,421/mo.
 
+**The uncertainty-surface fixture's winner moves too, and only with both rules.** It states a crash hazard and a
+reset. Today it prints rent by $31,349, `disagreement`, with the condo at 57%. With the crash alone its rent stays
+priced at the sitting tenancy and the best guess is rent by $68,621. With both it prints the condo by $47,392, `tie`,
+at 57%, and rent's total goes from $399,507 to $525,284. The reversal register then reads differently: the winner
+flips from house to condo at 2.8652% on the renewal rate, and at 1.7975% on the contract rate, which no longer reverses
+nothing in its bracket.
+
 ## 4. The sibling: `rent.reset_hazard`
 
 The read-back says the central line prices a tenancy that never resets, while the futures draw the reset.
@@ -400,14 +407,14 @@ comment.
 
 The hazard config is P2 plus `condo.price_shock` at hazard 0.05, severity 0.2 (call it P2-5), or the showcase.
 
-| caller | today → with M (measured, except the last row, read from the code) |
+| caller | today → with M (measured) |
 |---|---|
 | central totals, P2-5 | condo $377,856 → $423,220; `terminal_equity_pv` −$204,176 → −$158,813; gap condo by $65,652 → by $20,289 |
 | `--sweep condo.price_shock.annual_hazard=0.01,0.05,0.2` (`sweep.py:415`) | flat at condo by $65,652, `no flip` → condo by $55,685, condo by $20,289, rent by $64,939, and a flip line |
 | `--break-even rent.monthly_rent`, `--break-even condo.value_growth_rate` | re-solved on the new line through the same call |
 | `--break-even condo.price_shock.annual_hazard=0:0.5` | `cheaper_throughout: condo` → a crossing at 7.70%, tie band 4.90%–11.12%. Without a bracket it still refuses (`only money and rate inputs get a default bracket`), today and after |
 | `--decompose`, showcase | identity holds: `all_frozen_deviation` 0.0, not refused. The market row goes from resolved +$11,747 to unresolved −$745 (SE 708); the leading channel from portfolio to population. This is the intended result: the market row now measures futures against the expected loss |
-| `--decompose`, P2-5 | identity holds (1.2e-10), market row resolved +$45,847 → unresolved +$545 (SE 1,085). The reversal register's exact crossing on `condo.mortgage_renewal_rates` moves from 7.3861% to 5.4598% |
+| `--decompose`, P2-5 | identity holds (5.8e-11), market row resolved +$45,847 → unresolved +$545 (SE 1,085). The reversal register's exact crossing on `condo.mortgage_renewal_rates` moves from 7.3861% to 5.4598% |
 | affordability, `years_*_exceeds`, `cash_year1`, `principal_year1` | unchanged, as §1.4 requires |
 | `unpriced.py:186` (qualifying-rate stress) | unchanged: it reads ratios |
 | `--crash-panel` | refuses a positive hazard as today (`hazard_wired`) |
@@ -415,7 +422,7 @@ The hazard config is P2 plus `condo.price_shock` at hazard 0.05, severity 0.2 (c
 | `_cumulative_cost_curves` (`story_plots.py:246-247`, `:302`) | a second home for the value path: under the prototype the showcase's curve ends at condo $518,779 against central $549,363, and house $514,644 against $542,237. M passes through it, so `tests/test_story_plots.py:173-181` holds as written. Its `paid` curves are present values, so a house's maintenance carries M there as well |
 | `story_plots.py:393, :415, :473`, `story_page.py` | read `compute_deterministic`; the showcase's story headline and rent crossing change as §3 says |
 | `story_plots.py:866`, act 4's `your assumption` line | no-crash value path with no prior. Its label must say it is before the expected loss when the option has a hazard. Checked in the rendered plot. The prior branch's `after one typical crash` is conditional and stays true |
-| `break_even.py:1509`, `monte_carlo` per-path `_financing_pv` | value-free or priced per path: not reached |
+| `break_even.py:1509`, `monte_carlo` per-path `_financing_pv` | not reached: `_financing_at_zero_value` is bit-identical with and without the hazard on P2-5, and the paths price their own value |
 
 ### 5.2 Sentences
 
@@ -456,7 +463,24 @@ at `docs/BOARD.md:459` becomes a landed line.
 
 ### 5.4 Tests and goldens that move
 
-**Pending.** The full suite under the prototype has not finished, so this list is not measured yet. Named so far, from reading the code and not from a run: `tests/test_events_one_world.py:639, :866`, `tests/test_story_plots.py:173-181` (holds as written), and the goldens `tests/fixtures/opted_out/{showcase_demographic_prior,uncertainty_surface,uncertainty_surface.decompose}.json`.
+Measured by running the whole suite under the crash rule, 29 failures of the 2,670 tests that exist before this
+change, and again under the crash and the reset. Each was read for why it fails. **None is a real break of the
+engine; every one is an intended move.** `tests/test_story_plots.py:173-181` holds as written. The goldens of the six
+hazard-free examples stay unregenerated and byte-identical.
+
+| test | why it moved | what it pins now |
+|---|---|---|
+| `tests/test_events_one_world.py`, eleven cases on the read-back lines and the contract's list | §1.7 and §4.2 replace both sentences | the new sentences, whole, through two helpers; `test_a_rate_prints_as_none_or_certain_only_when_it_is` also pins the chance by the horizon |
+| `tests/fixtures/opted_out/{showcase_demographic_prior,uncertainty_surface,uncertainty_surface.decompose}.json` | they state a hazard, and the fixture a reset | regenerated; §3 explains the moved verdicts |
+| `tests/test_rates.py`, the showcase's cheapest option | §3: house becomes rent | `rent` |
+| `tests/test_story_plots.py::test_verdict_numbers_match_rendered_result` | that spec's house states a hazard, so its $8,786 margin is 2.9% of its PV and inside the band | the tie title, still derived from the totals passed |
+| `tests/test_decomposition_run.py::TestThePublishedFigures`, five tests | §1.6, §4.1: the fixture's all-frozen run is now condo by $47,392 | the portfolio leads the level register at +$52,368 because the margin now runs through the best of the other two options; the tenancy's row is +$4,556; the gap is $96,106. The two tests whose witnesses stopped being witnesses take others: `economy` for a level inside its noise, the fixture at a rent of $1,000 for a resolved level with an unresolved share |
+| `tests/test_reversal_register.py`, thirteen tests | the fixture's winner is no longer rent, so its shape changed: the winner flips from house to condo at 2.8652%, not to rent at 1.6052%, the runner-up has two edges, and decisiveness has a crossing | the new figures. The shape the old tests relied on, rent ahead with the house reachable below, is pinned on the fixture at a rent of $1,000. **The contract rate now flips the winner**, at 1.7975%, so `test_the_contract_rate_alone_reverses_no_winner_anywhere_in_its_bracket` became `test_the_contract_rate_flips_the_winner_further_from_what_the_config_states` |
+| `test_no_spread`, `tests/test_decomposition_sentences.py`'s `no_spread_constant_below_zero` | `CRASH_EVERY_YEAR`'s best guess now equals every path, so its margin cannot be below zero. It stays in the test on the positive side | a prior with one drift in every scenario, `tests/fixtures/scenario_prior_one_drift.json`, is the negative witness: the best guess reads no prior, so the margin is one figure on every future and below zero |
+| `tests/test_decomposition_contract_doc.py::test_a_decisive_boundary_is_identified_on_the_option_its_sides_are_computed_from` | `DECISIVE_FOR_THE_HOUSE`'s winner changed | the witness at a house of $520,000 and a rent of $1,150, where rent wins and stays flat while the house's chance moves |
+| `ALL_OTHER`, `NEAR_NONE` and what reads them: `test_the_spread_keys_and_its_refusal`, `test_one_future_on_the_other_side_prints_the_table`, the `no_sign_variation` witness | they relied on a near-certain reset the best guess ignored; it now prices the reset, so the winner is cheapest on every path | the one-drift prior again: the condo wins the best guess and rent every future, and at a rent of $1,584 the condo is cheapest in exactly one of 2,000 futures |
+| `TestTheFreezeIdentity`, `TestTheIdentityIsGated`, `test_the_identity_refusals_forced_on_a_real_run` | they moved or escaped rent's array, which no longer reaches the fixture's margin once the runner-up is the house | the offset moves the winner's array; the small leak runs without the house |
+| `test_the_interacting_rows`, `test_the_refused_fields`, `test_the_text_block_holds_six_kinds_of_line`, `test_the_text_block_prints_the_registers_own_judgments`, `test_the_text_block_prints_the_contract_s_lines_in_its_order_and_no_others`, `test_the_partition_of_the_numbers_is_whole`, the `unchanged` and `scan_mismatch` witnesses | the fixture now has interacting rows and no refused boundary, and its alone shares no longer sum clearly above one | a new corpus run, `rent_ahead`, the fixture at a rent of $1,000, which has the old shape |
 
 ## 6. Tests
 
@@ -469,9 +493,9 @@ say otherwise.
 | T2 | `test_sigma_zero_and_severity_zero_are_legal` | (0.3, 0) gives S 0.3, (0, 0.3) gives M = 1, both through the loader | drop either branch: `ZeroDivisionError` or a math domain error |
 | T3 | `test_zero_multiplier_prices_a_worthless_home_on_both_sides` | h 1, m 1, σ 0: central total = every path's total; the all-frozen run is finite and exact | route the frozen step through `_drop_step`: `ZeroDivisionError`, measured |
 | T4 | `test_the_futures_mean_agrees_with_the_central_line` | market channel only, 20,000 paths, seed 42, h 0.15, m 0.6, σ 0.6, both options: \|central − mean\| ≤ 3 SE (measured at this seed and count: 0.49 and 0.33) | `S = m`: 14.28 and 13.43 SE, measured; exponent t − 1: 10.3 and 6.83 SE, measured |
-| T5 | `test_hazard_zero_is_byte_identical` | `tests/test_opted_out_goldens.py` stays green unregenerated for every hazard-free example; a block at hazard 0 prices the same totals as no block, and prints no crash line | Multiplying by x = 1.0 changes no float, so that half cannot fail. What fails: dropping the gate on `appreciation_year1` (`(1+g)−1 ≠ g`), and dropping the gate on the read-back line |
+| T5 | `test_hazard_zero_is_the_old_call` | `tests/test_opted_out_goldens.py` stays green unregenerated for every hazard-free example; a block at hazard 0 prices the same totals as no block, and prints no crash line; a stated growth's appreciation is exactly `V₀·g` | Multiplying by x = 1.0 changes no float, so that half cannot fail. What fails: dropping the gate on `appreciation_year1` (`(1+g)−1 ≠ g`), dropping the gate on the read-back line, and widening `expected_crash_path` to any block |
 | T6 | `test_read_back_says_what_is_priced` | the §1.7 sentence, whole, for a condo and for a house | restore `no price crash`; print m as the loss; print `maintenance` on a condo; omit the cash clause |
-| T7 | `test_tilt_is_ignored_and_both_chances_print` | hand-built prior with tilt 2.0: central equals the same config with no prior; the read-back prints the priced chance and the drawn range apart. Shipped tilts are all 1.0, so shipped data could not fail this | `crash_hazard(shock, tilt)` in x; print one figure for both |
+| T7 | `test_tilt_is_ignored_and_both_chances_print` | hand-built prior with tilt 2.0: central equals the same config with no prior; the read-back prints the priced chance and the drawn range apart, and at a tilt of 1 prints no second figure. Shipped tilts are all 1.0, so shipped data could not fail this | `crash_hazard(shock, tilt)` in x; print one figure for both; print the drawn range at every prior |
 | T8 | `test_maintenance_is_reached` | house `maintenance_pv` = the hand sum of rate × value × M(t), discounted | drop M from maintenance; use M(t−1) |
 | T9 | `test_sale_value_is_reached_net_of_selling_costs` | `terminal_equity_pv` = −(V·M(N)·(1−s) − balance)/(1+r)^N by hand; condo and house | M(N−1); M applied after selling costs |
 | T10 | `test_hazard_on_one_option_moves_that_option` | house-only hazard: condo and rent totals bit-identical, house moved | one M for all owned options |
@@ -488,6 +512,28 @@ say otherwise.
 | T21 | `test_neutral_growth_warning_names_the_expected_loss` | the same two cases for `config.py:736`, per option | apply it to the option with no hazard |
 | T22 | `test_annual_vol_note_states_the_root_h_consequence` | the schema note and the skill line carry √H, `lognormal` and `sd(H-year change)/√H` | drop the qualifier; state it unconditionally |
 | T23 | `test_showcase_central_winner_is_rent` | `verdict.best` rent, margin $4,740, state `tie`; `STORY.md` regenerated and byte-stable | revert any of the above; a stale story |
+| - | `test_a_tiny_loss_never_prints_as_zero` | a loss under the printed decimals says `under 0.01%` | a bare `{:.2%}` |
+
+The rent reset's, in `tests/test_central_expected_rent.py`:
+
+| # | test | what it pins | mutation that fails it |
+|---|---|---|---|
+| T24 | `test_the_rent_is_the_mix_of_the_two_tracks` | `rent_pv` = the hand sum, each track at its own rate | q(t − 1); the market track at the tenant's rate; the weights swapped |
+| T25 | `test_a_certain_reset_is_the_market_track_from_year_one` | h 1: the market track from year 1, on the central line and every path | q(t − 1) |
+| T26 | `test_no_hazard_is_the_old_call` | no hazard reaches the closed form exactly and prints no reset line | the gate on `rent_pv` dropped; the gate on the read-back line dropped |
+| T27 | `test_read_back_says_what_is_priced` | the §4.2 sentence, whole | `never resets` restored; the annual chance printed as the chance by the horizon; the cash clause omitted |
+| T28 | `test_cash_lines_stay_on_the_sitting_tenancy` | ratios, breaches and year-1 cash equal the run with no reset | the mix applied in `_annual_costs_for_option` |
+| T29 | `test_the_futures_mean_agrees_with_the_central_line` | shelter channel only: \|central − mean\| ≤ 3 SE | q(t − 1); h/2 on the central line |
+| T30 | `test_the_frozen_shelter_channel_is_the_central_line` | the all-frozen run prices the mix; `--decompose` is not refused | frozen channel 5 left on the own-rent track |
+| T30b | `test_frozen_shelter_reads_the_path_s_own_inflation` | a reset to one's own rent at one's own rate costs nothing on any path, with the economy live | the frozen market track at the central rate |
+| T31 | `test_the_story_curve_ends_at_the_central_line` | the rent's curve ends at its total | the story's flows left on the own-rent track |
+| T32 | `test_the_verdict_follows_the_table` | §4's second table at hazards 0.05, 0.10 and 0.20 | the mix removed |
+| T33 | `test_a_hazard_with_no_market_figure_raises` | a directly built spec raises | the raise deleted |
+| T34 | `test_decisiveness_warning_names_what_the_line_carries` | beside a crash and alone | either clause dropped; the gate widened to hazard 0 |
+| T35 | `test_a_crash_panel_beside_a_reset_still_prints_rows` | the panel prints rows, and a row's central rent is the mix | the panel widened to refuse a reset; the rent's mix left out of the panel's central line |
+
+A chance by the horizon that a float rounds to 1 prints `over 99.9%` unless h is 1, pinned in
+`tests/test_events_one_world.py`.
 
 ## 7. Out of scope
 
