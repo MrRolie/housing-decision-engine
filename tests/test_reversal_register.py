@@ -11,8 +11,8 @@ THE ONE FINDING THESE TESTS GUARD. `house.mortgage_renewal_rates` is a path the
 user states, so its variance is identically zero and any variance table prints
 it as a dash. On this repo's own flagship fixture the opposite is true:
 replacing the stated ladder with one flat rate, the verdict's own winner is the
-house below 1.6052% and rent above it — inside the bracket the engine already
-uses for a contract rate, and the run itself says rent.
+house below 2.8652% and the condo above it — inside the bracket the engine already
+uses for a contract rate, and the run itself says condo.
 
 EVERY BOUNDARY READS THE KEY UPWARD: `was` is what the verdict says just below
 the value, `becomes` what it says just above, so `--sweep` at a point either
@@ -83,9 +83,14 @@ PATHS = 2000
 # Measured on this tree, derived from the solver rather than copied from the
 # spec: `solve_crossings` on the relevant pair for the two deterministic
 # figures, an independent bisection of the free curve for the third.
-BEST_FLIPS_AT = 0.016052260138094424        # house below, rent above: where the verdict reverses
-RUNNER_UP_SWAPS_AT = 0.029549435637891294   # house below, condo above
+BEST_FLIPS_AT = 0.02865213912522768         # house below, condo above: where the verdict reverses
+RUNNER_UP_SWAPS_AT = 0.051081652317718655   # house below, rent above
 MAJORITY_SWAPS_AT = 0.027164030807034577    # house below, condo above — a property of THIS sample
+CONTRACT_FLIPS_AT = 0.017975730526150757    # house below, condo above, on the contract rate
+
+# A rent that puts rent ahead of both owners at the stated rates with the house still
+# reachable below them, the register's other shape.
+RENT_CHEAPEST_MONTHLY = 1000
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -101,6 +106,19 @@ def _at_repo_root():
 @pytest.fixture(scope="module")
 def raw(_at_repo_root):
     return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def rent_cheapest(raw):
+    """The fixture at a rent where rent wins at the stated rates: the winner has one
+    edge far below them, and the contract rate moves no winner anywhere."""
+    return _set(raw, "rent.monthly_rent", RENT_CHEAPEST_MONTHLY)
+
+
+@pytest.fixture(scope="module")
+def rent_cheapest_register(rent_cheapest):
+    spec = load_config_dict(rent_cheapest)
+    return reversal_register(rent_cheapest, compute_deterministic(spec), run_monte_carlo(spec))
 
 
 @pytest.fixture(scope="module")
@@ -197,33 +215,44 @@ class TestTheThreeFiguresOnTheFixture:
         """The finding: an input with no variance at all reverses the verdict
         inside the bracket the engine already uses for a mortgage rate."""
         flip = _boundary(_row(register, RENEWAL), "best")
-        # Read upward: the house wins below the flat rate, rent above it.
-        assert (flip.was, flip.becomes) == ("house", "rent")
+        # Read upward: the house wins below the flat rate, the condo above it.
+        assert (flip.was, flip.becomes) == ("house", "condo")
         assert flip.value == pytest.approx(BEST_FLIPS_AT, abs=1e-9)
         lo, hi = RATE_BRACKETS["mortgage_rate"]
         assert lo < flip.value < hi
 
-    def test_the_runner_up_swaps_where_the_house_crosses_the_condo(self, register):
-        swap = _boundary(_row(register, RENEWAL), "runner_up")
-        assert (swap.was, swap.becomes) == ("house", "condo")
-        assert swap.value == pytest.approx(RUNNER_UP_SWAPS_AT, abs=1e-9)
+    def test_the_runner_up_swaps_where_the_house_crosses_each_other_option(self, register):
+        """Two edges: where the winner flips the pair trades places, and higher up
+        the house falls behind rent."""
+        at_the_flip, past_rent = [b for b in _row(register, RENEWAL).boundaries
+                                  if b.verdict_field == "runner_up"]
+        assert (at_the_flip.was, at_the_flip.becomes) == ("condo", "house")
+        assert at_the_flip.value == pytest.approx(BEST_FLIPS_AT, abs=1e-9)
+        assert (past_rent.was, past_rent.becomes) == ("house", "rent")
+        assert past_rent.value == pytest.approx(RUNNER_UP_SWAPS_AT, abs=1e-9)
 
     def test_the_option_most_futures_call_cheapest_changes_too(self, register):
         swap = _boundary(_row(register, RENEWAL), "mc_best")
         assert (swap.was, swap.becomes) == ("house", "condo")
         assert swap.value == pytest.approx(MAJORITY_SWAPS_AT, abs=1e-9)
 
-    def test_the_contract_rate_alone_reverses_no_winner_anywhere_in_its_bracket(
-            self, register):
-        """Measured, and not anticipated by the spec: the opening term runs five
-        of twenty-five years, so `mortgage_rate` cannot take the house past the
-        renter at ANY rate in its own bracket while the renewal ladder does it
-        at 1.61%. The register has to be able to come out this way, or the
-        renewal finding is a number with nothing to compare it to."""
+    def test_the_contract_rate_flips_the_winner_further_from_what_the_config_states(
+            self, raw, register):
+        """The opening term runs five of twenty-five years, so `mortgage_rate` has to
+        move further than the renewal ladder to take the same winner across: 2.55
+        points below the stated contract rate, against 1.53 below the ladder's lowest
+        rung. Without the comparison the renewal finding is a number with nothing to
+        compare it to."""
         row = _row(register, CONTRACT)
-        assert [b.verdict_field for b in row.boundaries] == ["runner_up", "mc_best"]
-        assert _refusal(row, "best").reason == (
-            "best says 'rent' at every one of 9 points across 1.00%–10.00%")
+        assert [b.verdict_field for b in row.boundaries] == [
+            "best", "runner_up", "runner_up", "mc_best", "decisive"]
+        flip = _boundary(row, "best")
+        assert (flip.was, flip.becomes) == ("house", "condo")
+        assert flip.value == pytest.approx(CONTRACT_FLIPS_AT, abs=1e-9)
+        contract_move = raw["house"]["mortgage_rate"] - flip.value
+        renewal_move = min(raw["house"]["mortgage_renewal_rates"]) - BEST_FLIPS_AT
+        assert contract_move == pytest.approx(0.0255, abs=1e-4)
+        assert renewal_move == pytest.approx(0.0153, abs=1e-4)
 
 
 # ---------------------------------------------------------------------------
@@ -240,8 +269,10 @@ class TestTheTwoBoundaryKinds:
         2026. The type they arrive as has NO field that could name a sample, so
         nothing downstream can attach this run's seed to a figure that does not
         depend on it."""
-        for field in ("best", "runner_up"):
-            boundary = _boundary(_row(register, RENEWAL), field)
+        solved = [b for b in _row(register, RENEWAL).boundaries
+                  if b.verdict_field in ("best", "runner_up")]
+        assert len(solved) == 3
+        for boundary in solved:
             assert isinstance(boundary, SolvedBoundary)
             assert not hasattr(boundary, "curve_paths")
             assert not hasattr(boundary, "seed")
@@ -335,11 +366,12 @@ class TestAllFourKindsAreAnswered:
             for refusal in row.refused_boundaries:
                 assert refusal.reason and refusal.reason.strip()
 
-    def test_decisiveness_never_changes_and_is_refused_rather_than_dropped(self, register):
-        """The fixture is not decisive anywhere in the bracket. That is an
+    def test_decisiveness_never_changes_and_is_refused_rather_than_dropped(
+            self, rent_cheapest_register):
+        """At this rent nothing is decisive anywhere in the bracket. That is an
         ANSWER — the row names it, in words, with the resolution it was looked
         for at."""
-        reason = _refusal(_row(register, RENEWAL), "decisive").reason
+        reason = _refusal(_row(rent_cheapest_register, RENEWAL), "decisive").reason
         assert reason == ("decisive says 'not decisive' at every one of 65 points "
                           "across 1.00%–10.00%")
         assert "False" not in reason
@@ -392,8 +424,8 @@ class TestEveryBoundaryReadsTheKeyUpward:
 
     Two defects this closes. Each edge used to be labelled from inside the
     run's own region, so an edge BELOW that region read downward and one above
-    it read upward: on the fixture the winner is the house below 1.6052% and
-    rent above, and the row said "from rent to house". And decisiveness
+    it read upward: on the fixture the winner is the house below 2.8652% and
+    the condo above, and the row said "from condo to house". And decisiveness
     travelled as a boolean, which merges decisive for one option with decisive
     for the other: on the two-option example the block printed "True to False
     at 6.74%" and "True to False at 6.84%", where the second crossing runs from
@@ -511,7 +543,7 @@ class TestTheStatePastAnEdgeIsReadAtTheEdge:
         assert be.field_state(free(edge.value)[0], "mc_best") == "house"
         assert be.field_state(free(edge.value + 1e-6)[0], "mc_best") == "condo"
 
-    def test_a_field_no_crossing_moves_is_read_at_the_nine_points(self, raw, monkeypatch):
+    def test_a_field_no_crossing_moves_is_read_at_the_nine_points(self, rent_cheapest, monkeypatch):
         """A solved field with no edge refuses with the scan it rests on, read
         at the pair scan's own nine points; points that disagree with the
         crossings file the field under `mismatched` rather than print "at
@@ -519,6 +551,7 @@ class TestTheStatePastAnEdgeIsReadAtTheEdge:
         (`scan_mismatch`, §0.1 item 61), stating what each of the two read.
         *Kills it:* deleting the check, or firing it on a field every point
         agrees on."""
+        raw = rent_cheapest
         found = deterministic_boundaries(raw, CONTRACT, 0.01, 0.10)
         (unchanged,) = [u for u in found["unchanged"] if u["attribute"] == "best"]
         assert (unchanged["value"], unchanged["points"]) == ("rent", 9)
@@ -551,10 +584,11 @@ class TestTheStatePastAnEdgeIsReadAtTheEdge:
             == {"best"}
         assert row.boundaries or row.refused_boundaries
 
-    def test_a_run_whose_winner_no_point_reads_says_so_with_its_scan(self, raw, monkeypatch):
+    def test_a_run_whose_winner_no_point_reads_says_so_with_its_scan(self, rent_cheapest, monkeypatch):
         """The run's own winner read at none of the nine points: its refusal
         says so, and a point that reads it files the field as mismatched.
         *Kills it:* deleting the check, or the reason losing its scan."""
+        raw = rent_cheapest
         dearer_rent = copy.deepcopy(raw)
         dearer_rent["rent"]["monthly_rent"] *= 3
         other = compute_deterministic(load_config_dict(dearer_rent))
@@ -606,18 +640,19 @@ class TestTheNearestEdgeSaysWhenTheRangeChangesAgain:
         seen = {_sweep_says(r, "decisive") for r in top}
         assert seen - {decisive.becomes}, seen
 
-    def test_the_fixture_runner_up_edge_says_the_range_changes_again_below(
-            self, raw, register):
-        """The renewal row's runner-up changes from house to condo at 2.9549%;
+    def test_a_runner_up_edge_says_the_range_changes_again_below(
+            self, rent_cheapest, rent_cheapest_register):
+        """The renewal row's runner-up changes from house to condo at 2.8652%;
         below, where the winner is the house, the runner-up is not the house —
-        a change no row reports. And no other fixture boundary has one."""
-        flags = {(row.key, b.verdict_field): b.further_changes
+        a change no row reports. And no other boundary on this run has one."""
+        register = rent_cheapest_register
+        flags = {(row.key, b.verdict_field, b.value): b.further_changes
                  for row in register.exact for b in row.boundaries}
-        assert flags.pop((RENEWAL, "runner_up")) == "below"
-        assert set(flags.values()) == {None}
         runner_up = next(b for b in _row(register, RENEWAL).boundaries
                          if b.verdict_field == "runner_up")
-        low = run_sweep(raw, RENEWAL, [0.0101])["rows"][0]
+        assert flags.pop((RENEWAL, "runner_up", runner_up.value)) == "below"
+        assert set(flags.values()) == {None}
+        low = run_sweep(rent_cheapest, RENEWAL, [0.0101])["rows"][0]
         assert _sweep_says(low, "runner_up") != runner_up.was
 
     @pytest.mark.parametrize("values, says_now, expected", [
@@ -661,9 +696,9 @@ class TestOneSolverTwoConsumers:
 
         def totals_at(v):
             det = compute_deterministic(load_at(raw, RENEWAL, v))
-            return det.house.total_pv, det.rent.total_pv
+            return det.house.total_pv, det.condo.total_pv
 
-        mine = solve_crossings(RENEWAL, ("house", "rent"), lo, hi, totals_at,
+        mine = solve_crossings(RENEWAL, ("house", "condo"), lo, hi, totals_at,
                                to_adjacent_floats=True)
         assert len(mine["break_evens"]) == 1
         best = _boundary(_row(register, RENEWAL), "best")
@@ -995,7 +1030,7 @@ class TestTheConfirmingResimulation:
         to compare it against.
         """
         reported = [b for row in register.exact for b in row.boundaries]
-        assert len(reported) == 5, reported
+        assert len(reported) == 10, reported
         for boundary in reported:
             assert boundary.confirming_probabilities  # a re-simulation ran and agreed
             if isinstance(boundary, SampledBoundary):
@@ -1045,8 +1080,9 @@ class TestTheConfirmingResimulation:
         spec = load_config_dict(thin)
         row = _row(reversal_register(thin, compute_deterministic(spec),
                                      run_monte_carlo(spec)), RENEWAL)
-        assert [b.verdict_field for b in row.boundaries] == ["best", "runner_up"]
+        assert [b.verdict_field for b in row.boundaries] == ["best", "runner_up", "runner_up"]
         assert [b.value for b in row.boundaries] == [
+            pytest.approx(BEST_FLIPS_AT, abs=1e-9),
             pytest.approx(BEST_FLIPS_AT, abs=1e-9),
             pytest.approx(RUNNER_UP_SWAPS_AT, abs=1e-9)]
         # Same values at a twentieth of the paths, and the type says why they
@@ -1257,7 +1293,7 @@ class TestRefusals:
         not the block. The old one-shape boundary REQUIRED a curve and a
         confirming set of probabilities, so a register with no futures came back
         empty and two perfectly computable figures vanished — a reader saw
-        "nothing here" where the truth was "1.61%, and it reads no path".
+        "nothing here" where the truth was "2.87%, and it reads no path".
 
         Now the solved half answers: the same values, to the digit, as the run
         WITH futures reports, because `deterministic_boundaries` reads no path
@@ -1268,8 +1304,9 @@ class TestRefusals:
         register = reversal_register(raw, det, None)
         assert register.estimated == ()
         row = _row(register, RENEWAL)
-        assert [b.verdict_field for b in row.boundaries] == ["best", "runner_up"]
+        assert [b.verdict_field for b in row.boundaries] == ["best", "runner_up", "runner_up"]
         assert [b.value for b in row.boundaries] == [
+            pytest.approx(BEST_FLIPS_AT, abs=1e-9),
             pytest.approx(BEST_FLIPS_AT, abs=1e-9),
             pytest.approx(RUNNER_UP_SWAPS_AT, abs=1e-9)]
         for boundary in row.boundaries:

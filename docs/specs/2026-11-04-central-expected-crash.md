@@ -1,7 +1,6 @@
 # The best guess prices a stated crash hazard — design (2026-11-04)
 
-**Status:** work in progress: §5.4 is pending a suite run. The rule below is decided. Design and measurement only; no engine code is written by this
-document. Measured against main at 08a017b.
+**Status:** decided, including the rent reset of §4. Measured against main at 08a017b.
 **Lineage:** `docs/specs/2026-10-03-crash-stress-panel.md` (the multiplier, the worked households);
 `docs/BOARD.md`, the finding that `compute_deterministic` ignores `price_shock`.
 
@@ -354,9 +353,46 @@ Seven of those eight cells print `disagreement` today, with the mean on the othe
 up to $230,323. With an expected-rent central none does: they print `tie` or `option`, and the first cell stays
 `rent` `tie`.
 
-**Not decided here.** Two questions would need ruling if this is built: whether rent's cash lines stay on the
-sitting tenancy as the owned side's stay crash-free (§1.4), and how frozen channel 5 prices it, since it pins
-the tenancy `compute_deterministic` prices. Nothing in this design depends on the answer.
+### 4.1 The rule
+
+The central line prices that expected rent, by the same rule as M, with `q(t)` at `h = rent.reset_hazard`:
+
+- **It reaches present-value lines only.** `rent_pv` moves. The cash lines, `years_rent_exceeds`, the ratios
+  and `cash_year1`, stay on the sitting tenancy. The futures' affordability does read each path's reset, so on
+  this line the two sides differ as they do today; a payment test is not moved by an average.
+- **One home.** One series function beside `_pv_reset_series` takes the two tracks' rate sequences and yields
+  the mix. The central line passes constant rates, the frozen shelter channel passes its path's rates, and the
+  story curve reads the same series.
+- **Frozen channel 5 prices the same mix**, so the all-frozen run equals the central line and the identity holds.
+  The shelter row then measures futures against the expected rent. `--decompose` does not refuse a reset.
+- **Hazard 0 is the old call**, byte for byte: the function is not reached.
+- **A hazard with no market figure raises.** The loader already refuses it. Built directly, `compute_deterministic`
+  raises as `run_monte_carlo` does, rather than pricing no reset for a user who stated one.
+
+### 4.2 The read-back
+
+`serialization.py`'s reset line becomes:
+
+> best guess: the rent is priced at the expected mix of your rent and the market rent of $2,300/mo (rent.reset_to_monthly_rent), from a reset chance of 5.0% a year (rent.reset_hazard), 40.1% by year 10; that is an average, not a reset in any year; it reaches the rent's present value, not affordability or year-1 cash
+
+### 4.3 What it reaches
+
+| caller | with the expected rent |
+|---|---|
+| `_compute_rent_option`, `rent_pv` | the mix, gated on `reset_hazard > 0` |
+| `_simulate_rent_pv_once`, frozen shelter | the mix on the path's own rates; no draw |
+| `_cumulative_cost_curves`, the rent flows (`story_plots.py:315`) | the same series, so the curve ends at the central line |
+| `--sweep`, `--break-even`, the rent crossing, `sweep_rent_totals` | re-solved through `compute_deterministic`. `rent.reset_hazard` and `rent.reset_to_monthly_rent` now move the central line |
+| `--crash-panel` | it does not refuse a reset, so a row's central rent carries the mix on both sides of its comparison, and its futures draw the reset as before |
+| `config.py`'s decisiveness warning | names `rent.reset_hazard` beside any `price_shock`: `which itself carries the expected loss from {keys} and the expected rent from rent.reset_hazard` |
+| `_annual_costs_for_option`, `years_rent_exceeds`, `cash_year1` | unchanged |
+| `reversal_gate` | unchanged: moving `rent.reset_hazard` moves the other options' arrays (clause (a)), measured `condo, house` on the uncertainty-surface fixture |
+
+Sentences: `serialization.py`'s reset line and `best_guess_lines` docstring; `docs/reference/API_CONTRACT.md`'s
+best-guess paragraph and its pin at `tests/test_events_one_world.py:866`; `docs/reference/ARCHITECTURE.md`, the
+deterministic rent row and the lease-reset channel; `models.py`'s `RentParams` note; `input_schema.py`'s
+`reset_hazard` note; `.claude/skills/hde/references/gates.md`'s reset paragraph; `monte_carlo.py`'s frozen-shelter
+comment.
 
 ## 5. Everything this reaches
 
@@ -395,7 +431,9 @@ Each must be true after the change, and each is read in rendered output:
 | `docs/reference/API_CONTRACT.md:88-93` and its test pins, `tests/test_events_one_world.py:639, :866` | `no price crash` | §1.7, for the crash; the reset's half stays |
 | `docs/reference/ARCHITECTURE.md:391`, `models.py:562`, `.claude/skills/hde/references/gates.md:184`, `SKILL.md:157` | `initial_value × g_eff` | §1.5. `SKILL.md` has one word of room against its 2,600 cap, so any addition there comes with a cut |
 | `docs/reference/ARCHITECTURE.md:460` | the channel's futures | Adds one sentence on what the central line prices |
-| `break_even.py:1381` | `compute_deterministic` reads no dispersion input, so a curve over a hazard is a flat line | False of a hazard and a severity now, true of `*_vol` and correlations. Proposed: `REVERSAL_LEAVES` stays exactly these two keys; the comment names hazard and severity as moving the central line and being left out because a crash does not move a path by one constant, which is what the free curve's licence measures. That reason is not yet measured; the build measures it before writing the sentence |
+| `break_even.py:1381` | `compute_deterministic` reads no dispersion input, so a curve over a hazard is a flat line | False of a hazard and a severity now, true of `*_vol` and correlations. `REVERSAL_LEAVES` stays exactly these two keys. Measured through `reversal_gate` on the uncertainty-surface fixture at 200 paths: from its stated hazard, moving `condo.price_shock.annual_hazard` to 0.20 is 3.24 s.d. off one constant, `house`'s 3.68, and `condo.price_shock.severity_mean` to 0.5 is 1.22, against a tolerance of 1e-9, the other options bit-identical. From a hazard of 0 it also moves the other options, because the crash channel starts drawing. So the comment names hazard and severity as moving the central line and being left out by the licence's own test |
+| `docs/reference/ARCHITECTURE.md:359` | `A price-shock block likewise affects only the Monte Carlo` | The expected loss reaches the deterministic engine |
+| `config.py:1143` | the tie band `reads no uncertainty input` | `reads no dispersion input` |
 | `crash_panel.py:8` | `drop_path` is the one home of the multiplier | §1.3 |
 | `input_schema.py:298, :492` | `{annual_hazard, severity_mean, severity_vol}` | Adds what the central line does with them |
 | `.claude/skills/hde/references/gates.md:125-126, :135-138, :157` | hazard advice | Says the best guess moves with the hazard, so a verdict that rests on an assistant-typed hazard now rests on it twice. `:274` (`never answer from the hazard channel`) stays |
@@ -453,7 +491,6 @@ say otherwise.
 
 ## 7. Out of scope
 
-- The renter's expected reset (§4), left unbuilt and unruled.
 - The prior's drift in the central line, which is the remaining gap under a prior.
 - The hazard-0 miss between the central line and the futures mean (§3).
 - A default bracket for `--break-even` on a hazard.

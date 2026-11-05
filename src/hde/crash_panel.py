@@ -5,8 +5,10 @@ Contract: docs/specs/2026-10-03-crash-stress-panel.md — §3.1 the flag, §4 th
 multiplier, §7 the refusals. A row says "if the value drops by `d` in year `c`
 and comes back in the stated way"; nothing here says how likely a drop is.
 
-`drop_path` is the ONE home of the multiplier m(t). The central line and the
-Monte Carlo read its tuple; neither re-derives it.
+`drop_path` is the ONE home of a stated drop's multiplier m(t). The central line
+and the Monte Carlo read its tuple; neither re-derives it. A stated hazard's
+expected loss is a different multiplier, with its own home at
+`monte_carlo.expected_crash_path`, and the panel refuses a config that has one.
 """
 from __future__ import annotations
 

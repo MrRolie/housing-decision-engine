@@ -571,7 +571,8 @@ class TestTheExamplesTeachTheDefault:
         "income_shock.yaml": "condo",
         "mortgage_house_vs_rent.yaml": "house",
         "rent_vs_condo_vs_house.yaml": "house",
-        "showcase_demographic_prior.yaml": "house",
+        # rent since the best guess priced the stated crash hazard: by $4,740, inside the tie band
+        "showcase_demographic_prior.yaml": "rent",
     }
 
     @pytest.mark.parametrize("name", sorted(CHEAPEST))

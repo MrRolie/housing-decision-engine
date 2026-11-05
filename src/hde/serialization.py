@@ -49,7 +49,8 @@ from .decomposition import (
     channel as dc_channel,
 )
 from .market_scenario import SCENARIOS, LoadedScenarioPrior
-from .monte_carlo import _load_prior_if_any, crash_hazard, crash_tilt
+from .monte_carlo import (_load_prior_if_any, crash_hazard, crash_tilt, expected_crash_step,
+                          expected_severity)
 from .land_transfer_tax import option_province, purchase_costs_clause
 from .mortgage_insurance import financing_clause
 from .models import (
@@ -1481,11 +1482,25 @@ def year1_cash_lines(
             how = ("value × nominal growth = real growth composed with inflation; not cash"
                    if econ is not None and econ.mode == "nominal"
                    else "value × real growth, not cash")
-            line += f"; expected appreciation ${r.appreciation_year1:,.0f} ({how})"
+            if r.appreciation_net_of_crash_loss:
+                how = f"{how}; net of the expected crash loss"
+            sign = "−" if r.appreciation_year1 < 0 else ""
+            line += (f"; expected appreciation {sign}${abs(r.appreciation_year1):,.0f} ({how})")
         rows.append(line)
     if not rows:
         return []
     return ["Year-1 cash (undiscounted; PV totals above credit equity at sale)"] + rows
+
+
+def _loss_share(p: float) -> str:
+    """An expected loss a year at two decimals, a figure that small being the
+    whole point, and never printed as zero when it is not."""
+    text = f"{p:.2%}"
+    if p < 1 and text == "100.00%":
+        return "over 99.99%"
+    if p > 0 and text == "0.00%":
+        return "under 0.01%"
+    return text
 
 
 def _share(p: float) -> str:
@@ -1502,11 +1517,14 @@ def best_guess_lines(spec: ComparisonSpec,
                      prior: Optional[LoadedScenarioPrior] = None) -> List[str]:
     """Where the best guess and the model's schedule place a risk differently
     (2026-09-27): the best guess charges each event once, in the year the
-    config places it, and fires neither the lease reset nor the price crash.
+    config places it, and prices the lease reset and the price crash as averages
+    rather than as firing in any year.
     Every hazard-timed event gets the year it is charged, and from
     `EventConfig.hazard_fire_facts` the chance it fires within the horizon and
-    the year that chance reaches one half; the reset and the crash get the
-    annual chance the model applies."""
+    the year that chance reaches one half; the reset gets the mix priced, the chance
+    behind it and what it does not reach; the crash gets the loss priced, the chance
+    and severity behind it, what it does not reach, and the range the futures draw
+    when a prior's tilt makes that differ."""
     years = spec.simulation.years
     lines: List[str] = []
     for name in ("condo", "house", "rent"):
@@ -1522,9 +1540,17 @@ def best_guess_lines(spec: ComparisonSpec,
                 f"{_event_year_deterministic(event, years)}; on its hazard schedule the chance "
                 f"it fires within the {years} years is {_share(p)}, {when}")
     if spec.rent is not None and spec.rent.reset_hazard > 0:
-        lines.append(f"best guess: the rent is priced on a tenancy that never resets; on the "
-                     f"model's schedule it resets with a chance of "
-                     f"{_share(spec.rent.reset_hazard)} a year (rent.reset_hazard)")
+        hazard = spec.rent.reset_hazard
+        by_horizon = 1 - (1 - hazard) ** years
+        if hazard < 1:  # (1 − h)^N can vanish in a float; only h = 1 makes it certain
+            by_horizon = min(by_horizon, 0.9999)
+        lines.append(
+            f"best guess: the rent is priced at the expected mix of your rent and the market "
+            f"rent of ${spec.rent.reset_to_monthly_rent:,.0f}/mo (rent.reset_to_monthly_rent), "
+            f"from a reset chance of {_share(hazard)} a year (rent.reset_hazard), "
+            f"{_share(by_horizon)} by year {years}; that is an average, not a "
+            f"reset in any year; it reaches the rent's present value, not affordability or "
+            f"year-1 cash")
     for name in _OWNED:
         option = getattr(spec, name)
         shock = option.price_shock if option is not None else None
@@ -1533,16 +1559,23 @@ def best_guess_lines(spec: ComparisonSpec,
         if prior is None:
             prior = _load_prior_if_any(spec)
         key = f"{name}.price_shock.annual_hazard"
-        rates = [crash_hazard(shock, 1.0)]
+        priced = crash_hazard(shock, 1.0)
+        drawn = ""
         if prior is not None:
             rows = prior.rows_for_dwelling(name)
             rates = [crash_hazard(shock, crash_tilt(rows, scenario, year))
                      for year in range(1, years + 1) for scenario in SCENARIOS]
-            key += " × the prior's drawdown_weight_tilt"
-        low, high = min(rates), max(rates)
-        rate = _share(low) if low == high else f"{_share(low)} to {_share(high)}"
-        lines.append(f"best guess: the {name} is priced with no price crash; on the model's "
-                     f"schedule a crash comes with a chance of {rate} a year ({key})")
+            low, high = min(rates), max(rates)
+            if low != priced or high != priced:
+                rate = _share(low) if low == high else f"{_share(low)} to {_share(high)}"
+                drawn = f"; the futures draw it at {rate} a year ({key} × the prior's drawdown_weight_tilt)"
+        reaches = "the sale value and maintenance" if name == "house" else "the sale value"
+        lines.append(
+            f"best guess: the {name}'s value carries an expected crash loss of "
+            f"{_loss_share(1.0 - expected_crash_step(shock))} a year, from a crash chance of "
+            f"{_share(priced)} a year ({key}) at an expected severity of "
+            f"{_share(expected_severity(shock))}{drawn}; that is an average, not a crash in any "
+            f"year; it reaches {reaches}, not affordability or year-1 cash")
     return lines
 
 

@@ -3,7 +3,7 @@
   "warnings": [
     "rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
     "affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
-    "decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says rent by $31,349 (7.8% of its PV — decisive under the 5% band)",
+    "decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
     "house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you."
   ],
   "assumptions": {
@@ -911,7 +911,7 @@
     "read_back": [
       "[warning] rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
       "[warning] affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
-      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says rent by $31,349 (7.8% of its PV — decisive under the 5% band)",
+      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
       "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you.",
       "assistant-typed: discount_rate=5.2%, economic.mode='nominal', economic.inflation_rate=2.1%, economic.inflation_vol=1.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=4.1%, condo.value_growth_rate=3.1%, condo.purchase_costs=$9,300, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.2%, house.mortgage_renewal_rates=4.6%, 5.0%, 4.8%, 4.4%, house.purchase_costs=$12,200, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=2.1%, rent.reset_hazard=7.0%, rent.investment_return_rate=5.2%, rent.other_recurring_costs=1 entry, rent.events=1 entry, income.income_growth_rate=3.1%, income.pay_drop_events=1 entry, simulation.num_sims=2,000, simulation.random_seed=42, simulation.condo_fee_vol=8.0%, simulation.house_maintenance_vol=20.0%, simulation.other_cost_vol=10.0%, simulation.rent_escalation_vol=6.0%, simulation.investment_return_vol=10.0%, simulation.value_growth_vol=7.0%, simulation.shock_model='lognormal', simulation.corr_inflation_condo=0.5, simulation.corr_inflation_house=0.5, simulation.corr_inflation_other=0.4, simulation.corr_inflation_event_cost=0.3",
       "unattributed: condo.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.home_insurance.escalation_rate=2.1%",
@@ -919,15 +919,15 @@
       "defaults applied: condo.selling_cost_rate=5.0% [WOWA 2026], house.selling_cost_rate=5.0% [WOWA 2026], rent.reset_market_escalation_rate=1.0% [FP Canada 2026 PAG]",
       "rates: as quoted · discount_rate 5.2% as quoted = 5.2% nominal = 3.0% real · condo.fee_escalation_rate 4.1% as quoted = 4.1% nominal = 2.0% real · condo.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · condo.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.investment_return_rate 5.2% as quoted = 5.2% nominal = 3.0% real · rent.other_recurring_costs.tenant_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · income.income_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.mortgage_rate 4.35% as quoted (semi-annual) = 4.397% effective annual",
       "mode: nominal terms · discount_rate 5.2% as quoted, used as typed (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is converted by its compounding, not by inflation — see the rates: line)",
-      "decisiveness: best guess says rent by $31,349 (7.8% of rent PV); most futures say condo (57% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours condo ($458,481 vs $520,487)",
-      "best guess: the rent is priced on a tenancy that never resets; on the model's schedule it resets with a chance of 7.0% a year (rent.reset_hazard)",
-      "best guess: the condo is priced with no price crash; on the model's schedule a crash comes with a chance of 3.0% a year (condo.price_shock.annual_hazard × the prior's drawdown_weight_tilt)",
-      "best guess: the house is priced with no price crash; on the model's schedule a crash comes with a chance of 3.0% a year (house.price_shock.annual_hazard × the prior's drawdown_weight_tilt)",
+      "decisiveness: P(condo cheapest) = 57% < 65% floor [hde verdict rule]",
+      "best guess: the rent is priced at the expected mix of your rent and the market rent of $2,650/mo (rent.reset_to_monthly_rent), from a reset chance of 7.0% a year (rent.reset_hazard), 83.7% by year 25; that is an average, not a reset in any year; it reaches the rent's present value, not affordability or year-1 cash",
+      "best guess: the condo's value carries an expected crash loss of 0.60% a year, from a crash chance of 3.0% a year (condo.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value, not affordability or year-1 cash",
+      "best guess: the house's value carries an expected crash loss of 0.60% a year, from a crash chance of 3.0% a year (house.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value and maintenance, not affordability or year-1 cash",
       "house financing: down payment $150,000 = 24.59% of price, $28,000 above the 20% mortgage-insurance line ($122,000) · loan-to-value 75.41% · year-0 cash $162,200 (down payment + purchase_costs)",
       "house renewals: 5-year term, 4 renewals over the 25-year amortization · year 1 4.397% $30,695/yr · year 6 4.653% $31,382/yr · year 11 5.062% $32,267/yr · year 16 4.858% $31,947/yr · year 21 4.448% $31,586/yr · first renewal at year 6: +$687/yr (+2.2%) · rates as quoted (semi-annual) 4.60%, 5.00%, 4.80%, 4.40% = 4.653%, 5.062%, 4.858%, 4.448% effective annual · the ASSISTANT's stated scenario and not yours, not a forecast — the engine anchors no renewal rate",
       "Year-1 cash (undiscounted; PV totals above credit equity at sale)",
-      "Condo: $    10,391/yr ($866/mo); expected appreciation $14,415 (value × nominal growth = real growth composed with inflation; not cash)",
-      "House: $    42,699/yr ($3,558/mo) — of which $10,467 principal repaid; the rest is unrecoverable; expected appreciation $18,910 (value × nominal growth = real growth composed with inflation; not cash)",
+      "Condo: $    10,391/yr ($866/mo); expected appreciation $11,539 (value × nominal growth = real growth composed with inflation; not cash; net of the expected crash loss)",
+      "House: $    42,699/yr ($3,558/mo) — of which $10,467 principal repaid; the rest is unrecoverable; expected appreciation $15,137 (value × nominal growth = real growth composed with inflation; not cash; net of the expected crash loss)",
       "Rent: $    22,920/yr ($1,910/mo)",
       "condo other costs: property_tax $2,951/yr = 0.635% of price [Ville de Montréal 2026 (city-wide lines) + Québec taux unique 2026-2027 · 0.5556% + 0.0790% = 0.6346% · rate on ASSESSED value (0,5556 $ per 100 $ of municipal assessment, CITY-WIDE LINES ONLY — the borough adds more) — assessed ≠ market · rate on ASSESSED value (0,07899 $ per 100 $ of évaluation uniformisée ajustée, first $25,000 exempt) — assessed ≠ market]",
       "house other costs: property_tax $3,871/yr = 0.635% of price [Ville de Montréal 2026 (city-wide lines) + Québec taux unique 2026-2027 · 0.5556% + 0.0790% = 0.6346% · rate on ASSESSED value (0,5556 $ per 100 $ of municipal assessment, CITY-WIDE LINES ONLY — the borough adds more) — assessed ≠ market · rate on ASSESSED value (0,07899 $ per 100 $ of évaluation uniformisée ajustée, first $25,000 exempt) — assessed ≠ market] · home_insurance $813/yr [StatCan SHS 2023 (QC) · $/yr averaged over ALL Québec households, renters included at $0 — a floor, not a typical premium]",
@@ -939,34 +939,34 @@
     "read_back_short": [
       "[warning] rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
       "[warning] affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
-      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says rent by $31,349 (7.8% of its PV — decisive under the 5% band)",
+      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
       "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you.",
       "assistant-typed: discount_rate=5.2%, economic.mode='nominal', economic.inflation_rate=2.1%, economic.inflation_vol=1.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=4.1%, condo.value_growth_rate=3.1%, condo.purchase_costs=$9,300, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.2%, house.mortgage_renewal_rates=4.6%, 5.0%, 4.8%, 4.4%, house.purchase_costs=$12,200, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=2.1%, rent.reset_hazard=7.0%, rent.investment_return_rate=5.2%, rent.other_recurring_costs=1 entry, rent.events=1 entry, income.income_growth_rate=3.1%, income.pay_drop_events=1 entry, simulation.num_sims=2,000, simulation.random_seed=42, simulation.condo_fee_vol=8.0%, simulation.house_maintenance_vol=20.0%, simulation.other_cost_vol=10.0%, simulation.rent_escalation_vol=6.0%, simulation.investment_return_vol=10.0%, simulation.value_growth_vol=7.0%, simulation.shock_model='lognormal', simulation.corr_inflation_condo=0.5, simulation.corr_inflation_house=0.5, simulation.corr_inflation_other=0.4, simulation.corr_inflation_event_cost=0.3",
       "unattributed: condo.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.home_insurance.escalation_rate=2.1%",
       "anchor-sourced: condo.other_recurring_costs.property_tax.annual_amount=$2,951 [property_tax.montreal+school_tax.qc], condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.mortgage_rate=4.35% [mortgage_rate.contracted_5y_uninsured], house.other_recurring_costs.property_tax.annual_amount=$3,871 [property_tax.montreal+school_tax.qc], house.other_recurring_costs.home_insurance.annual_amount=$813 [home_insurance.qc], house.price_shock.severity_vol=10.0% [price_shock.severity_vol], income.affordability_threshold=32.0% [income.affordability_threshold]",
       "you said: years=25, market_scenario.geography='MTL_RMR', condo.initial_value=$465,000, condo.province='QC', condo.municipality='montreal', condo.monthly_fee=$620/mo, condo.all_cash=true, house.initial_value=$610,000, house.province='QC', house.municipality='montreal', house.down_payment=$150,000, house.mortgage_term_years=25, house.mortgage_renewal_years=5, rent.monthly_rent=$1,880/mo, rent.reset_to_monthly_rent=$2,650/mo, rent.invested_down_payment=$474,300, income.annual_income=$152,000",
-      "decisiveness: best guess says rent by $31,349 (7.8% of rent PV); most futures say condo (57% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours condo ($458,481 vs $520,487)",
+      "decisiveness: P(condo cheapest) = 57% < 65% floor [hde verdict rule]",
       "full read-back: 17 more lines (defaults applied, rates, mode, best guess, financing, renewals, year-1 cash, other costs, affordability, next step) — rerun with --read-back full"
     ]
   },
   "verdict": {
-    "best": "rent",
-    "runner_up": "condo",
-    "margin_pv": 31348.656074629165,
-    "margin_frac": 0.07846844410237915,
-    "monthly_equivalent": 184.72587290096246,
-    "prob_best": 0.335,
+    "best": "condo",
+    "runner_up": "house",
+    "margin_pv": 47391.73870051594,
+    "margin_frac": 0.1012368160809643,
+    "monthly_equivalent": 279.26174184009864,
+    "prob_best": 0.5705,
     "decisive": false,
-    "state": "disagreement",
+    "state": "tie",
     "rule": "mc_floor",
-    "reason": "best guess says rent by $31,349 (7.8% of rent PV); most futures say condo (57% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours condo ($458,481 vs $520,487)",
+    "reason": "P(condo cheapest) = 57% < 65% floor [hde verdict rule]",
     "mc_mean_best": "condo",
     "mc_best": "condo",
     "mc_prob_best": 0.5705
   },
   "deterministic": {
     "condo": {
-      "total_pv": 430855.1893471384,
+      "total_pv": 468127.51067372883,
       "breakdown": {
         "purchase_costs_pv": 9300.0,
         "fee_pv": 162710.16439497416,
@@ -975,33 +975,33 @@
         "reserve_pv": 0.0,
         "downpayment_pv": 465000.0,
         "mortgage_pv": 0.0,
-        "terminal_equity_pv": -266839.23986494367,
+        "terminal_equity_pv": -229566.91853835323,
         "hbp_repayment_pv": 0.0
       },
       "cash_year1": 10391.0,
       "principal_year1": 0.0,
-      "appreciation_year1": 14414.999999999962
+      "appreciation_year1": 11538.50999999995
     },
     "house": {
-      "total_pv": 476086.8903960472,
+      "total_pv": 515519.24937424477,
       "breakdown": {
         "purchase_costs_pv": 12200.0,
-        "maintenance_pv": 138016.73691633434,
+        "maintenance_pv": 128554.222756424,
         "events_pv": 10327.588786078702,
         "other_pv": 81234.81355152912,
         "downpayment_pv": 150000.0,
         "mortgage_pv": 434354.9260186978,
-        "terminal_equity_pv": -350047.17487659276,
+        "terminal_equity_pv": -301152.3017384848,
         "hbp_repayment_pv": 0.0
       },
       "cash_year1": 42698.88519418589,
       "principal_year1": 10467.276444185944,
-      "appreciation_year1": 18909.99999999995
+      "appreciation_year1": 15136.539999999934
     },
     "rent": {
-      "total_pv": 399506.53327250923,
+      "total_pv": 525284.4246455908,
       "breakdown": {
-        "rent_pv": 391259.05075202807,
+        "rent_pv": 517036.9421251097,
         "events_pv": 2003.987029757281,
         "other_pv": 6243.495490723852,
         "invested_capital_pv": 474300.0,
@@ -1280,8 +1280,8 @@
       5,
       6
     ],
-    "mean_margin": -69527.12875711717,
-    "sd_margin": 273999.34221766004,
+    "mean_margin": -48714.572725420134,
+    "sd_margin": 186579.6264674038,
     "spread": {
       "rows": [
         {
@@ -1289,20 +1289,20 @@
           "channel": "economy",
           "label": "the economy",
           "resolved": true,
-          "alone": 0.005635766321017595,
+          "alone": 0.02162357650424074,
           "alone_ci": {
-            "low": -0.0012203524605704826,
-            "high": 0.012123016399879512
+            "low": 0.011231119180595774,
+            "high": 0.03279068147262627
           },
-          "with_interaction": 0.009774392410227335,
+          "with_interaction": 0.02794775036538264,
           "with_interaction_ci": {
-            "low": 0.008730477283190268,
-            "high": 0.010975062612023844
+            "low": 0.02396902420786269,
+            "high": 0.03304808164957401
           },
-          "flip": 0.041,
+          "flip": 0.116,
           "flip_ci": {
-            "low": 0.0335,
-            "high": 0.05
+            "low": 0.10073750000000001,
+            "high": 0.1315
           },
           "widths": [
             {
@@ -1394,10 +1394,10 @@
               "tag": "assistant"
             }
           ],
-          "interaction_gap": 0.00413862608920974,
+          "interaction_gap": 0.0063241738611419,
           "interaction_gap_ci": {
-            "low": -0.0023646108140770996,
-            "high": 0.011315390894126167
+            "low": -0.004026296999712287,
+            "high": 0.017510336649383427
           }
         },
         {
@@ -1405,20 +1405,20 @@
           "channel": "market",
           "label": "the housing market",
           "resolved": true,
-          "alone": 0.14051258712517767,
+          "alone": 0.012950270629210071,
           "alone_ci": {
-            "low": 0.10925101520155514,
-            "high": 0.17359037591562726
+            "low": -0.002815119869853945,
+            "high": 0.029914926072217164
           },
-          "with_interaction": 0.1339515438598683,
+          "with_interaction": 0.07245621355307946,
           "with_interaction_ci": {
-            "low": 0.11964668000217832,
-            "high": 0.14848549603917557
+            "low": 0.062326250461089194,
+            "high": 0.0869002345982714
           },
-          "flip": 0.13,
+          "flip": 0.136,
           "flip_ci": {
-            "low": 0.116,
-            "high": 0.1452625
+            "low": 0.1195,
+            "high": 0.1512625
           },
           "widths": [
             {
@@ -1478,10 +1478,10 @@
               "tag": "price_shock.severity_vol"
             }
           ],
-          "interaction_gap": -0.006561043265309374,
+          "interaction_gap": 0.05950594292386939,
           "interaction_gap_ci": {
-            "low": -0.0315302737522772,
-            "high": 0.017949184447331373
+            "low": 0.04147260985611013,
+            "high": 0.08139300886587945
           }
         },
         {
@@ -1489,19 +1489,19 @@
           "channel": "population",
           "label": "the population",
           "resolved": true,
-          "alone": 0.03351399402595201,
+          "alone": 0.007544167182819279,
           "alone_ci": {
-            "low": 0.02067894806606853,
-            "high": 0.04612227939752753
+            "low": -0.0022196862144177845,
+            "high": 0.016262243109130072
           },
-          "with_interaction": 0.03198656406456179,
+          "with_interaction": 0.019631557143059728,
           "with_interaction_ci": {
-            "low": 0.028744910384281654,
-            "high": 0.03564546059014015
+            "low": 0.016524842340360113,
+            "high": 0.02333404967623731
           },
           "flip": 0.065,
           "flip_ci": {
-            "low": 0.055,
+            "low": 0.0535,
             "high": 0.0765
           },
           "widths": [
@@ -1522,10 +1522,10 @@
               "tag": "user"
             }
           ],
-          "interaction_gap": -0.0015274299613902212,
+          "interaction_gap": 0.01208738996024045,
           "interaction_gap_ci": {
-            "low": -0.012829206239048312,
-            "high": 0.01096297947203838
+            "low": 0.003158891248585526,
+            "high": 0.022664140597545793
           }
         },
         {
@@ -1533,20 +1533,20 @@
           "channel": "condo",
           "label": "the condo's costs",
           "resolved": true,
-          "alone": 0.01212254126575173,
+          "alone": 0.03740305417331192,
           "alone_ci": {
-            "low": 0.004555441778227373,
-            "high": 0.019281461669509073
+            "low": 0.02311308584320073,
+            "high": 0.05325308633211784
           },
-          "with_interaction": 0.011080818540900437,
+          "with_interaction": 0.036418771195441395,
           "with_interaction_ci": {
-            "low": 0.010018142183989892,
-            "high": 0.012402582579809897
+            "low": 0.031443463911885745,
+            "high": 0.04332056615014199
           },
-          "flip": 0.0385,
+          "flip": 0.1645,
           "flip_ci": {
-            "low": 0.0305,
-            "high": 0.0465
+            "low": 0.1492375,
+            "high": 0.1797625
           },
           "widths": [
             {
@@ -1574,31 +1574,31 @@
               "tag": "assistant"
             }
           ],
-          "interaction_gap": -0.0010417227248512937,
+          "interaction_gap": -0.0009842829778705237,
           "interaction_gap_ci": {
-            "low": -0.008161625639245619,
-            "high": 0.0062614914499001684
+            "low": -0.01324177916946879,
+            "high": 0.01226177655275937
           }
         },
         {
           "channel_id": 4,
           "channel": "house",
           "label": "the house's costs",
-          "resolved": false,
-          "provisional_alone": -0.0005413263730396205,
-          "provisional_alone_ci": {
-            "low": -0.0019320294493603248,
-            "high": 0.0007351728700262357
+          "resolved": true,
+          "alone": 0.003944785964719174,
+          "alone_ci": {
+            "low": -0.0011653418524671642,
+            "high": 0.009637236014021597
           },
-          "provisional_with_interaction": 0.0005852272603499293,
-          "provisional_with_interaction_ci": {
-            "low": 0.00045396442566475226,
-            "high": 0.0007542996467483177
+          "with_interaction": 0.0055977657805469086,
+          "with_interaction_ci": {
+            "low": 0.004748388522774716,
+            "high": 0.006661375804500452
           },
-          "flip": 0.0035,
+          "flip": 0.053,
           "flip_ci": {
-            "low": 0.0015,
-            "high": 0.006
+            "low": 0.044,
+            "high": 0.062
           },
           "widths": [
             {
@@ -1626,10 +1626,10 @@
               "tag": "assistant"
             }
           ],
-          "interaction_gap": 0.0011265536333895498,
+          "interaction_gap": 0.001652979815827735,
           "interaction_gap_ci": {
-            "low": -0.0001806452664495105,
-            "high": 0.0026447830359051443
+            "low": -0.0036727177783799905,
+            "high": 0.00680864581200652
           }
         },
         {
@@ -1637,20 +1637,20 @@
           "channel": "shelter",
           "label": "your tenancy",
           "resolved": true,
-          "alone": 0.09845067721496052,
+          "alone": 0.04572564937435966,
           "alone_ci": {
-            "low": 0.07884147776954399,
-            "high": 0.12061424126837725
+            "low": 0.03049534265478416,
+            "high": 0.06634734016699467
           },
-          "with_interaction": 0.08466921335412077,
+          "with_interaction": 0.07368852435969687,
           "with_interaction_ci": {
-            "low": 0.07749690324767318,
-            "high": 0.0934104052745747
+            "low": 0.06348619242881312,
+            "high": 0.08545078519646886
           },
-          "flip": 0.134,
+          "flip": 0.111,
           "flip_ci": {
-            "low": 0.1195,
-            "high": 0.1485
+            "low": 0.0965,
+            "high": 0.12426249999999998
           },
           "widths": [
             {
@@ -1686,10 +1686,10 @@
               "tag": "assistant"
             }
           ],
-          "interaction_gap": -0.013781463860839754,
+          "interaction_gap": 0.027962874985337213,
           "interaction_gap_ci": {
-            "low": -0.03352634000571833,
-            "high": 0.006192918908068288
+            "low": 0.008370742000565968,
+            "high": 0.04596768431098081
           }
         },
         {
@@ -1697,20 +1697,20 @@
           "channel": "portfolio",
           "label": "the renter's portfolio",
           "resolved": true,
-          "alone": 0.8756225199631178,
+          "alone": 0.8908726933767457,
           "alone_ci": {
-            "low": 0.7640290545093957,
-            "high": 0.9989050558307099
+            "low": 0.7238257266804548,
+            "high": 1.0807135615043866
           },
-          "with_interaction": 0.840791198221424,
+          "with_interaction": 0.9531079168534952,
           "with_interaction_ci": {
-            "low": 0.7828575323069855,
-            "high": 0.9056874240057061
+            "low": 0.8612409383168078,
+            "high": 1.0646354376257092
           },
-          "flip": 0.4065,
+          "flip": 0.354,
           "flip_ci": {
-            "low": 0.3842125,
-            "high": 0.4265
+            "low": 0.334975,
+            "high": 0.376525
           },
           "widths": [
             {
@@ -1722,24 +1722,28 @@
               "tag": "assistant"
             }
           ],
-          "interaction_gap": -0.03483132174169379,
+          "interaction_gap": 0.06223522347674948,
           "interaction_gap_ci": {
-            "low": -0.10284691070222868,
-            "high": 0.0264568642474987
+            "low": -0.03167671362640418,
+            "high": 0.1596213898704103
           }
         }
       ],
       "interaction": {
         "resolved": false,
-        "first_order_sum": 1.1653167595429377,
+        "first_order_sum": 1.0200641972054065,
         "first_order_sum_ci": {
-          "low": 1.0281846452608772,
-          "high": 1.305857818134751
+          "low": 0.8367278580387528,
+          "high": 1.2174035853198029
         }
       },
       "leading_channel_id": 6,
       "unresolved_top_channel_id": null,
-      "interaction_channel_ids": [],
+      "interaction_channel_ids": [
+        1,
+        2,
+        5
+      ],
       "structural_zeros": [
         {
           "kind": "dead_draw",
@@ -1760,73 +1764,73 @@
           "channel": "economy",
           "label": "the economy",
           "resolved": false,
-          "provisional_delta": -251.71545735093363,
-          "se": 642.5531521971332,
-          "prob_best_frozen": 0.3435
+          "provisional_delta": 649.729440664145,
+          "se": 729.6426096645238,
+          "prob_best_frozen": 0.5675
         },
         {
           "channel_id": 1,
           "channel": "market",
           "label": "the housing market",
           "resolved": true,
-          "delta": -38313.78670606408,
-          "se": 2252.157003975213,
-          "prob_best_frozen": 0.2765
+          "delta": 4980.196287732582,
+          "se": 1221.6629622746752,
+          "prob_best_frozen": 0.605
         },
         {
           "channel_id": 2,
           "channel": "population",
           "label": "the population",
-          "resolved": true,
-          "delta": 11064.460615106344,
-          "se": 1094.8885823205667,
-          "prob_best_frozen": 0.3495
+          "resolved": false,
+          "provisional_delta": -1176.1803644307595,
+          "se": 611.5137470896346,
+          "prob_best_frozen": 0.5695
         },
         {
           "channel_id": 3,
           "channel": "condo",
           "label": "the condo's costs",
-          "resolved": true,
-          "delta": 5231.58662950091,
-          "se": 786.1100747196139,
-          "prob_best_frozen": 0.345
+          "resolved": false,
+          "provisional_delta": -838.7049561692548,
+          "se": 972.2602711953591,
+          "prob_best_frozen": 0.6325
         },
         {
           "channel_id": 4,
           "channel": "house",
           "label": "the house's costs",
-          "resolved": true,
-          "delta": -885.5972245915194,
-          "se": 179.20833548838465,
-          "prob_best_frozen": 0.3395
+          "resolved": false,
+          "provisional_delta": 347.7495295148957,
+          "se": 350.3242931850566,
+          "prob_best_frozen": 0.5665
         },
         {
           "channel_id": 5,
           "channel": "shelter",
           "label": "your tenancy",
           "resolved": true,
-          "delta": 125074.15640871326,
-          "se": 1775.0783927849704,
-          "prob_best_frozen": 0.5355
+          "delta": 4555.786194273254,
+          "se": 1135.4541326428782,
+          "prob_best_frozen": 0.577
         },
         {
           "channel_id": 6,
           "channel": "portfolio",
           "label": "the renter's portfolio",
-          "resolved": false,
-          "provisional_delta": -3804.7823194729162,
-          "se": 5384.663626896413,
-          "prob_best_frozen": 0.3065
+          "resolved": true,
+          "delta": 52368.429723821384,
+          "se": 3931.309285128306,
+          "prob_best_frozen": 0.6005
         }
       ],
       "paths": 2000,
-      "prob_best_base": 0.341,
-      "futures_margin": -69527.12875711717,
-      "all_frozen_margin": 31348.656074629107,
+      "prob_best_base": 0.57,
+      "futures_margin": -48714.572725420134,
+      "all_frozen_margin": 47391.738700516,
       "all_frozen_path_spread": 0.0,
       "all_frozen_deviation": 5.820766091346741e-11,
-      "accounted_for": 98114.32194584106,
-      "leading_channel_id": 5,
+      "accounted_for": 60887.00585540625,
+      "leading_channel_id": 6,
       "unresolved_top_channel_id": null
     },
     "reversal": {
@@ -1842,47 +1846,70 @@
           "boundaries": [
             {
               "verdict_field": "best",
-              "value": 0.016052260243662575,
-              "upper_end": 0.01605226024366258,
-              "formatted": "1.6052%",
+              "value": 0.02865213912522768,
+              "upper_end": 0.028652139125227682,
+              "formatted": "2.8652%",
+              "was": "house",
+              "becomes": "condo",
+              "further_changes": null,
+              "confirming_probabilities": [
+                [
+                  "condo",
+                  0.369
+                ],
+                [
+                  "house",
+                  0.3205
+                ],
+                [
+                  "rent",
+                  0.3105
+                ]
+              ]
+            },
+            {
+              "verdict_field": "runner_up",
+              "value": 0.02865213912522768,
+              "upper_end": 0.028652139125227682,
+              "formatted": "2.8652%",
+              "was": "condo",
+              "becomes": "house",
+              "further_changes": null,
+              "confirming_probabilities": [
+                [
+                  "condo",
+                  0.369
+                ],
+                [
+                  "house",
+                  0.3205
+                ],
+                [
+                  "rent",
+                  0.3105
+                ]
+              ]
+            },
+            {
+              "verdict_field": "runner_up",
+              "value": 0.051081652317718655,
+              "upper_end": 0.05108165231771866,
+              "formatted": "5.1081%",
               "was": "house",
               "becomes": "rent",
               "further_changes": null,
               "confirming_probabilities": [
                 [
                   "condo",
-                  0.1915
+                  0.5885
                 ],
                 [
                   "house",
-                  0.5185
+                  0.0745
                 ],
                 [
                   "rent",
-                  0.29
-                ]
-              ]
-            },
-            {
-              "verdict_field": "runner_up",
-              "value": 0.02954943580452318,
-              "upper_end": 0.029549435804523183,
-              "formatted": "2.9549%",
-              "was": "house",
-              "becomes": "condo",
-              "further_changes": "below",
-              "confirming_probabilities": [
-                [
-                  "condo",
-                  0.379
-                ],
-                [
-                  "house",
-                  0.309
-                ],
-                [
-                  "rent",
-                  0.312
+                  0.337
                 ]
               ]
             },
@@ -1924,15 +1951,48 @@
               ],
               "curve_paths": 2000,
               "seed": 42
-            }
-          ],
-          "refused_boundaries": [
+            },
             {
               "verdict_field": "decisive",
-              "code": "unchanged",
-              "reason": "decisive says 'not decisive' at every one of 65 points across 1.00%–10.00%"
+              "value": 0.07488542184488325,
+              "upper_end": 0.07488542184553809,
+              "formatted": "7.48%",
+              "was": "not decisive",
+              "becomes": "decisive for condo",
+              "further_changes": null,
+              "curve_probabilities": [
+                [
+                  "condo",
+                  0.6495
+                ],
+                [
+                  "house",
+                  0.0085
+                ],
+                [
+                  "rent",
+                  0.342
+                ]
+              ],
+              "confirming_probabilities": [
+                [
+                  "condo",
+                  0.6495
+                ],
+                [
+                  "house",
+                  0.0085
+                ],
+                [
+                  "rent",
+                  0.342
+                ]
+              ],
+              "curve_paths": 2000,
+              "seed": 42
             }
           ],
+          "refused_boundaries": [],
           "path_note": "each crossing on this key is priced with the stated path replaced by one rate at every renewal"
         },
         {
@@ -1945,25 +2005,71 @@
           "max_path_deviation_over_sd": 9.524697909411047e-16,
           "boundaries": [
             {
-              "verdict_field": "runner_up",
-              "value": 0.01917119920541066,
-              "upper_end": 0.019171199205410664,
-              "formatted": "1.9171%",
+              "verdict_field": "best",
+              "value": 0.017975730526150757,
+              "upper_end": 0.01797573052615076,
+              "formatted": "1.7975%",
               "was": "house",
               "becomes": "condo",
               "further_changes": null,
               "confirming_probabilities": [
                 [
                   "condo",
-                  0.379
+                  0.369
                 ],
                 [
                   "house",
-                  0.309
+                  0.3205
                 ],
                 [
                   "rent",
-                  0.312
+                  0.3105
+                ]
+              ]
+            },
+            {
+              "verdict_field": "runner_up",
+              "value": 0.017975730526150757,
+              "upper_end": 0.01797573052615076,
+              "formatted": "1.7975%",
+              "was": "condo",
+              "becomes": "house",
+              "further_changes": null,
+              "confirming_probabilities": [
+                [
+                  "condo",
+                  0.369
+                ],
+                [
+                  "house",
+                  0.3205
+                ],
+                [
+                  "rent",
+                  0.3105
+                ]
+              ]
+            },
+            {
+              "verdict_field": "runner_up",
+              "value": 0.04860074725380658,
+              "upper_end": 0.04860074725380659,
+              "formatted": "4.8600%",
+              "was": "house",
+              "becomes": "rent",
+              "further_changes": null,
+              "confirming_probabilities": [
+                [
+                  "condo",
+                  0.5885
+                ],
+                [
+                  "house",
+                  0.0745
+                ],
+                [
+                  "rent",
+                  0.337
                 ]
               ]
             },
@@ -2005,20 +2111,48 @@
               ],
               "curve_paths": 2000,
               "seed": 42
-            }
-          ],
-          "refused_boundaries": [
-            {
-              "verdict_field": "best",
-              "code": "unchanged",
-              "reason": "best says 'rent' at every one of 9 points across 1.00%–10.00%"
             },
             {
               "verdict_field": "decisive",
-              "code": "unchanged",
-              "reason": "decisive says 'not decisive' at every one of 65 points across 1.00%–10.00%"
+              "value": 0.08280069797743636,
+              "upper_end": 0.0828006979780912,
+              "formatted": "8.28%",
+              "was": "not decisive",
+              "becomes": "decisive for condo",
+              "further_changes": null,
+              "curve_probabilities": [
+                [
+                  "condo",
+                  0.6495
+                ],
+                [
+                  "house",
+                  0.0085
+                ],
+                [
+                  "rent",
+                  0.342
+                ]
+              ],
+              "confirming_probabilities": [
+                [
+                  "condo",
+                  0.6495
+                ],
+                [
+                  "house",
+                  0.0085
+                ],
+                [
+                  "rent",
+                  0.342
+                ]
+              ],
+              "curve_paths": 2000,
+              "seed": 42
             }
           ],
+          "refused_boundaries": [],
           "path_note": null
         }
       ],

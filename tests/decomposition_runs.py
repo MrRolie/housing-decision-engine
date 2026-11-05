@@ -40,10 +40,9 @@ THREE = EXAMPLES / "rent_vs_condo_vs_house.yaml"
 INCOME = EXAMPLES / "income_shock.yaml"
 MONTREAL = EXAMPLES / "first_time_buyer_montreal.yaml"
 
-# Every future names another option than the central case's winner: rent wins
-# the central case on its starting rent, and a near-certain reset to a much
-# higher one puts the condo in front on every path (P(f > 0) is exactly 0).
-ALL_OTHER = {
+# A condo beside a sitting tenant far below market with a near-certain reset, the
+# base the runs below vary.
+TENANT_FAR_BELOW = {
     "years": 20, "discount_rate": 0.03,
     "economic": {"mode": "real", "inflation_rate": 0.0},
     "condo": {"monthly_fee": 450, "fee_escalation_rate": 0.0, "initial_value": 350000,
@@ -56,14 +55,22 @@ ALL_OTHER = {
     "simulation": {"num_sims": 2000, "random_seed": 42, "condo_fee_vol": 0.02,
                    "rent_escalation_vol": 0.01},
 }
+# Every future names another option than the central case's winner: the condo wins
+# the central case, which reads no prior, and the prior's one falling drift puts
+# rent in front on every path (P(f > 0) is exactly 0).
+ALL_OTHER = copy.deepcopy(TENANT_FAR_BELOW)
+ALL_OTHER["market_scenario"] = {"path": str(FIXTURE.parent / "scenario_prior_one_drift.json"),
+                                "geography": "MTL_RMR"}
+ALL_OTHER["rent"] = {"monthly_rent": 1500, "rent_escalation_rate": 0.01,
+                     "invested_down_payment": 355200, "investment_return_rate": 0.03}
 # One priced option.
-CONDO_ONLY = {k: copy.deepcopy(ALL_OTHER[k]) for k in ("years", "discount_rate",
+CONDO_ONLY = {k: copy.deepcopy(TENANT_FAR_BELOW[k]) for k in ("years", "discount_rate",
                                                         "economic", "condo")}
 CONDO_ONLY["simulation"] = {"num_sims": 2000, "random_seed": 42, "condo_fee_vol": 0.05}
 # Futures exist, and no channel reaches a cash flow: real mode discards the
 # inflation draw and every correlation is off, so the one channel that draws
 # moves nothing.
-NO_REACH = {k: copy.deepcopy(ALL_OTHER[k]) for k in ("years", "discount_rate", "condo")}
+NO_REACH = {k: copy.deepcopy(TENANT_FAR_BELOW[k]) for k in ("years", "discount_rate", "condo")}
 NO_REACH["economic"] = {"mode": "real", "inflation_rate": 0.0, "inflation_vol": 0.02}
 NO_REACH["rent"] = {"monthly_rent": 1150, "rent_escalation_rate": 0.0,
                     "invested_down_payment": 355200, "investment_return_rate": 0.03}
@@ -72,7 +79,7 @@ NO_REACH["simulation"] = {"num_sims": 2000, "random_seed": 42}
 # economy in real terms with one correlation ON and no shock behind it (no
 # house is priced), and the housing market with a crash hazard of severity 0
 # and no value volatility.
-DEAD = copy.deepcopy(ALL_OTHER)
+DEAD = copy.deepcopy(TENANT_FAR_BELOW)
 DEAD["economic"] = {"mode": "real", "inflation_rate": 0.0, "inflation_vol": 0.01}
 DEAD["rent"].update({"reset_hazard": 0.05, "reset_to_monthly_rent": 1500})
 DEAD["condo"]["price_shock"] = {"annual_hazard": 0.05, "severity_mean": 0.0,
@@ -81,7 +88,7 @@ DEAD["simulation"].update({"condo_fee_vol": 0.10, "value_growth_vol": 0.0,
                            "corr_inflation_house": 0.5})
 # A financed condo far enough ahead that no crossing of the central case's
 # verdict lies anywhere in its contract rate's bracket.
-FAR = copy.deepcopy(ALL_OTHER)
+FAR = copy.deepcopy(TENANT_FAR_BELOW)
 del FAR["condo"]["all_cash"]
 FAR["condo"].update({"down_payment": 100000, "mortgage_rate": 0.045,
                      "mortgage_term_years": 25})
@@ -91,7 +98,7 @@ del FAR["rent"]["reset_to_monthly_rent"]
 FAR["simulation"]["rent_escalation_vol"] = 0.05
 # A financed condo with nothing borrowed: its contract rate is stated and moves
 # no present value, so the reversal register searches it and finds it inert.
-INERT = copy.deepcopy(ALL_OTHER)
+INERT = copy.deepcopy(TENANT_FAR_BELOW)
 del INERT["condo"]["all_cash"]
 INERT["condo"].update({"down_payment": 350000, "mortgage_rate": 0.045,
                        "mortgage_term_years": 25})
@@ -103,11 +110,11 @@ SAMPLED_ONLY["rent"]["monthly_rent"] = 2400
 SAMPLED_ONLY["simulation"].update({"rent_escalation_vol": 0.10,
                                    "investment_return_vol": 0.12})
 # The one-side-of-the-line guard's two edges, each one future away from it:
-# rent (the central case's winner) cheapest in exactly one of 2,000 futures,
+# the condo (the central case's winner) cheapest in exactly one of 2,000 futures,
 # and the house cheapest in all but one. The spread register prints a table
 # on both; a guard widened by any tolerance refuses one of them.
 NEAR_NONE = copy.deepcopy(ALL_OTHER)
-NEAR_NONE["rent"]["reset_hazard"] = 0.5
+NEAR_NONE["rent"]["monthly_rent"] = 1584
 NEAR_ALL = yaml.safe_load(MORTGAGE.read_text(encoding="utf-8"))
 NEAR_ALL["house"]["mortgage_rate"] = 0.0633
 NEAR_ALL["simulation"].update({"random_seed": 8, "num_sims": 2000})
@@ -301,12 +308,18 @@ WINNERS_STEPS_ON_TWO_LADDERS["house"].update(
 # below that crossing reads.
 THREE_WAY_TIE = copy.deepcopy(DECISIVE_FOR_ANOTHER)
 THREE_WAY_TIE["condo"]["mortgage_rate"] = 0.04999962040678628
-# The fixture with a dearer house on 60 futures: the renewal ladder's
-# decisiveness crossing is decisive for the house while this run's winner is
-# rent.
+# The fixture with rent ahead of both owners at the stated rates and the house still
+# reachable below them. It is the other shape a register takes: its winner has one
+# edge, its decisiveness is unchanged, and its alone shares sum clearly above one.
+RENT_AHEAD = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+RENT_AHEAD["rent"]["monthly_rent"] = 1000
+# The fixture with a cheaper house and a lower rent on 60 futures: the renewal
+# ladder's decisiveness crossing is decisive for the house while this run's winner
+# is rent.
 DECISIVE_FOR_THE_HOUSE = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
 DECISIVE_FOR_THE_HOUSE["simulation"]["num_sims"] = 60
-DECISIVE_FOR_THE_HOUSE["house"].update({"initial_value": 580000, "down_payment": 116000})
+DECISIVE_FOR_THE_HOUSE["house"].update({"initial_value": 520000, "down_payment": 104000})
+DECISIVE_FOR_THE_HOUSE["rent"]["monthly_rent"] = 1150
 del DECISIVE_FOR_THE_HOUSE["sources"]["house.other_recurring_costs.property_tax.annual_amount"]
 # The fixture with its renewals at or past the amortization: the ladder it
 # states moves no present value (spec §0.1 item 64).
@@ -501,8 +514,7 @@ BOTH_SHOCKS_DEFAULTED["house"]["price_shock"] = {"annual_hazard": 0.04}
 BOTH_SHOCKS_DEFAULTED["sources"]["house.price_shock.annual_hazard"] = "assistant"
 
 # A crash in every year of every future, at one fixed severity: the margin is
-# one figure on every future, and below zero, so the identical-margin
-# reason's sign has a witness (spec §0.1 item 44).
+# one figure on every future, and the best guess's own, so above zero.
 CRASH_EVERY_YEAR = {
     "years": 20, "discount_rate": 0.03,
     "economic": {"mode": "real", "inflation_rate": 0.0},
@@ -511,6 +523,21 @@ CRASH_EVERY_YEAR = {
               "price_shock": {"annual_hazard": 1.0, "severity_mean": 0.3,
                               "severity_vol": 0.0}},
     "rent": {"monthly_rent": 1400, "rent_escalation_rate": 0.0,
+             "invested_down_payment": 355200, "investment_return_rate": 0.03},
+    "simulation": {"num_sims": 400, "random_seed": 42},
+}
+
+# One population drift in every scenario and no vol: the margin is one figure on
+# every future and, since the best guess reads no prior, below zero, so the
+# identical-margin reason's sign has a witness (spec §0.1 item 44).
+ONE_DRIFT_BELOW_ZERO = {
+    "years": 20, "discount_rate": 0.03,
+    "economic": {"mode": "real", "inflation_rate": 0.0},
+    "market_scenario": {"path": str(FIXTURE.parent / "scenario_prior_one_drift.json"),
+                        "geography": "MTL_RMR"},
+    "condo": {"monthly_fee": 450, "fee_escalation_rate": 0.0, "initial_value": 350000,
+              "all_cash": True, "purchase_costs": 5200, "value_growth_rate": 0.02},
+    "rent": {"monthly_rent": 1150, "rent_escalation_rate": 0.0,
              "invested_down_payment": 355200, "investment_return_rate": 0.03},
     "simulation": {"num_sims": 400, "random_seed": 42},
 }
@@ -747,6 +774,7 @@ def untag(monkeypatch, key=None):
 # The runs every sentence and contract test reads: name -> (config, extra flags).
 CORPUS = {
     "fixture": (FIXTURE, "300"),
+    "rent_ahead": (RENT_AHEAD, "2000"),
     "mortgage": (MORTGAGE, "200"),
     "showcase": (SHOWCASE, "2000"),
     "min": (MIN_INTERACTION,),

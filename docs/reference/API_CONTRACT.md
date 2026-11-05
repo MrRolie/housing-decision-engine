@@ -88,9 +88,12 @@ used as typed; the `decisiveness:` line; the `best guess:` lines — for each
 hazard-timed event the year the best guess charges it and, on its hazard
 schedule, the chance it fires within the horizon and the year that chance
 reaches one half (or that it never does); when `rent.reset_hazard` or a
-`price_shock.annual_hazard` is above 0, that the best guess prices a tenancy
-that never resets or no price crash, with the annual chance the model applies
-(after a prior's `drawdown_weight_tilt`, as a range when it varies); each
+`price_shock.annual_hazard` is above 0, that the best guess prices the expected
+mix of your rent and the market rent, with the reset chance a year and by the
+horizon and what it does not reach, or an expected crash loss a year, with the
+crash chance it prices, the expected severity, what it does not reach, and, apart,
+what the futures draw when a prior's `drawdown_weight_tilt` makes that differ (a
+range when it varies); each
 `<option> financing:` line, each `<option> renewals:` line and, on a run
 with a `renewal_rates` path file, its one `renewal rate paths:` line (the
 file, its sha256, the central row with its quoted rates, the 5–95% band at

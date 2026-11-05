@@ -44,7 +44,7 @@ from tests import decomposition_households as hh
 from tests import test_decomposition_sentences as sentences
 from tests.decomposition_oracles import freeze_moves, oracle_drawn, oracle_moves, threshold
 from tests.decomposition_runs import (
-    CONDO_ONLY, CONTRACT, CRASH_EVERY_YEAR, FIXTURE, INCOME, INCOME_ONLY, MONTREAL, MORTGAGE,
+    CONDO_ONLY, CONTRACT, CRASH_EVERY_YEAR, ONE_DRIFT_BELOW_ZERO, FIXTURE, INCOME, INCOME_ONLY, MONTREAL, MORTGAGE,
     INCOME_ONE_CHANNEL, NEAR_ALL, NO_REACH, PRIOR_NO_CONDO, PRIOR_NO_HOUSE,
     PRIOR_NO_RENT, RARE2, RARE_RESET_ONE, RARE_RESET_THREE, REPO,
     THIRD_FAR, Run, _block_text, _cli, _load, _strict, corpus, force_income_move, untag,
@@ -645,7 +645,7 @@ def test_no_spread(tmp_path):
                            full["verdict"]["best"])
     assert float(np.ptp(f)) > 0.0
     below_zero = set()
-    for raw in (TWINS, THIRD_FAR, NO_REACH, CRASH_EVERY_YEAR):
+    for raw in (TWINS, THIRD_FAR, NO_REACH, CRASH_EVERY_YEAR, ONE_DRIFT_BELOW_ZERO):
         doc, _, _, full = _refusal(tmp_path, raw)
         spec = load_config_dict(raw)
         n = int(spec.simulation.num_sims)
@@ -1743,13 +1743,13 @@ def test_every_width_on_every_corpus_row_is_a_sizing_input_the_read_back_carries
 
 @claims("`interaction_channel_ids` are the rows whose `interaction_gap_ci` lies")
 def test_the_interacting_rows(runs):
-    seen = False
+    seen = set()
     for name in ("fixture", "showcase", "three", "min", "advanced", "advanced_4000"):
         spread = runs[name].block["spread"]
         assert spread["interaction_channel_ids"] == [
             r["channel_id"] for r in spread["rows"] if r["interaction_gap_ci"]["low"] > 0]
-        seen |= bool(spread["interaction_channel_ids"])
-    assert seen and not runs["fixture"].block["spread"]["interaction_channel_ids"]
+        seen.add(bool(spread["interaction_channel_ids"]))
+    assert seen == {True, False}
 
 
 @claims("`interaction`, the alone shares' sum and what it leaves",
@@ -2412,7 +2412,7 @@ def test_the_refused_fields(runs):
                    for line in lines)
     assert set(dc.EDGE_REFUSAL_CODES) < set(dc.BOUNDARY_REFUSAL_CODES)
     refused = 0
-    for name in ("fixture", "mortgage"):
+    for name in ("rent_ahead", "mortgage"):
         for row in runs[name].block["reversal"]["exact"]:
             for item in row["refused_boundaries"]:
                 assert set(item) == {"verdict_field", "code", "reason"}
@@ -2635,7 +2635,8 @@ def test_the_text_block_holds_six_kinds_of_line(runs):
         f"re-drawing it moved no option's present value by more than "
         f"${dt._ceiled_threshold(zero['move_threshold'])}; sized by "
         f"{', '.join(zero['keys'])}" for zero in dead]
-    assert lines[level_head - 2 - len(dead)].startswith("  largest alone share:")
+    assert lines[level_head - 2 - len(dead)].startswith(
+        ("  largest alone share:", "  with interaction minus alone"))
     for zero in dead:
         # three significant figures, taken upward
         printed = decimal.Decimal(dt._ceiled_threshold(zero["move_threshold"]))
@@ -3120,8 +3121,9 @@ def test_a_decisive_boundary_is_identified_on_the_option_its_sides_are_computed_
                       ("decisive_for_the_house", "house.mortgage_renewal_rates")):
         run = runs[name]
         (row,) = [r for r in run.block["reversal"]["exact"] if r["key"] == key]
-        (boundary,) = [b for b in row["boundaries"] if b["verdict_field"] == "decisive"]
-        assert (boundary["was"], boundary["becomes"]) == ("decisive for house", "not decisive")
+        (boundary,) = [b for b in row["boundaries"] if b["verdict_field"] == "decisive"
+                       and b["was"] == "decisive for house"]
+        assert boundary["becomes"] == "not decisive"
         best = run.doc["verdict"]["best"]
         assert best != "house"
         ends = _sweep_states(run.path, key, [boundary["value"], boundary["upper_end"]], False)
@@ -3430,7 +3432,7 @@ def test_the_partition_of_the_numbers_is_whole(runs, tmp_path):
         for name in names.values():
             assert " ".join(name.split()) in sentence, (group, name)
     filed = {path: group for group, names in PARTITION.items() for path in names}
-    a_run = runs["fixture"]
+    a_run = runs["rent_ahead"]
     reseeded = copy.deepcopy(a_run.raw)
     reseeded["simulation"]["random_seed"] = 7
     b_run = Run(reseeded, "400").materialise(tmp_path / "seed_and_count")
@@ -3505,7 +3507,7 @@ def test_the_partition_of_the_numbers_is_whole(runs, tmp_path):
     assert any(words[2] for words in config_words(a_run.block)[0])
     # the refused boundaries filed with the sample: on 150 futures, one
     # refused at one seed is not refused at another
-    few = copy.deepcopy(a_run.raw)
+    few = copy.deepcopy(runs["fixture"].raw)
     few["simulation"]["num_sims"] = 150
     one = Run(few, "100").materialise(tmp_path / "seed_42")
     few["simulation"]["random_seed"] = 10

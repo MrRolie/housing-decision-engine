@@ -62,7 +62,7 @@ from hde.serialization import decomposition_to_dict
 from tests import decomposition_households as hh
 from tests.decomposition_oracles import oracle_drawn, oracle_moves
 from tests.decomposition_runs import (
-    _SCRATCH, CONDO_ONLY, CRASH_EVERY_YEAR, FIXTURE, INCOME, INCOME_ONLY, MONTREAL,
+    _SCRATCH, CONDO_ONLY, ONE_DRIFT_BELOW_ZERO, FIXTURE, INCOME, INCOME_ONLY, MONTREAL,
     MORTGAGE, NO_REACH, RARE2, THIRD_FAR, THIRD_FAR_ONE, CONTRACT, _block_text, _cli, _load,
     _strict, _sweep_states, corpus, run)
 from tests.test_decomposition_liveness import RESET_TO_OWN_RENT_ALONE
@@ -145,7 +145,7 @@ REFUSALS = {
     "no_spread_unreached": (RESET_TO_OWN_RENT_ALONE,),
     "no_spread_constant": (TWINS,),
     # the same, on a margin below zero
-    "no_spread_constant_below_zero": (CRASH_EVERY_YEAR,),
+    "no_spread_constant_below_zero": (ONE_DRIFT_BELOW_ZERO,),
     # two channels move rent, which never enters the margin (§0.1 item 37)
     "no_spread_third_far": (THIRD_FAR,),
     # the fixture's eight streams draw, and 23,201 futures are one past the
@@ -1260,8 +1260,6 @@ SEAM_ONLY = {
                        "test_a_margin_off_the_central_case_refuses_the_whole_block",
     "INCOME_MOVED": "tests/test_decomposition_contract_doc.py::test_income_moved",
     "UNTAGGED_WIDTH": "tests/test_decomposition_contract_doc.py::test_untagged_width",
-    "NOT_IDENTIFIED": "tests/test_reversal_register.py::TestTheConfirmingResimulation::"
-                      "test_a_futures_boundary_inside_monte_carlo_noise_is_not_reported",
     "RESIMULATION_DISAGREES": "tests/test_reversal_register.py::TestTheConfirmingResimulation::"
                               "test_a_disagreeing_re_simulation_withholds_every_boundary",
     "SCAN_MISMATCH": "tests/test_reversal_register.py::TestTheStatePastAnEdgeIsReadAtTheEdge::"
@@ -1438,6 +1436,13 @@ def _run_says(render, field):
     return verdict[field]
 
 
+def _r_not_identified(render, m, node):
+    """The move it prints is not above the noise it prints. The figures themselves
+    are re-derived by re-simulation in `tests/test_reversal_register.py`."""
+    moved, noise = re.findall(r"\d\.\d{4}", m.group(0))[:2]
+    assert float(moved) <= float(noise), m.group(0)
+
+
 def _r_unchanged(render, m, node):
     """"at every one of N points": each point of the scan reads the one value."""
     states = _scan_states(render, m, node)
@@ -1503,6 +1508,7 @@ REASON_CLAIMS: Dict[str, Callable[..., None]] = {
     "DEGENERATE_RESAMPLE": _r_degenerate_resample,
     "NO_SIGN_VARIATION": _r_no_sign_variation,
     "UNCHANGED": _r_unchanged,
+    "NOT_IDENTIFIED": _r_not_identified,
     "SAYS_SO_NOWHERE": _r_says_so_nowhere,
     "NOT_BRACKETED": _r_not_bracketed,
     "NOT_ADMITTED": _r_not_admitted,
@@ -1620,7 +1626,7 @@ def test_a_printed_crossing_is_a_rate_the_field_still_says_was():
 
 def test_one_future_on_the_other_side_prints_the_table():
     """`_one_side_of_the_line` refuses at P(f > 0) of exactly 0 or 1. On
-    `near_none` one future of 2,000 names rent, the central case's winner, and
+    `near_none` one future of 2,000 names the condo, the central case's winner, and
     on `near_all` one future of 2,000 does not name the house: both print the
     spread table. `mortgage` and `all_other` sit exactly on the line and refuse.
     *Kills it:* widening the guard by any tolerance (the one-future runs

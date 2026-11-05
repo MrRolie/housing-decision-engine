@@ -48,12 +48,14 @@ from .deterministic import (
     _effective_growth_rate,
     _event_year_deterministic,
     _financing_pv,
+    expected_rent_for,
     renewal_args_for,
     renewal_segments_for,
     _maintenance_rate_for_year,
     compute_deterministic,
 )
 from .break_even import MONEY_BRACKET, band_sentence, solve_crossings
+from .monte_carlo import expected_crash_path
 from .config import single_path_run
 from .market_scenario import (
     LoadedScenarioPrior,
@@ -245,6 +247,9 @@ def _cumulative_cost_curves(
     def _owned_financing_flows(params) -> tuple[Dict[int, float], Dict[int, float]]:
         g_eff = _effective_growth_rate(params.value_growth_rate, econ)
         value_n = params.initial_value * (1 + g_eff) ** n
+        expected_crash = expected_crash_path(params.price_shock, n)
+        if expected_crash is not None:
+            value_n *= expected_crash[n - 1]
         dp_pv, mort_pv, term_eq_pv = _financing_pv(
             params.initial_value, params.down_payment, params.mortgage_rate,
             params.mortgage_term_years, params.all_cash, params.selling_cost_rate,
@@ -295,11 +300,13 @@ def _cumulative_cost_curves(
         other_growth = [_effective_growth_rate(c.escalation_rate, econ) for c in house.other_recurring_costs]
         event_years = {e.name: _event_year_deterministic(e, n) for e in house.events}
         flows, credits = _owned_financing_flows(house)
+        expected_crash = expected_crash_path(house.price_shock, n)
         value = house.initial_value
         for year in range(1, n + 1):
             if year > 1:
                 value *= (1 + g_eff)
-            flows[year] = flows.get(year, 0.0) + _maintenance_rate_for_year(house, year) * value
+            priced_value = value if expected_crash is None else value * expected_crash[year - 1]
+            flows[year] = flows.get(year, 0.0) + _maintenance_rate_for_year(house, year) * priced_value
             for idx, rec in enumerate(house.other_recurring_costs):
                 flows[year] += rec.annual_amount * (1 + other_growth[idx]) ** year
             for event in house.events:
@@ -313,8 +320,11 @@ def _cumulative_cost_curves(
         flows: Dict[int, float] = {}
         credits: Dict[int, float] = {}
         annual_rent = rent.monthly_rent * 12
+        expected_rent = expected_rent_for(rent, n, econ) if rent.reset_hazard > 0 else None
         for year in range(1, n + 1):
-            flows[year] = flows.get(year, 0.0) + annual_rent * (1 + esc) ** year
+            flows[year] = flows.get(year, 0.0) + (
+                annual_rent * (1 + esc) ** year if expected_rent is None
+                else expected_rent[year - 1])
             for event in rent.events:
                 if _event_year_deterministic(event, n) == year:
                     flows[year] += event.base_cost
@@ -865,8 +875,10 @@ def plot_act4_home_futures(
     else:
         line = [params.initial_value * (1 + params.value_growth_rate) ** t
                 for t in range(years + 1)]
+        priced_loss = expected_crash_path(params.price_shock, years) is not None
+        before_loss = ", before the expected crash loss" if priced_loss else ""
         ax.plot(year_axis, line, color=OPTION_COLORS[dwelling_key], linewidth=2.4,
-                label=f"your assumption (${line[-1] / 1000:,.0f}k)")
+                label=f"your assumption{before_loss} (${line[-1] / 1000:,.0f}k)")
         title = "Your home's value under a single growth assumption"
         subtitle = "no demographic prior loaded — single growth assumption"
 

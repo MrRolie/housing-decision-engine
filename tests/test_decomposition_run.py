@@ -42,7 +42,7 @@ import numpy as np
 import pytest
 import yaml
 
-from hde.config import load_config, single_path_run
+from hde.config import load_config, load_config_dict, single_path_run
 from hde.decomposition import (
     LEVEL_PATHS,
     REFUSAL_CODES,
@@ -797,7 +797,7 @@ class TestTheFreezeIdentity:
         *Kills it:* narrowing the check to a spread above $1 or above $1e-6,
         either of which prints the level register over this run."""
         spec = _fixture_spec(num_sims=40)
-        spec = dataclasses.replace(spec, simulation=dataclasses.replace(
+        spec = dataclasses.replace(spec, house=None, simulation=dataclasses.replace(
             spec.simulation, investment_return_vol=1e-14))
         inputs = _inputs(spec)
         self._leaky_mask(monkeypatch, escaped=channel_by_key("portfolio").id)
@@ -886,7 +886,7 @@ class TestTheIdentityIsGated:
         def offset_run(spec, streams=None, *, freeze=()):
             result = inner(spec, streams, freeze=freeze)
             if tuple(freeze) == dr.ALL_CHANNEL_IDS:
-                result.rent.pvs = result.rent.pvs + offset
+                result.condo.pvs = result.condo.pvs + offset
             return result
 
         monkeypatch.setattr(dr, "run_monte_carlo", offset_run)
@@ -896,14 +896,14 @@ class TestTheIdentityIsGated:
         "reproduces the central case" — over a freeze that does not."""
         spec = _fixture_spec(num_sims=40)
         inputs = _inputs(spec)
-        assert inputs["verdict"].best == "rent"
+        assert inputs["verdict"].best == "condo"
         self._offset_all_frozen(monkeypatch, 0.01)
         got = decompose(spec, paths=40, **inputs)
         assert isinstance(got, DecompositionRefusal)
         assert got.code == "identity_failed" and got.code in REFUSAL_CODES
         budget = dr.identity_budget(inputs["det"], inputs["verdict"])
         frozen = dr.margin_per_path(
-            dr._run(dr._spec_at(spec, 40), dr.MATRIX_A, freeze=dr.ALL_CHANNEL_IDS), "rent")
+            dr._run(dr._spec_at(spec, 40), dr.MATRIX_A, freeze=dr.ALL_CHANNEL_IDS), "condo")
         apart = abs(float(frozen[0]) - inputs["verdict"].margin_pv)
         assert got.reason == (
             f"with every channel frozen, the 40 paths price a margin of "
@@ -1294,35 +1294,43 @@ class TestThePublishedFigures:
     def test_the_spread_register_names_the_portfolio(self, fixture_block):
         block = fixture_block
         assert block.spread.leading_channel_id == channel_by_key("portfolio").id
-        assert _share(_row(block, "portfolio")) == pytest.approx(0.877, abs=0.01)
-        assert _row(block, "portfolio").flip == pytest.approx(0.41, abs=0.02)
+        assert _share(_row(block, "portfolio")) == pytest.approx(0.891, abs=0.01)
+        assert _row(block, "portfolio").flip == pytest.approx(0.354, abs=0.02)
         # On the LOWER bootstrap bound, not the point estimate (T6).
         assert _row(block, "portfolio").shares.alone_ci.low > 0.7
 
-    def test_the_level_register_names_the_tenancy(self, fixture_block):
+    def test_the_level_register_names_the_portfolio_and_the_tenancy_shrinks(self, fixture_block):
+        """The central line prices the expected rent and the condo wins, so the
+        portfolio's spread moves the margin through the best of the other two
+        options, and the tenancy's row measures futures against the expected rent."""
         block = fixture_block
-        assert block.level.leading_channel_id == channel_by_key("shelter").id
+        assert block.level.leading_channel_id == channel_by_key("portfolio").id
+        portfolio = _level(block, "portfolio")
+        assert isinstance(portfolio, ResolvedLevel)
+        assert portfolio.delta == pytest.approx(52_368, abs=200)
         shelter = _level(block, "shelter")
         assert isinstance(shelter, ResolvedLevel)
-        assert shelter.delta > 100_000
+        assert shelter.delta == pytest.approx(4_556, abs=200)
         assert _share(_row(block, "shelter")) < 0.15
 
-    def test_the_channel_with_most_of_the_spread_moves_nothing_that_resolves(
-            self, fixture_block):
-        portfolio = _level(fixture_block, "portfolio")
-        assert isinstance(portfolio, IndistinguishableLevel)
-        assert abs(portfolio.provisional_delta) < 2.0 * portfolio.se
+    def test_a_channel_inside_its_noise_does_not_resolve(self, fixture_block):
+        economy = _level(fixture_block, "economy")
+        assert isinstance(economy, IndistinguishableLevel)
+        assert abs(economy.provisional_delta) < 2.0 * economy.se
 
-    def test_the_house_s_costs_are_a_resolved_level_and_an_unresolved_share(
-            self, fixture_block):
-        """§0.1 item 18(a): §7's draft filed -$886 ± $179 under
-        "indistinguishable from zero", and 4.95 SE is RESOLVED. The draft
-        printed a real effect as noise, which is the failure this register
-        exists to prevent."""
-        house = _level(fixture_block, "house")
+    def test_the_house_s_costs_are_a_resolved_level_and_an_unresolved_share(self):
+        """§0.1 item 18(a): §7's draft filed a figure of 4.95 SE under
+        "indistinguishable from zero", and that is RESOLVED. The draft printed a
+        real effect as noise, which is the failure this register exists to
+        prevent. The fixture at a rent of $1,000 is the witness."""
+        raw = _fixture_raw()
+        raw["rent"]["monthly_rent"] = 1000
+        spec = load_config_dict(raw)
+        block = decompose(spec, paths=2000, **_inputs(spec))
+        house = _level(block, "house")
         assert isinstance(house, ResolvedLevel)
         assert abs(house.delta) > 2.0 * house.se
-        assert isinstance(_row(fixture_block, "house").shares, UnresolvedShares)
+        assert isinstance(_row(block, "house").shares, UnresolvedShares)
 
     def test_the_first_order_shares_refuse_at_this_sample_size(self, fixture_block):
         interaction = fixture_block.spread.interaction
@@ -1383,8 +1391,8 @@ class TestThePublishedFigures:
         """
         level = fixture_block.level
         gap = level.all_frozen_margin - level.futures_margin
-        assert gap == pytest.approx(100_876, abs=200)
-        assert level.accounted_for == pytest.approx(98_114, abs=200)
+        assert gap == pytest.approx(96_106, abs=200)
+        assert level.accounted_for == pytest.approx(60_887, abs=200)
         assert abs(level.accounted_for) < abs(gap)
 
     def test_every_width_on_every_row_carries_its_source_class(

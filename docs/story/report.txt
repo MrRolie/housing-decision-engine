@@ -13,7 +13,7 @@ Assumptions
   assistant-typed: discount_rate=7.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=5.2%, condo.value_growth_rate=4.1%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=4.1%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=4.7%, rent.investment_return_rate=7.2%, simulation.num_sims=5,000, simulation.random_seed=42, simulation.investment_return_vol=10.0%
   anchor-sourced: condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.price_shock.severity_vol=10.0% [price_shock.severity_vol]
 
-Condo  total PV:  $     518,779
+Condo  total PV:  $     549,363
   purchase_costs_pv: $       7,200
   fee_pv: $     189,619
   events_pv: $      10,156
@@ -21,15 +21,15 @@ Condo  total PV:  $     518,779
   reserve_pv: $           0
   downpayment_pv: $     480,000
   mortgage_pv: $           0
-  terminal_equity_pv: $    -218,959
-House  total PV:  $     514,644
+  terminal_equity_pv: $    -188,375
+House  total PV:  $     542,237
   purchase_costs_pv: $       8,200
-  maintenance_pv: $     112,997
+  maintenance_pv: $     105,545
   events_pv: $      11,143
   other_pv: $      83,195
   downpayment_pv: $     550,000
   mortgage_pv: $           0
-  terminal_equity_pv: $    -250,891
+  terminal_equity_pv: $    -215,846
 Rent   total PV:  $     537,498
   rent_pv: $     537,498
   events_pv: $           0
@@ -37,13 +37,13 @@ Rent   total PV:  $     537,498
   invested_capital_pv: $     145,000
   invested_dp_benefit_pv: $    -145,000
 Year-1 cash (undiscounted; PV totals above credit equity at sale)
-  Condo: $    13,200/yr ($1,100/mo); expected appreciation $9,403 (value × real growth, not cash)
-  House: $    12,500/yr ($1,042/mo); expected appreciation $10,774 (value × real growth, not cash)
+  Condo: $    13,200/yr ($1,100/mo); expected appreciation $6,466 (value × real growth, not cash; net of the expected crash loss)
+  House: $    12,500/yr ($1,042/mo); expected appreciation $7,409 (value × real growth, not cash; net of the expected crash loss)
   Rent: $    28,800/yr ($2,400/mo)
 
-Best guess says House by $4,135 (0.8%) vs Condo; most futures say Rent (44% cheapest) — the two disagree, not decisive
-  ≈ $24/month equivalent
-  decisiveness: best guess says house by $4,135 (0.8% of house PV); most futures say rent (44% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours rent ($536,242 vs $536,366)
+Too close to call: Rent edges House by $4,740 (0.9%)
+  ≈ $27/month equivalent
+  decisiveness: P(rent cheapest) = 44% < 65% floor [hde verdict rule]
 
 Monte Carlo:
   Condo: mean $542,414  p5 $454,274  p50 $553,493  p95 $621,343

@@ -138,7 +138,7 @@ def _printed_refusal(block, text, key, field, starts):
 
 
 def _unchanged(tmp_path, monkeypatch):
-    got = run("fixture")
+    got = run("rent_ahead")
     return _printed_refusal(got.block, got.text, "house.mortgage_renewal_rates", "decisive",
                             "decisive says 'not decisive' at every one of")
 
@@ -213,6 +213,7 @@ def _scan_mismatch(tmp_path, monkeypatch):
 
     monkeypatch.setattr(be, "_ranking_at", lying)
     raw = _load(FIXTURE)
+    raw["rent"]["monthly_rent"] = 1000
     block, text = _render(_write(tmp_path, "fixture", raw), "40")
     return _printed_refusal(block, text, "house.mortgage_rate", "best",
                             "best says 'rent' in this run and on every stretch")

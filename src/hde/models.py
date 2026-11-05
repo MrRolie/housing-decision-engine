@@ -425,6 +425,9 @@ class RentParams:
     fact the household possesses — they know roughly what a comparable unit
     asks — and the hazard is a fact nobody possesses, so the engine refuses to
     guess either and requires them together.
+
+    The central line prices the expected rent these two imply, on `rent_pv` only
+    (`deterministic.expected_rent_for`); the futures draw the reset.
     """
     monthly_rent: float
     # FP Canada 2026 PAG shelter-cost growth 3.1% − 2.1% inflation = 1.0% real
@@ -559,7 +562,12 @@ class OptionResult:
     breakdown: Dict[str, float]  # keys defined by {CONDO,HOUSE,RENT}_BREAKDOWN_KEYS
     cash_year1: Optional[float] = None
     principal_year1: Optional[float] = None
-    appreciation_year1: Optional[float] = None  # owned: initial_value × effective growth (composed in nominal mode); 0 for rent
+    # owned: the expected change in value over year 1, initial_value × effective
+    # growth (composed in nominal mode), or with a positive hazard
+    # initial_value × ((1 + growth) × M(1) − 1), which can be negative; 0 for rent
+    appreciation_year1: Optional[float] = None
+    # True when appreciation_year1 is the second form, for the line that prints it
+    appreciation_net_of_crash_loss: bool = False
 
 
 def _against(
@@ -677,9 +685,10 @@ class Verdict:
         disagree, not decisive [hde verdict rule]".
     mc_mean_best: the option with the lowest Monte Carlo MEAN total PV when
         Monte Carlo ran with real uncertainty (None otherwise). When it
-        differs from `best` — a jump process such as price_shock moves the
-        mean without moving the deterministic line — `reason` says so with
-        both means; "lowest expected cost" is then the mean, not `best`.
+        differs from `best` — the central line prices a crash's expected loss
+        and no other skew, so a jump process's skew and the renter's convexity
+        can still split the two — `reason` says so with both means; "lowest
+        expected cost" is then the mean, not `best`.
     """
     best: str
     runner_up: Optional[str]

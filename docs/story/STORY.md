@@ -2,16 +2,16 @@
 
 # The story of this housing decision
 
-**Best guess: Buying a house by $4,135 over 25 years · Most futures: renting (44%) — too close to call** — under MTL_RMR demographic conditions · 25-year horizon.
+**Too close to call — effectively a tie: Renting edges buying a house by $4,740 (0.9%) over 25 years, cheapest in only 44% of 5,000 simulations** — under MTL_RMR demographic conditions · 25-year horizon.
 
 > warning: rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)
-> warning: decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says house by $4,135 (0.8% of its PV — not decisive under the 5% band)
+> warning: decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)
 
 Demographic prior: MTL_RMR demand model (ISQ 2026 scenarios, 2021 census) · constants as of 2026-07-21 · simulation year 1 = calendar 2026, bands 2030/2035/2040/2045/2050 · mapping v1: excess-demand rate → real price drift through a linear-through-origin β prior with the uniform β demoflow pinned; horizon bands (2030…2050) are piecewise-constant with no interpolation; drawdown_weight_tilt multiplies the user's price-shock hazard (S4b sketch §1 slots 2–3, §3) · encoded REAL drift by band, added to value_growth_rate in the Monte Carlo — all: reference 2030 +0.27%/yr, 2035 +0.25%/yr, 2040 +0.09%/yr, 2045 +0.03%/yr, 2050 +0.01%/yr (scenarios -0.94%…+1.35%) · 13 pinned sources (sha256 in --json): StatCan 98-10-0231-01; ISQ arrival flows (RA); ISQ arrival flows (RMR); derived: headship rate by single year of age; StatCan 98-10-0232-01; derived: living-arrangement shares; StatCan 98-10-0134-01; CIA CPM2014 mortality + CPM-B scale; derived: ownership rate by geography × age; derived: HORS_RMR ownership curve; ISQ population scenarios (QC); ISQ population scenarios (RA); ISQ population scenarios (RMR).
 
 ## Act — The answer
 
-Best guess: Buying a house by $4,135 over 25 years · Most futures: renting (44%) — too close to call
+Too close to call — effectively a tie: Renting edges buying a house by $4,740 (0.9%) over 25 years, cheapest in only 44% of 5,000 simulations
 
 ![The answer](act1_the_answer.png)
 
@@ -41,7 +41,7 @@ The demographic signal itself: projected price drift from household demand in MT
 
 ## Act — The market line
 
-Your $2,400/mo sits inside the tie band around the crossing — renting is cheaper below $2,189/mo; too close to call between $2,189/mo and $2,413/mo; buying a house is cheaper above $2,413/mo (crossing $2,298/mo; band = 5% of the cheaper option's PV).
+Your $2,400/mo sits inside the tie band around the crossing — renting is cheaper below $2,306/mo; too close to call between $2,306/mo and $2,542/mo; buying a house is cheaper above $2,542/mo (crossing $2,421/mo; band = 5% of the cheaper option's PV).
 
 ![The market line](act6_the_market_line.png)
 

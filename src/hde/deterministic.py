@@ -32,6 +32,7 @@ from .pv import (
     pv_annuity,
     pv_growth_annuity,
     pv_recurring_with_escalation,
+    pv_series,
     mortgage_payment,
     outstanding_balance,
     balance_at,
@@ -388,9 +389,10 @@ def _compute_condo_option(
     """
     Compute the deterministic OptionResult for a condo.
 
-    `drop_path` is a crash panel row's multiplier m(t), t = 1..years
-    (`crash_panel.drop_path`): the sale value is multiplied by m(years), and
-    nothing else a condo prices reads its value. None: today's call.
+    `drop_path` is a multiplier m(t), t = 1..years, on the home's value: a crash
+    panel row's (`crash_panel.drop_path`) or the option's expected crash loss
+    (`monte_carlo.expected_crash_path`). The sale value is multiplied by m(years),
+    and nothing else a condo prices reads its value. None: today's call.
 
     Preserves the exact year-by-year arithmetic of the original engine:
     per-year fee escalation, reserve accrual, and reserve coverage of events.
@@ -489,10 +491,10 @@ def _compute_house_option(
     """
     Compute the deterministic OptionResult for a house.
 
-    `drop_path` is a crash panel row's multiplier m(t), t = 1..years: the sale
-    value is multiplied by m(years) and year t's maintenance by m(t), since
-    maintenance is a rate on the value the house has that year. None: today's
-    call.
+    `drop_path` is a multiplier m(t), t = 1..years, on the home's value: a crash
+    panel row's or the option's expected crash loss. The sale value is multiplied
+    by m(years) and year t's maintenance by m(t), since maintenance is a rate on
+    the value the house has that year. None: today's call.
 
     Preserves the exact year-by-year arithmetic of the original engine:
     value growth, age/condition maintenance curve, events, and other costs.
@@ -569,6 +571,24 @@ def _compute_house_option(
     return OptionResult(total_pv=total_pv, breakdown=breakdown)
 
 
+def expected_rent_for(rent: RentParams, years: int, econ: EconomicParams) -> List[float]:
+    """The expected rent the central line prices, by year, for a `reset_hazard`
+    above 0: `monte_carlo.expected_rent_series` at the config's two rates. A hazard
+    with no market figure raises, as `run_monte_carlo` does: pricing no reset for a
+    user who stated one is the failure the loader refuses too."""
+    from .monte_carlo import expected_rent_series
+
+    if rent.reset_to_monthly_rent is None:
+        raise ValueError(
+            "rent.reset_hazard is set but rent.reset_to_monthly_rent is None: state the "
+            "monthly market rent, or leave reset_hazard at 0.")
+    return expected_rent_series(
+        rent.monthly_rent * 12, rent.reset_to_monthly_rent * 12,
+        [_effective_growth_rate(rent.rent_escalation_rate, econ)] * years,
+        [_effective_growth_rate(rent.reset_market_escalation_rate, econ)] * years,
+        rent.reset_hazard, years)
+
+
 def _compute_rent_option(
     rent: RentParams,
     sim: SimulationParams,
@@ -579,7 +599,8 @@ def _compute_rent_option(
     Compute the deterministic OptionResult for the rent option.
 
     Breakdown keys (RENT_BREAKDOWN_KEYS):
-      - rent_pv:                 PV of escalating rent
+      - rent_pv:                 PV of escalating rent; with a `reset_hazard` above 0,
+                                  of the expected rent (`expected_rent_for`)
       - events_pv:               PV of one-time events (e.g., moving costs)
       - other_pv:                PV of other recurring costs
       - invested_capital_pv:     the renter's invested capital, charged at year 0
@@ -596,7 +617,10 @@ def _compute_rent_option(
     rent_escalation = _effective_growth_rate(rent.rent_escalation_rate, econ)
 
     annual_rent = rent.monthly_rent * 12
-    rent_pv = pv_recurring_with_escalation(annual_rent, rent_escalation, dr, sim.years)
+    if rent.reset_hazard > 0:
+        rent_pv = pv_series(dict(enumerate(expected_rent_for(rent, sim.years, econ), start=1)), dr)
+    else:
+        rent_pv = pv_recurring_with_escalation(annual_rent, rent_escalation, dr, sim.years)
     events_pv = _compute_events_pv(rent.events, dr, sim.years)
     other_pv = _compute_other_recurring_pv(rent.other_recurring_costs, dr, sim.years, econ)
 
@@ -813,12 +837,21 @@ def compute_deterministic(
     house, and rent that is present in the spec, plus an affordability report
     if income parameters are provided.
 
+    An owned option with a positive `price_shock.annual_hazard` is priced at its
+    own expected crash multiplier (`monte_carlo.expected_crash_path`), on the
+    present-value lines only: the sale value and a house's maintenance.
+    Affordability and year-1 cash stay crash-free, as the futures' affordability
+    does (docs/specs/2026-11-04-central-expected-crash.md §1.4). A rent with a
+    positive `reset_hazard` is priced at its expected rent, on `rent_pv` only (§4).
+
     Args:
         spec: ComparisonSpec bundling simulation/economic params and the
               optional condo/house/rent/income parameter sets.
         drop_path: a crash panel row's multiplier m(t) on the home's value,
               t = 1..years (`crash_panel.drop_path`), applied to both owned
-              options (one market). None: the central case as always.
+              options (one market). None: the central case as always. Beside a
+              positive hazard it raises: a stated drop on top of an expected
+              loss is a figure nothing defines.
 
     Returns:
         ComparisonDeterministicResult with per-option results and an optional
@@ -828,15 +861,32 @@ def compute_deterministic(
         This function has no side effects and does not print anything.
         Use reporting helpers to generate human-readable output.
     """
+    from .monte_carlo import expected_crash_path
+
+    def value_multiplier(params) -> Optional[Sequence[float]]:
+        expected = expected_crash_path(params.price_shock, spec.simulation.years)
+        if drop_path is None:
+            return expected
+        if expected is not None:
+            raise ValueError(
+                "drop_path is a stated drop and an owned option's "
+                "price_shock.annual_hazard is positive; the central line prices one "
+                "or the other, never both")
+        return drop_path
+
+    # Both options are read before either is priced, so a house's hazard raises
+    # on a config whose condo has none.
+    condo_multiplier = value_multiplier(spec.condo) if spec.condo is not None else None
+    house_multiplier = value_multiplier(spec.house) if spec.house is not None else None
     condo_result = (
         _compute_condo_option(spec.condo, spec.simulation, spec.economic,
-                              hbp_repayment_pv_for(spec, "condo"), drop_path=drop_path)
+                              hbp_repayment_pv_for(spec, "condo"), drop_path=condo_multiplier)
         if spec.condo is not None
         else None
     )
     house_result = (
         _compute_house_option(spec.house, spec.simulation, spec.economic,
-                              hbp_repayment_pv_for(spec, "house"), drop_path=drop_path)
+                              hbp_repayment_pv_for(spec, "house"), drop_path=house_multiplier)
         if spec.house is not None
         else None
     )
@@ -870,8 +920,12 @@ def compute_deterministic(
             drop_path=drop_path if option_type == "house" else None)[0]
         result.principal_year1 = _principal_repaid_year1(option_type, params)
         result.appreciation_year1 = (
-            params.initial_value * _effective_growth_rate(params.value_growth_rate, spec.economic)
+            _expected_appreciation_year1(params, spec.economic)
             if option_type in ("condo", "house") else 0.0
+        )
+        result.appreciation_net_of_crash_loss = (
+            option_type in ("condo", "house")
+            and expected_crash_path(params.price_shock, 1) is not None
         )
 
     return ComparisonDeterministicResult(
@@ -881,6 +935,19 @@ def compute_deterministic(
         income_report=income_report,
         market_scenario=provenance,
     )
+
+
+def _expected_appreciation_year1(params, econ: EconomicParams) -> float:
+    """The expected change in an owned option's value over year 1. With a positive
+    hazard that is V₀((1+g)·M(1) − 1), which can be negative; `V₀·g·M(1)` is not it.
+    The other branch stays because `(1 + g) − 1` is not `g` in floating point."""
+    from .monte_carlo import expected_crash_path
+
+    growth = _effective_growth_rate(params.value_growth_rate, econ)
+    expected = expected_crash_path(params.price_shock, 1)
+    if expected is None:
+        return params.initial_value * growth
+    return params.initial_value * ((1 + growth) * expected[0] - 1)
 
 
 def _principal_repaid_year1(option_type: str, params) -> float:

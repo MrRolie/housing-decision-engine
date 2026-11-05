@@ -290,13 +290,17 @@ class TestRenderDecisionStory:
         totals = {
             k: getattr(det, k).total_pv for k in ("rent", "condo", "house")
         }
-        cheapest = min(totals, key=lambda k: totals[k])
-        runner_up = sorted(totals.values())[1]
-        margin = runner_up - totals[cheapest]
+        ranked = sorted(totals, key=lambda k: totals[k])
+        margin = totals[ranked[1]] - totals[ranked[0]]
         display = {"rent": "Renting", "condo": "Buying a condo",
-                   "house": "Buying a house"}[cheapest]
+                   "house": "Buying a house"}
+        # The house's stated hazard is priced, so the margin is inside the 5% band
+        # (a clear win's wording is pinned by TestVerdictSentence).
+        assert margin / totals[ranked[0]] < 0.05
         assert expected_title == (
-            f"{display} wins by ${margin:,.0f} over {spec.simulation.years} years"
+            f"Too close to call — effectively a tie: {display[ranked[0]]} edges "
+            f"{display[ranked[1]].lower()} by ${margin:,.0f} "
+            f"({margin / totals[ranked[0]]:.1%}) over {spec.simulation.years} years"
         )
 
 

@@ -771,7 +771,11 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             warns.append(
                 f"{name}.value_growth_rate="
                 f"{rate_label(spec, f'{name}.value_growth_rate', opt.value_growth_rate)}"
-                f" — no appreciation modelled ({NEUTRAL}); "
+                f" — no appreciation modelled ({NEUTRAL})"
+                + (", though the best guess still carries the expected crash loss"
+                   if opt.price_shock is not None and opt.price_shock.annual_hazard > 0
+                   else "")
+                + "; "
                 f"the verdict is sensitive to it: state a view or bracket it "
                 f"(a market_scenario prior adds drift in the Monte Carlo only)"
             )
@@ -1179,7 +1183,7 @@ def uncertainty_source_warnings(
     say so — and price the alternative.
 
     Fires only under the `mc_floor` rule; the deterministic tie band reads no
-    uncertainty input, so nothing rests on one there. Every uncertainty input
+    dispersion input, so nothing's spread rests on one there. Every uncertainty input
     (the same set `single_path_run` reads) that is assistant-typed or
     unattributed is named with its value, and the closing clause states what
     the deterministic line alone says: in three of five evaluation answers the
@@ -1204,6 +1208,16 @@ def uncertainty_source_warnings(
     if det_only is None:
         return []
     band = ANCHORS["verdict.tie_band"].value
+    carried = [f"{name}.price_shock" for name, option in (("condo", spec.condo), ("house", spec.house))
+               if option is not None and option.price_shock is not None
+               and option.price_shock.annual_hazard > 0]
+    clauses = []
+    if carried:
+        clauses.append(f"the expected loss from {' and '.join(carried)}")
+    if spec.rent is not None and spec.rent.reset_hazard > 0:
+        clauses.append("the expected rent from rent.reset_hazard")
+    line = (f"the best-guess line, which itself carries {' and '.join(clauses)}, says"
+            if clauses else "the deterministic line alone says")
     named = ", ".join(
         f"{e.key}={e.formatted}" + (f" ({e.detail})" if e.detail else "")
         + f" ({e.source})"
@@ -1221,7 +1235,7 @@ def uncertainty_source_warnings(
                 "attributes")
     return [
         f"decisiveness rests on {lead}: {named} — "
-        f"the deterministic line alone says {det_only.best} by "
+        f"{line} {det_only.best} by "
         f"${det_only.margin_pv:,.0f} ({det_only.margin_frac:.1%} of its PV — "
         f"{'' if det_only.decisive else 'not '}decisive under the {band:.0%} band)"
     ]

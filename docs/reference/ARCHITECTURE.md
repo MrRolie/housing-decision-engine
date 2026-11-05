@@ -360,13 +360,17 @@ the exact breakdown / JSON keys.
 
 The deterministic engine ignores the demographic prior: `g_eff` is the user's
 `value_growth_rate` (plus inflation in nominal mode). The prior enters only the
-Monte Carlo (below). A price-shock block likewise affects only the Monte Carlo.
+Monte Carlo (below). A price-shock block with a positive hazard reaches the
+deterministic engine as an expected loss only: the home's value is multiplied by
+`M(t) = (1 − h·S)^t`, `h` the annual hazard with no tilt and `S` the expected
+severity of one crash, on the sale value and a house's maintenance. Affordability
+and year-1 cash stay crash-free. This is an average, not a crash in any year.
 
 ### Rent — `breakdown`
 
 | Key | What it is | As computed |
 |---|---|---|
-| `rent_pv` | PV of rent | `Σ_t 12·rent·(1 + e_eff)^t · (1 + dr)^-t` (closed form: growing annuity with first payment `12·rent·(1 + e_eff)`), `e_eff` from `rent_escalation_rate` |
+| `rent_pv` | PV of rent | `Σ_t 12·rent·(1 + e_eff)^t · (1 + dr)^-t` (closed form: growing annuity with first payment `12·rent·(1 + e_eff)`), `e_eff` from `rent_escalation_rate`; with a positive `reset_hazard`, the PV of the expected rent (lease-reset channel, below) |
 | `events_pv` | one-time events (e.g. moving) | `base_cost · (1 + dr)^-year` at `expected_year` clamped to `[1, N]` |
 | `other_pv` | other recurring costs | as for owned options |
 | `invested_capital_pv` | the renter's capital charged at year 0 — the mirror of `downpayment_pv` | `D = invested_down_payment`, undiscounted |
@@ -387,10 +391,10 @@ text report ("Cheapest … / decisiveness:") and `--json`.
 | `prob_best` | Monte Carlo probability the deterministic winner is cheapest | `prob_<best>_cheapest` from the MC run; `null` without MC or on a single-path run |
 | `mc_best` / `mc_prob_best` | the Monte Carlo majority — the option cheapest most often, and how often | argmax of `prob_<option>_cheapest` over the priced options, an exact tie siding with `best`, and that option's probability; both `null` without MC or on a single-path run. `best` stays the deterministic winner in every state; on a disagreement `mc_prob_best` is the second figure every surface prints beside the margin |
 | `state` | which of the three things the verdict is | `option`: `best` wins, decisive under the rule (`decisive` ⇔ `state == "option"`); `tie`: not decisive, and the majority (when there is one) is `best` itself — too close to call; `disagreement`: `mc_best ≠ best` — the deterministic central case and the Monte Carlo majority favour different options, both named with their figures, never decisive (ruled 2026-09-04: served answers showed a table reading "rent, not decisive" beside a 66% house column). Nothing changes when the two agree, and a single-path run has no majority |
-| `mc_mean_best` | the option with the lowest Monte Carlo MEAN total PV | argmin of the per-option MC `mean`; `null` without MC or on a single-path run. When it differs from `best` (a jump process such as `price_shock` moves the mean without moving the deterministic line) `reason` says so with both means — "lowest expected cost" is then the mean, not `best` |
+| `mc_mean_best` | the option with the lowest Monte Carlo MEAN total PV | argmin of the per-option MC `mean`; `null` without MC or on a single-path run. When it differs from `best` (the central line prices a crash's expected loss and no other skew, so a jump process's skew and the renter's convexity can still split the two) `reason` says so with both means — "lowest expected cost" is then the mean, not `best` |
 | `cash_year1` | undiscounted year-1 cash outlay per option | the affordability numerator's first year: fees/maintenance + other recurring costs + year-1 events + the full mortgage payment (owned); rent × 12 (rent). Not a PV — the PV totals credit equity at sale |
 | `principal_year1` | principal repaid in year 1 | `mortgage_payment(loan, r, N) − loan × r` with `loan = initial_value − down_payment + financed_purchase_costs`; 0 without a mortgage. `cash_year1 − principal_year1` is the owner's year-1 unrecoverable cash before amortised purchase/selling costs |
-| `appreciation_year1` | expected year-1 appreciation of an owned option (not cash) | `initial_value × g_eff`, `g_eff` = `value_growth_rate` composed with inflation in nominal mode; 0 for rent. The owner's year-1 economic cost ≈ `cash_year1 − principal_year1 − appreciation_year1` (+ amortised purchase/selling costs) — the term a cash-only sanity line omits |
+| `appreciation_year1` | expected year-1 appreciation of an owned option (not cash) | `initial_value × g_eff`, `g_eff` = `value_growth_rate` composed with inflation in nominal mode; with a positive `price_shock.annual_hazard`, `initial_value × ((1 + g_eff) · M(1) − 1)`, which can be negative; 0 for rent. The owner's year-1 economic cost ≈ `cash_year1 − principal_year1 − appreciation_year1` (+ amortised purchase/selling costs) — the term a cash-only sanity line omits |
 | `decisive` / `rule` / `reason` | whether the gap clears the anchored threshold | `mc_floor`: `prob_best ≥ verdict.prob_floor` (0.65), unless `state` is `disagreement` — then never; `margin_band` (no MC, or every uncertainty input off): `margin_frac ≥ verdict.tie_band` (0.05); `single_option`: nothing to compare. `reason` quotes the measured quantity and the threshold; both constants are `--print-anchors` entries. The two are printed at whole percent, escalating to as many decimals (up to 4) as it takes for them to differ on the page — 0.6499 must not read "65% < 65% floor"; an exact tie still reads "65% ≥ 65%", which is true. On a disagreement `reason` carries both figures instead: `best guess says rent by $4,551 (1.1% of rent PV); most futures say house (61% cheapest) — the two disagree, not decisive [hde verdict rule]` |
 
 ### Monte Carlo — `monte_carlo`
@@ -463,7 +467,8 @@ path, which the report stamps "not a forecast"):
   `min(annual_hazard × tilt, 1)` — `tilt` = the path scenario's `drawdown_weight_tilt`
   row, 1 without a prior — the value drops by `severity = min(severity_mean · exp(σ_s z − σ_s²/2), 1)`.
   For a house the drop hits both the maintenance base and the terminal value; for a
-  condo the terminal value. More than one drawdown can occur on a path.
+  condo the terminal value. More than one drawdown can occur on a path. The central
+  line prices this channel's expected loss and no crash in any year (above).
   The uniform and `z` are the PATH's, shared by every owned option: one housing market. Each
   option still applies its OWN hazard, tilt, `severity_mean` and `severity_vol` to them, so
   options with the same EFFECTIVE hazard (`annual_hazard × tilt`) crash in the same years, and
@@ -481,7 +486,10 @@ path, which the report stamps "not a forecast"):
   `reset_market_escalation_rate`, so a reset in year 8 lands on year 8's asking rent. The two
   tracks grow at DIFFERENT rates by design: a protected tenant renews near 0.0% real while the
   market runs at the shelter projection, and one shared rate would freeze the market alongside
-  the lease. Drawn once per path in `run_monte_carlo` — not in the world, because a tenancy
+  the lease. The central line prices the expected rent, `(1 − q(t))·own(t) + q(t)·market(t)`,
+  `q(t) = 1 − (1 − h)^t`, on `rent_pv` only; no reset in any year, and affordability and
+  year-1 cash stay on the sitting tenancy. Drawn once per path in `run_monte_carlo` — not in
+  the world, because a tenancy
   ending is a household event rather than a market one, but not inside the rent simulator
   either, because the affordability channel has to price the SAME tenancy on that path. The
   hazard and the market rent are required together and neither is anchored; the market's growth

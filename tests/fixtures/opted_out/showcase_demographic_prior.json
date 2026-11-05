@@ -2,7 +2,7 @@
   "engine_version": "<masked>",
   "warnings": [
     "rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-    "decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says house by $4,135 (0.8% of its PV — not decisive under the 5% band)"
+    "decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)"
   ],
   "assumptions": {
     "mode": "real",
@@ -535,17 +535,17 @@
     },
     "read_back": [
       "[warning] rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says house by $4,135 (0.8% of its PV — not decisive under the 5% band)",
+      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)",
       "assistant-typed: discount_rate=7.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=5.2%, condo.value_growth_rate=4.1%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=4.1%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=4.7%, rent.investment_return_rate=7.2%, simulation.num_sims=5,000, simulation.random_seed=42, simulation.investment_return_vol=10.0%",
       "anchor-sourced: condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.price_shock.severity_vol=10.0% [price_shock.severity_vol]",
       "defaults applied: economic.mode='real', economic.inflation_rate=2.1% [FP Canada 2026 PAG], condo.selling_cost_rate=5.0% [WOWA 2026], house.selling_cost_rate=5.0% [WOWA 2026]",
       "rates: as quoted · discount_rate 7.2% as quoted = 5.0% after 2.1% inflation · condo.fee_escalation_rate 5.2% as quoted = 3.0% after 2.1% inflation · condo.value_growth_rate 4.1% as quoted = 2.0% after 2.1% inflation · condo.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 0.0% after 2.1% inflation · house.value_growth_rate 4.1% as quoted = 2.0% after 2.1% inflation · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 0.0% after 2.1% inflation · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 0.0% after 2.1% inflation · rent.rent_escalation_rate 4.7% as quoted = 2.5% after 2.1% inflation · rent.investment_return_rate 7.2% as quoted = 5.0% after 2.1% inflation",
-      "decisiveness: best guess says house by $4,135 (0.8% of house PV); most futures say rent (44% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours rent ($536,242 vs $536,366)",
-      "best guess: the condo is priced with no price crash; on the model's schedule a crash comes with a chance of 3.0% a year (condo.price_shock.annual_hazard × the prior's drawdown_weight_tilt)",
-      "best guess: the house is priced with no price crash; on the model's schedule a crash comes with a chance of 3.0% a year (house.price_shock.annual_hazard × the prior's drawdown_weight_tilt)",
+      "decisiveness: P(rent cheapest) = 44% < 65% floor [hde verdict rule]",
+      "best guess: the condo's value carries an expected crash loss of 0.60% a year, from a crash chance of 3.0% a year (condo.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value, not affordability or year-1 cash",
+      "best guess: the house's value carries an expected crash loss of 0.60% a year, from a crash chance of 3.0% a year (house.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value and maintenance, not affordability or year-1 cash",
       "Year-1 cash (undiscounted; PV totals above credit equity at sale)",
-      "Condo: $    13,200/yr ($1,100/mo); expected appreciation $9,403 (value × real growth, not cash)",
-      "House: $    12,500/yr ($1,042/mo); expected appreciation $10,774 (value × real growth, not cash)",
+      "Condo: $    13,200/yr ($1,100/mo); expected appreciation $6,466 (value × real growth, not cash; net of the expected crash loss)",
+      "House: $    12,500/yr ($1,042/mo); expected appreciation $7,409 (value × real growth, not cash; net of the expected crash loss)",
       "Rent: $    28,800/yr ($2,400/mo)",
       "condo other costs: property_tax $3,600/yr = 0.750% of price [no anchor match — hde --print-anchors]",
       "house other costs: property_tax $4,700/yr = 0.855% of price [no anchor match — hde --print-anchors] · home_insurance $1,200/yr [no anchor match — hde --print-anchors]",
@@ -553,32 +553,32 @@
     ],
     "read_back_short": [
       "[warning] rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says house by $4,135 (0.8% of its PV — not decisive under the 5% band)",
+      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)",
       "assistant-typed: discount_rate=7.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=5.2%, condo.value_growth_rate=4.1%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=4.1%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=4.7%, rent.investment_return_rate=7.2%, simulation.num_sims=5,000, simulation.random_seed=42, simulation.investment_return_vol=10.0%",
       "anchor-sourced: condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.price_shock.severity_vol=10.0% [price_shock.severity_vol]",
       "you said: years=25, market_scenario.geography='MTL_RMR', condo.monthly_fee=$800/mo, condo.initial_value=$480,000, condo.all_cash=true, house.initial_value=$550,000, house.all_cash=true, rent.monthly_rent=$2,400/mo, rent.invested_down_payment=$145,000",
-      "decisiveness: best guess says house by $4,135 (0.8% of house PV); most futures say rent (44% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours rent ($536,242 vs $536,366)",
+      "decisiveness: P(rent cheapest) = 44% < 65% floor [hde verdict rule]",
       "full read-back: 10 more lines (defaults applied, rates, best guess, year-1 cash, other costs, next step) — rerun with --read-back full"
     ]
   },
   "verdict": {
-    "best": "house",
-    "runner_up": "condo",
-    "margin_pv": 4134.919811166241,
-    "margin_frac": 0.008034525121147305,
-    "monthly_equivalent": 23.89433365064975,
-    "prob_best": 0.4198,
+    "best": "rent",
+    "runner_up": "house",
+    "margin_pv": 4739.505491046119,
+    "margin_frac": 0.008817725474541804,
+    "monthly_equivalent": 27.388034282145245,
+    "prob_best": 0.4404,
     "decisive": false,
-    "state": "disagreement",
+    "state": "tie",
     "rule": "mc_floor",
-    "reason": "best guess says house by $4,135 (0.8% of house PV); most futures say rent (44% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours rent ($536,242 vs $536,366)",
+    "reason": "P(rent cheapest) = 44% < 65% floor [hde verdict rule]",
     "mc_mean_best": "rent",
     "mc_best": "rent",
     "mc_prob_best": 0.4404
   },
   "deterministic": {
     "condo": {
-      "total_pv": 518778.8780810718,
+      "total_pv": 549363.2941531107,
       "breakdown": {
         "purchase_costs_pv": 7200.0,
         "fee_pv": 189618.71086196048,
@@ -587,28 +587,28 @@
         "reserve_pv": 0.0,
         "downpayment_pv": 480000.0,
         "mortgage_pv": 0.0,
-        "terminal_equity_pv": -218959.32547012588,
+        "terminal_equity_pv": -188374.90939808695,
         "hbp_repayment_pv": 0.0
       },
       "cash_year1": 13200.0,
       "principal_year1": 0.0,
-      "appreciation_year1": 9402.546523016646
+      "appreciation_year1": 6466.131243878585
     },
     "house": {
-      "total_pv": 514643.95826990553,
+      "total_pv": 542237.0160145747,
       "breakdown": {
         "purchase_costs_pv": 8200.0,
-        "maintenance_pv": 112996.76636863357,
+        "maintenance_pv": 105545.18069742477,
         "events_pv": 11142.983217496792,
         "other_pv": 83195.10245162777,
         "downpayment_pv": 550000.0,
         "mortgage_pv": 0.0,
-        "terminal_equity_pv": -250890.89376785254,
+        "terminal_equity_pv": -215846.25035197462,
         "hbp_repayment_pv": 0.0
       },
       "cash_year1": 12500.0,
       "principal_year1": 0.0,
-      "appreciation_year1": 10773.751224289907
+      "appreciation_year1": 7409.108716944213
     },
     "rent": {
       "total_pv": 537497.5105235286,

@@ -125,7 +125,9 @@ both means (the `reason` line carries the clause); "too close to call"
 survives, the sign does not go unmentioned. When the mean disagrees only
 because of an uncertainty input YOU chose (a crash hazard, a vol), say that
 the input is yours and sweep it (`--sweep condo.price_shock.annual_hazard=…`)
-so the user sees where their fear starts to matter. On a price question the
+so the user sees where their fear starts to matter. A hazard moves the best guess
+too, by its expected loss, so a verdict on a hazard YOU typed rests on it
+twice: on the line and on the futures. On a price question the
 price to SHOP UNDER is the highest price at which the verdict is still
 decisive for buying under that criterion — with uncertainty on, where P(buy
 cheapest) last clears the 65% floor on the densified sweep (an insured-tier
@@ -133,8 +135,9 @@ cliff can move it); on a single-path run, the deterministic band's low edge —
 while the `mean flip <key>:` line and the crossing are where the advantage
 VANISHES, a conditional ceiling quoted with its P and both means, never a
 shop-under price. Smallest worst case (a named crash → `--crash-panel`, §11) →
-turn the uncertainty inputs ON (`simulation.*_vol`, `price_shock`), label
-them illustrative, and read the p95 and `prob_*_cheapest`.
+turn the uncertainty inputs ON (`simulation.*_vol`, `price_shock`, which also
+moves the best guess), label them illustrative, and read the p95 and
+`prob_*_cheapest`.
 `investment_return_vol` is the ANNUAL volatility of the renter's return (0.10
 ≈ a 60/40 portfolio, 0.16 ≈ equities); with a `price_shock` or a prior on the
 owned side and 0 here the renter's capital cannot lose — the engine warns
@@ -157,10 +160,15 @@ by default, so terminal equity — the largest single figure in an owned
 option's total — is the only figure in the model with no spread, and with a
 `price_shock` on but this at 0 the owner gets a crash and no everyday
 movement. No published Canadian price series is anchored for it, so state
-plainly that any figure here is yours.
+plainly that any figure here is yours. The label's consequence: under the
+default lognormal model, for this channel's own spread, a run's H-year spread of
+log value is the figure × √H, so size it from history as sd(H-year change)/√H,
+not from a one-year sd. Under `shock_model: normal` the multiplier is 1 + vol·z.
 `rent.reset_hazard` with `rent.reset_to_monthly_rent` is the renter's mirror of
 the owned side's crash: the annual probability the tenancy ends and rent steps
-to the market track. Both keys or neither — the engine refuses one alone. The
+to the market track. Both keys or neither — the engine refuses one alone. A
+positive hazard moves the best guess too, by the expected rent, so a hazard YOU
+typed carries the verdict twice, as a crash hazard does (§6). The
 market rent is a fact the household HAS, so ask them ("what does a comparable
 unit in your building ask?") rather than estimating it; the hazard is a fact
 nobody has, so it stays theirs to state. Their own rent and the market rent
@@ -184,7 +192,8 @@ favours buying — that is equity at sale being credited, not a defect: say
 "you pay $X/month more in cash; buying still wins by $Y in present value
 because you leave with equity". The line's `expected appreciation` figure is
 the term a cash-only comparison omits (in nominal mode the levered asset
-grows with inflation while the debt does not): owner economic cost ≈ cash −
+grows with inflation while the debt does not; a positive crash hazard nets the
+expected loss out of it, so it can print negative): owner economic cost ≈ cash −
 principal − appreciation + amortised purchase and selling costs. In nominal
 mode with 0% real growth that figure is inflation on the sticker value — the
 engine labels it so; say "$13,650 is inflation, not real gain", never "$X

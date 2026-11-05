@@ -3,7 +3,7 @@
   "warnings": [
     "rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
     "affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
-    "decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says rent by $31,349 (7.8% of its PV — decisive under the 5% band)",
+    "decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
     "house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you."
   ],
   "assumptions": {
@@ -911,7 +911,7 @@
     "read_back": [
       "[warning] rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
       "[warning] affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
-      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says rent by $31,349 (7.8% of its PV — decisive under the 5% band)",
+      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
       "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you.",
       "assistant-typed: discount_rate=5.2%, economic.mode='nominal', economic.inflation_rate=2.1%, economic.inflation_vol=1.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=4.1%, condo.value_growth_rate=3.1%, condo.purchase_costs=$9,300, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.2%, house.mortgage_renewal_rates=4.6%, 5.0%, 4.8%, 4.4%, house.purchase_costs=$12,200, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=2.1%, rent.reset_hazard=7.0%, rent.investment_return_rate=5.2%, rent.other_recurring_costs=1 entry, rent.events=1 entry, income.income_growth_rate=3.1%, income.pay_drop_events=1 entry, simulation.num_sims=2,000, simulation.random_seed=42, simulation.condo_fee_vol=8.0%, simulation.house_maintenance_vol=20.0%, simulation.other_cost_vol=10.0%, simulation.rent_escalation_vol=6.0%, simulation.investment_return_vol=10.0%, simulation.value_growth_vol=7.0%, simulation.shock_model='lognormal', simulation.corr_inflation_condo=0.5, simulation.corr_inflation_house=0.5, simulation.corr_inflation_other=0.4, simulation.corr_inflation_event_cost=0.3",
       "unattributed: condo.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.home_insurance.escalation_rate=2.1%",
@@ -919,15 +919,15 @@
       "defaults applied: condo.selling_cost_rate=5.0% [WOWA 2026], house.selling_cost_rate=5.0% [WOWA 2026], rent.reset_market_escalation_rate=1.0% [FP Canada 2026 PAG]",
       "rates: as quoted · discount_rate 5.2% as quoted = 5.2% nominal = 3.0% real · condo.fee_escalation_rate 4.1% as quoted = 4.1% nominal = 2.0% real · condo.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · condo.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.investment_return_rate 5.2% as quoted = 5.2% nominal = 3.0% real · rent.other_recurring_costs.tenant_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · income.income_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.mortgage_rate 4.35% as quoted (semi-annual) = 4.397% effective annual",
       "mode: nominal terms · discount_rate 5.2% as quoted, used as typed (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is converted by its compounding, not by inflation — see the rates: line)",
-      "decisiveness: best guess says rent by $31,349 (7.8% of rent PV); most futures say condo (57% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours condo ($458,481 vs $520,487)",
-      "best guess: the rent is priced on a tenancy that never resets; on the model's schedule it resets with a chance of 7.0% a year (rent.reset_hazard)",
-      "best guess: the condo is priced with no price crash; on the model's schedule a crash comes with a chance of 3.0% a year (condo.price_shock.annual_hazard × the prior's drawdown_weight_tilt)",
-      "best guess: the house is priced with no price crash; on the model's schedule a crash comes with a chance of 3.0% a year (house.price_shock.annual_hazard × the prior's drawdown_weight_tilt)",
+      "decisiveness: P(condo cheapest) = 57% < 65% floor [hde verdict rule]",
+      "best guess: the rent is priced at the expected mix of your rent and the market rent of $2,650/mo (rent.reset_to_monthly_rent), from a reset chance of 7.0% a year (rent.reset_hazard), 83.7% by year 25; that is an average, not a reset in any year; it reaches the rent's present value, not affordability or year-1 cash",
+      "best guess: the condo's value carries an expected crash loss of 0.60% a year, from a crash chance of 3.0% a year (condo.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value, not affordability or year-1 cash",
+      "best guess: the house's value carries an expected crash loss of 0.60% a year, from a crash chance of 3.0% a year (house.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value and maintenance, not affordability or year-1 cash",
       "house financing: down payment $150,000 = 24.59% of price, $28,000 above the 20% mortgage-insurance line ($122,000) · loan-to-value 75.41% · year-0 cash $162,200 (down payment + purchase_costs)",
       "house renewals: 5-year term, 4 renewals over the 25-year amortization · year 1 4.397% $30,695/yr · year 6 4.653% $31,382/yr · year 11 5.062% $32,267/yr · year 16 4.858% $31,947/yr · year 21 4.448% $31,586/yr · first renewal at year 6: +$687/yr (+2.2%) · rates as quoted (semi-annual) 4.60%, 5.00%, 4.80%, 4.40% = 4.653%, 5.062%, 4.858%, 4.448% effective annual · the ASSISTANT's stated scenario and not yours, not a forecast — the engine anchors no renewal rate",
       "Year-1 cash (undiscounted; PV totals above credit equity at sale)",
-      "Condo: $    10,391/yr ($866/mo); expected appreciation $14,415 (value × nominal growth = real growth composed with inflation; not cash)",
-      "House: $    42,699/yr ($3,558/mo) — of which $10,467 principal repaid; the rest is unrecoverable; expected appreciation $18,910 (value × nominal growth = real growth composed with inflation; not cash)",
+      "Condo: $    10,391/yr ($866/mo); expected appreciation $11,539 (value × nominal growth = real growth composed with inflation; not cash; net of the expected crash loss)",
+      "House: $    42,699/yr ($3,558/mo) — of which $10,467 principal repaid; the rest is unrecoverable; expected appreciation $15,137 (value × nominal growth = real growth composed with inflation; not cash; net of the expected crash loss)",
       "Rent: $    22,920/yr ($1,910/mo)",
       "condo other costs: property_tax $2,951/yr = 0.635% of price [Ville de Montréal 2026 (city-wide lines) + Québec taux unique 2026-2027 · 0.5556% + 0.0790% = 0.6346% · rate on ASSESSED value (0,5556 $ per 100 $ of municipal assessment, CITY-WIDE LINES ONLY — the borough adds more) — assessed ≠ market · rate on ASSESSED value (0,07899 $ per 100 $ of évaluation uniformisée ajustée, first $25,000 exempt) — assessed ≠ market]",
       "house other costs: property_tax $3,871/yr = 0.635% of price [Ville de Montréal 2026 (city-wide lines) + Québec taux unique 2026-2027 · 0.5556% + 0.0790% = 0.6346% · rate on ASSESSED value (0,5556 $ per 100 $ of municipal assessment, CITY-WIDE LINES ONLY — the borough adds more) — assessed ≠ market · rate on ASSESSED value (0,07899 $ per 100 $ of évaluation uniformisée ajustée, first $25,000 exempt) — assessed ≠ market] · home_insurance $813/yr [StatCan SHS 2023 (QC) · $/yr averaged over ALL Québec households, renters included at $0 — a floor, not a typical premium]",
@@ -939,34 +939,34 @@
     "read_back_short": [
       "[warning] rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
       "[warning] affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
-      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the deterministic line alone says rent by $31,349 (7.8% of its PV — decisive under the 5% band)",
+      "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
       "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you.",
       "assistant-typed: discount_rate=5.2%, economic.mode='nominal', economic.inflation_rate=2.1%, economic.inflation_vol=1.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=4.1%, condo.value_growth_rate=3.1%, condo.purchase_costs=$9,300, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.2%, house.mortgage_renewal_rates=4.6%, 5.0%, 4.8%, 4.4%, house.purchase_costs=$12,200, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=2.1%, rent.reset_hazard=7.0%, rent.investment_return_rate=5.2%, rent.other_recurring_costs=1 entry, rent.events=1 entry, income.income_growth_rate=3.1%, income.pay_drop_events=1 entry, simulation.num_sims=2,000, simulation.random_seed=42, simulation.condo_fee_vol=8.0%, simulation.house_maintenance_vol=20.0%, simulation.other_cost_vol=10.0%, simulation.rent_escalation_vol=6.0%, simulation.investment_return_vol=10.0%, simulation.value_growth_vol=7.0%, simulation.shock_model='lognormal', simulation.corr_inflation_condo=0.5, simulation.corr_inflation_house=0.5, simulation.corr_inflation_other=0.4, simulation.corr_inflation_event_cost=0.3",
       "unattributed: condo.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.home_insurance.escalation_rate=2.1%",
       "anchor-sourced: condo.other_recurring_costs.property_tax.annual_amount=$2,951 [property_tax.montreal+school_tax.qc], condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.mortgage_rate=4.35% [mortgage_rate.contracted_5y_uninsured], house.other_recurring_costs.property_tax.annual_amount=$3,871 [property_tax.montreal+school_tax.qc], house.other_recurring_costs.home_insurance.annual_amount=$813 [home_insurance.qc], house.price_shock.severity_vol=10.0% [price_shock.severity_vol], income.affordability_threshold=32.0% [income.affordability_threshold]",
       "you said: years=25, market_scenario.geography='MTL_RMR', condo.initial_value=$465,000, condo.province='QC', condo.municipality='montreal', condo.monthly_fee=$620/mo, condo.all_cash=true, house.initial_value=$610,000, house.province='QC', house.municipality='montreal', house.down_payment=$150,000, house.mortgage_term_years=25, house.mortgage_renewal_years=5, rent.monthly_rent=$1,880/mo, rent.reset_to_monthly_rent=$2,650/mo, rent.invested_down_payment=$474,300, income.annual_income=$152,000",
-      "decisiveness: best guess says rent by $31,349 (7.8% of rent PV); most futures say condo (57% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours condo ($458,481 vs $520,487)",
+      "decisiveness: P(condo cheapest) = 57% < 65% floor [hde verdict rule]",
       "full read-back: 17 more lines (defaults applied, rates, mode, best guess, financing, renewals, year-1 cash, other costs, affordability, next step) — rerun with --read-back full"
     ]
   },
   "verdict": {
-    "best": "rent",
-    "runner_up": "condo",
-    "margin_pv": 31348.656074629165,
-    "margin_frac": 0.07846844410237915,
-    "monthly_equivalent": 184.72587290096246,
-    "prob_best": 0.335,
+    "best": "condo",
+    "runner_up": "house",
+    "margin_pv": 47391.73870051594,
+    "margin_frac": 0.1012368160809643,
+    "monthly_equivalent": 279.26174184009864,
+    "prob_best": 0.5705,
     "decisive": false,
-    "state": "disagreement",
+    "state": "tie",
     "rule": "mc_floor",
-    "reason": "best guess says rent by $31,349 (7.8% of rent PV); most futures say condo (57% cheapest) — the two disagree, not decisive [hde verdict rule]; Monte Carlo mean favours condo ($458,481 vs $520,487)",
+    "reason": "P(condo cheapest) = 57% < 65% floor [hde verdict rule]",
     "mc_mean_best": "condo",
     "mc_best": "condo",
     "mc_prob_best": 0.5705
   },
   "deterministic": {
     "condo": {
-      "total_pv": 430855.1893471384,
+      "total_pv": 468127.51067372883,
       "breakdown": {
         "purchase_costs_pv": 9300.0,
         "fee_pv": 162710.16439497416,
@@ -975,33 +975,33 @@
         "reserve_pv": 0.0,
         "downpayment_pv": 465000.0,
         "mortgage_pv": 0.0,
-        "terminal_equity_pv": -266839.23986494367,
+        "terminal_equity_pv": -229566.91853835323,
         "hbp_repayment_pv": 0.0
       },
       "cash_year1": 10391.0,
       "principal_year1": 0.0,
-      "appreciation_year1": 14414.999999999962
+      "appreciation_year1": 11538.50999999995
     },
     "house": {
-      "total_pv": 476086.8903960472,
+      "total_pv": 515519.24937424477,
       "breakdown": {
         "purchase_costs_pv": 12200.0,
-        "maintenance_pv": 138016.73691633434,
+        "maintenance_pv": 128554.222756424,
         "events_pv": 10327.588786078702,
         "other_pv": 81234.81355152912,
         "downpayment_pv": 150000.0,
         "mortgage_pv": 434354.9260186978,
-        "terminal_equity_pv": -350047.17487659276,
+        "terminal_equity_pv": -301152.3017384848,
         "hbp_repayment_pv": 0.0
       },
       "cash_year1": 42698.88519418589,
       "principal_year1": 10467.276444185944,
-      "appreciation_year1": 18909.99999999995
+      "appreciation_year1": 15136.539999999934
     },
     "rent": {
-      "total_pv": 399506.53327250923,
+      "total_pv": 525284.4246455908,
       "breakdown": {
-        "rent_pv": 391259.05075202807,
+        "rent_pv": 517036.9421251097,
         "events_pv": 2003.987029757281,
         "other_pv": 6243.495490723852,
         "invested_capital_pv": 474300.0,

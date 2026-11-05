@@ -629,22 +629,32 @@ def test_a_jitter_event_prints_no_hazard_line():
     assert _best_guess(_cfg(_roof(timing_std_years=2.0))) == []
 
 
-def _reset_line(rate):
-    return ("best guess: the rent is priced on a tenancy that never resets; on the model's "
-            f"schedule it resets with a chance of {rate} a year (rent.reset_hazard)")
+def _reset_line(rate, by_horizon):
+    """A $1,100 market rent on the module's 20-year configs."""
+    return ("best guess: the rent is priced at the expected mix of your rent and the market "
+            f"rent of $1,100/mo (rent.reset_to_monthly_rent), from a reset chance of {rate} a "
+            f"year (rent.reset_hazard), {by_horizon} by year 20; that is an average, not a reset "
+            "in any year; it reaches the rent's present value, not affordability or year-1 cash")
 
 
-def _crash_line(option, rate, key=None):
-    key = key or f"{option}.price_shock.annual_hazard"
-    return (f"best guess: the {option} is priced with no price crash; on the model's "
-            f"schedule a crash comes with a chance of {rate} a year ({key})")
+def _crash_line(option, chance, loss, drawn=None):
+    """The chance M prices, the loss a year it comes to at the default severity
+    of 25%, and, apart, what the futures draw when a prior's tilt makes that differ."""
+    key = f"{option}.price_shock.annual_hazard"
+    apart = f"; the futures draw it at {drawn} a year ({key} × the prior's drawdown_weight_tilt)"
+    reaches = "the sale value and maintenance" if option == "house" else "the sale value"
+    return (f"best guess: the {option}'s value carries an expected crash loss of {loss} a year, "
+            f"from a crash chance of {chance} a year ({key}) at an expected severity of 25.0%"
+            f"{apart if drawn else ''}; that is an average, not a crash in any year; it reaches "
+            f"{reaches}, not affordability or year-1 cash")
 
 
 def test_the_reset_and_the_crash_are_named_only_when_the_model_draws_them():
     cfg = _cfg(_roof())
     cfg["rent"].update({"reset_hazard": 0.07, "reset_to_monthly_rent": 1100})
     cfg["house"]["price_shock"] = {"annual_hazard": 0.03}
-    assert _best_guess(cfg) == [_reset_line("7.0%"), _crash_line("house", "3.0%")]
+    assert _best_guess(cfg) == [_reset_line("7.0%", "76.6%"),
+                                 _crash_line("house", "3.0%", "0.75%")]
     cfg["house"]["price_shock"] = {"annual_hazard": 0.0}
     del cfg["rent"]["reset_hazard"], cfg["rent"]["reset_to_monthly_rent"]
     assert _best_guess(cfg) == []
@@ -667,9 +677,9 @@ def test_every_option_s_lines_in_order_and_the_short_block_counts_them():
         _event_line("assessment", 8, f"{p:.1%}", half, option="condo"),
         _event_line("roof", 8, f"{p:.1%}", half, option="house"),
         _event_line("move", 8, f"{p:.1%}", half, option="rent"),
-        _reset_line("7.0%"),
-        _crash_line("condo", "2.0%"),
-        _crash_line("house", "3.0%")]
+        _reset_line("7.0%", "76.6%"),
+        _crash_line("condo", "2.0%", "0.50%"),
+        _crash_line("house", "3.0%", "0.75%")]
     spec = load_config_dict(copy.deepcopy(EVERY_OPTION))
     full = read_back_lines(spec)
     *body, closing = read_back_lines(spec, short=True)
@@ -688,16 +698,16 @@ def test_the_lines_state_the_schedule_on_a_run_with_no_futures(tmp_path, monkeyp
     assert not any("futures" in line for line in lines)
 
 
-@pytest.mark.parametrize("rate, text", [
-    (0.0004, "under 0.1%"),  # 0.0% at one decimal: not none
-    (0.9996, "over 99.9%"),  # 100.0% at one decimal: not certain
-    (1.0, "100.0%"),
+@pytest.mark.parametrize("rate, text, loss, by_horizon", [
+    (0.0004, "under 0.1%", "0.01%", "0.8%"),  # 0.0% at one decimal: not none
+    (0.9996, "over 99.9%", "24.99%", "over 99.9%"),  # 100.0% at one decimal: not certain
+    (1.0, "100.0%", "25.00%", "100.0%"),
 ])
-def test_a_rate_prints_as_none_or_certain_only_when_it_is(rate, text):
+def test_a_rate_prints_as_none_or_certain_only_when_it_is(rate, text, loss, by_horizon):
     cfg = _cfg(_roof())
     cfg["rent"].update({"reset_hazard": rate, "reset_to_monthly_rent": 1100})
     cfg["house"]["price_shock"] = {"annual_hazard": rate}
-    assert _best_guess(cfg) == [_reset_line(text), _crash_line("house", text)]
+    assert _best_guess(cfg) == [_reset_line(text, by_horizon), _crash_line("house", text, loss)]
 
 
 def _with_prior(tmp_path, tilt_by_horizon):
@@ -717,12 +727,9 @@ def _with_prior(tmp_path, tilt_by_horizon):
     return cfg
 
 
-TILTED = "house.price_shock.annual_hazard × the prior's drawdown_weight_tilt"
-
-
 def test_the_crash_rate_is_the_one_the_model_applies_after_the_prior_s_tilt(tmp_path):
     uniform = _with_prior(tmp_path, {h: 2.0 for h in (2030, 2035, 2040, 2045, 2050)})
-    assert _best_guess(uniform) == [_crash_line("house", "6.0%", TILTED)]
+    assert _best_guess(uniform) == [_crash_line("house", "3.0%", "0.75%", drawn="6.0%")]
 
 
 def test_the_read_back_reads_the_prior_only_for_a_crash_line(tmp_path):
@@ -747,7 +754,7 @@ def test_a_crash_rate_that_varies_by_year_prints_as_its_range(tmp_path):
              for t in range(1, 26)]
     assert (min(rates), max(rates)) == (0.03, 1.0)
     cfg = _with_prior(tmp_path, tilts)
-    assert _best_guess(cfg) == [_crash_line("house", "3.0% to 100.0%", TILTED)]
+    assert _best_guess(cfg) == [_crash_line("house", "3.0%", "0.75%", drawn="3.0% to 100.0%")]
 
 
 # The house's tilt varies by band and by scenario, the condo's by neither. A
@@ -791,8 +798,8 @@ def test_the_crash_range_is_every_rate_the_model_applies_on_the_run(
     low, high = min(expected["house"]), max(expected["house"])
     assert f"{low:.1%} to {high:.1%}" == house_range
     assert _best_guess(cfg) == [
-        _crash_line("condo", "6.0%", TILTED.replace("house", "condo")),
-        _crash_line("house", house_range, TILTED)]
+        _crash_line("condo", "3.0%", "0.75%", drawn="6.0%"),
+        _crash_line("house", "3.0%", "0.75%", drawn=house_range)]
     applied = {1: set(), 2: set()}
     real = mc._apply_price_shock
 
@@ -863,9 +870,11 @@ def test_the_contract_lists_the_best_guess_lines_after_decisiveness():
             "the year the best guess charges it and, on its hazard schedule, the chance it "
             "fires within the horizon and the year that chance reaches one half (or that it "
             "never does); when `rent.reset_hazard` or a `price_shock.annual_hazard` is above "
-            "0, that the best guess prices a tenancy that never resets or no price crash, "
-            "with the annual chance the model applies (after a prior's "
-            "`drawdown_weight_tilt`, as a range when it varies); each "
+            "0, that the best guess prices the expected mix of your rent and the market rent, "
+            "with the reset chance a year and by the horizon and what it does not reach, or "
+            "an expected crash loss a year, with the crash chance it prices, the expected "
+            "severity, what it does not reach, and, apart, what the futures draw when a "
+            "prior's `drawdown_weight_tilt` makes that differ (a range when it varies); each "
             "`<option> financing:` line") in contract
 
 

@@ -154,8 +154,8 @@ required key with the exact message — show it.
    uncertainty or neither; most wealth → `total_pv`.
 7. **Cash line — cash is not PV.** Quote the report's `Year-1 cash` line
    beside the $/month PV equivalent: outlay, principal, unrecoverable cash,
-   and the `expected appreciation` term with the engine's label (at 0% real
-   growth that is inflation, not real gain).
+   and the `expected appreciation` term with the engine's label (inflation at
+   0% real; net of any crash hazard).
 8. **"Not modelled" is mandatory,** every item with its direction of bias:
    renewal risk unless a path is stated (toward buying; stated, it is priced),
    early exit (toward buying),

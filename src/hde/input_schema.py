@@ -295,7 +295,9 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                          "base in its read-back line. Declare a line's source by "
                                          "name: sources: <option>.other_recurring_costs.<line "
                                          "name>.annual_amount"),
-        "price_shock": (False, "{annual_hazard, severity_mean, severity_vol}"),
+        "price_shock": (False, "{annual_hazard, severity_mean, severity_vol}. A positive hazard "
+                               "moves the Monte Carlo by a crash in some years and the best "
+                               "guess by the expected loss, on the sale value"),
         "reserve_contribution_rate": (False, "fraction of each year's fees set aside into the "
                                              "reserve fund; default 0 = reserve not modelled"),
         "reserve_initial_balance": (False, "$ in the reserve fund at year 0; default 0"),
@@ -489,7 +491,9 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                          "base in its read-back line. Declare a line's source by "
                                          "name: sources: <option>.other_recurring_costs.<line "
                                          "name>.annual_amount"),
-        "price_shock": (False, "{annual_hazard, severity_mean, severity_vol}"),
+        "price_shock": (False, "{annual_hazard, severity_mean, severity_vol}. A positive hazard "
+                               "moves the Monte Carlo by a crash in some years and the best "
+                               "guess by the expected loss, on the sale value and maintenance"),
     },
     "rent": {
         "monthly_rent": (True, "$/month"),
@@ -522,7 +526,10 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                 "which the model otherwise gives only to the owner. Default 0. "
                                 "Nobody possesses this number, so no anchor ships and the "
                                 "engine will not guess it; it is the honest place for a "
-                                "sitting tenant far below market to state their exposure",
+                                "sitting tenant far below market to state their exposure. "
+                                "A positive hazard moves the Monte Carlo by a reset on some "
+                                "paths and the best guess by the expected rent, on the rent's "
+                                "present value",
                          "rent: requires reset_to_monthly_rent — both keys or neither"),
         "reset_market_escalation_rate": (False, "annual growth of the MARKET rent, AS QUOTED — "
                                           "not the rate your own lease renews at. DEFAULT "
@@ -611,7 +618,13 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                       "anchor ships: a defensible figure needs a published "
                                       "Canadian price series with a stated window, so whatever "
                                       "you put here is your figure and the read-back says so. "
-                                      "Under shock_model: normal the multiplier is clipped at "
+                                      "The label's consequence: under the default lognormal "
+                                      "model, for this channel's own spread, a run's H-year "
+                                      "spread of log value is the figure × √H, so size it from "
+                                      "history as sd(H-year change)/√H rather than from a "
+                                      "one-year sd. "
+                                      "Under shock_model: normal the multiplier is 1 + vol·z, so "
+                                      "the √H does not hold as stated, and it is clipped at "
                                       "zero, so a large vol can drive a value track to exactly "
                                       "$0 and it stays there for the rest of the run; the "
                                       "default lognormal model cannot do that"),

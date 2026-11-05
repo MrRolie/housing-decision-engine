@@ -19,6 +19,9 @@ from typing import (
     Sequence, Tuple, Union,
 )
 
+import math
+from statistics import NormalDist
+
 import numpy as np
 import numpy.typing as npt
 
@@ -47,7 +50,7 @@ from .market_scenario import (
     calendar_year_for_sim_year,
     load_scenario_prior,
 )
-from .pv import pv_single, pv_recurring_with_escalation
+from .pv import pv_series, pv_single, pv_recurring_with_escalation
 from .decomposition import CHANNELS as _CHANNELS
 from .tax_treatment import TaxParams, after_tax_factor, terminal_from_growth
 
@@ -574,6 +577,31 @@ def _pv_reset_series(
     return pv
 
 
+def expected_rent_series(
+    own_annual: float,
+    market_annual: float,
+    growth_rates: Sequence[float],
+    market_growth_rates: Sequence[float],
+    hazard: float,
+    n_years: int,
+) -> List[float]:
+    """Year t's expected rent, t = 1..n_years, on the two tracks of
+    `_pv_reset_series`: rent(t) = (1 − q(t))·own(t) + q(t)·market(t), with
+    q(t) = 1 − (1 − hazard)^t the chance the tenancy has reset by year t. An
+    average, not a reset in any year. The one home of the mix: the central line,
+    the frozen shelter channel and the story curve all read it
+    (docs/specs/2026-11-04-central-expected-crash.md §4)."""
+    series: List[float] = []
+    own = own_annual
+    market = market_annual
+    for year in range(1, n_years + 1):
+        own *= (1 + growth_rates[year - 1])
+        market *= (1 + market_growth_rates[year - 1])
+        reset_by_now = 1 - (1 - hazard) ** year
+        series.append((1 - reset_by_now) * own + reset_by_now * market)
+    return series
+
+
 def _correlated_z(base_z: float, rho: float, rng: np.random.Generator) -> float:
     """
     Generate a correlated standard normal using base_z as common factor.
@@ -653,6 +681,9 @@ def crash_tilt(prior_rows, scenario: str, sim_year: int) -> float:
     return prior_rows[(horizon, scenario)].drawdown_weight_tilt
 
 
+_STANDARD_NORMAL = NormalDist()
+
+
 def crash_hazard(shock: PriceShockParams, tilt: float) -> float:
     """The annual crash probability a path applies: `annual_hazard` times the
     prior's `drawdown_weight_tilt` (1 without a prior), capped at 1."""
@@ -660,6 +691,49 @@ def crash_hazard(shock: PriceShockParams, tilt: float) -> float:
     # the composed hazard is capped at certainty — the same clamp the event
     # hazard channel applies.
     return min(shock.annual_hazard * tilt, 1.0)
+
+
+def expected_severity(shock: PriceShockParams) -> float:
+    """S, the expected severity of one crash as `_apply_price_shock` draws it:
+    E[min(m·exp(σz − σ²/2), 1)] = m·Φ(d − σ) + 1 − Φ(d), d = (σ²/2 − ln m)/σ,
+    for m = `severity_mean`, σ = `severity_vol`. Below `m·X = 1` the draw is
+    `m·X`, whose truncated mean is `m·Φ(d − σ)`; above it the draw is 1
+    (docs/specs/2026-11-04-central-expected-crash.md §1).
+
+    At σ <= 0 `_shock_multiplier` returns 1, so the draw is min(m, 1); at
+    m <= 0 the clip is never reached and the draw's mean is m."""
+    m, vol = shock.severity_mean, shock.severity_vol
+    if m <= 0:
+        return m
+    if vol <= 0:
+        return min(m, 1.0)
+    d = (vol ** 2 / 2 - math.log(m)) / vol
+    return m * _STANDARD_NORMAL.cdf(d - vol) + 1 - _STANDARD_NORMAL.cdf(d)
+
+
+def expected_crash_step(shock: PriceShockParams) -> float:
+    """x = 1 − h·S, the factor one year's crash channel leaves on the mean of a
+    home's value, at h = `crash_hazard(shock, 1.0)`. The tilt is fixed at 1
+    because the central line reads a prior only for provenance. The one home of
+    x: `expected_crash_path` is its powers and the frozen market channel takes
+    it each year. Nothing divides by it, since h·S = 1 is a legal config."""
+    return 1.0 - crash_hazard(shock, 1.0) * expected_severity(shock)
+
+
+def expected_crash_path(shock: Optional[PriceShockParams],
+                        years: int) -> Optional[Tuple[float, ...]]:
+    """M(t) = x^t, t = 1..years, what the central line multiplies a home's value
+    by: an expected loss, not a crash in any year. None with no block or at a
+    hazard of 0, which is the call the central line always made."""
+    if shock is None or shock.annual_hazard <= 0:
+        return None
+    step = expected_crash_step(shock)
+    path: List[float] = []
+    level = 1.0
+    for _ in range(years):
+        level *= step
+        path.append(level)
+    return tuple(path)
 
 
 def _apply_price_shock(value_tracks, shock: PriceShockParams, tilt: float,
@@ -901,8 +975,13 @@ def _simulate_condo_pv_once(
     # Value dispersion and the crash are the MARKET's draws, not the condo's, so
     # channel 1 owns their freeze: a multiplier of exactly 1.0 and never
     # `exp(-vol**2 / 2)`, and `_apply_price_shock` not reached at all (spec 3.4).
+    # What it pins to is the central line, which carries the expected crash loss,
+    # so a frozen market takes x each year and draws nothing.
     value_vol = 0.0 if b.frozen_at(1) else sim.value_growth_vol
+    frozen_crash_step = None
     if b.frozen_at(1):
+        if shock is not None and shock.annual_hazard > 0:
+            frozen_crash_step = expected_crash_step(shock)
         shock = None
 
     pv = 0.0
@@ -943,6 +1022,8 @@ def _simulate_condo_pv_once(
             [terminal_value], value_vol, world.value_z(year), sim.shock_model)
         if drop_path is not None:
             terminal_value *= _drop_step(drop_path, year)
+        if frozen_crash_step is not None:
+            terminal_value *= frozen_crash_step
         if shock is not None:
             tilt = 1.0
             # `drift_context is None` beside wired prior rows is what a FROZEN
@@ -1048,9 +1129,13 @@ def _simulate_house_pv_once(
     b = _as_binding(rng)
     frozen = b.frozen_at(4)
     g = b.gen(4) if not frozen else None
-    # Channel 1 again: the house reads the same market draws the condo does.
+    # Channel 1 again: the house reads the same market draws the condo does, and
+    # frozen it takes x each year as the condo's does.
     value_vol = 0.0 if b.frozen_at(1) else sim.value_growth_vol
+    frozen_crash_step = None
     if b.frozen_at(1):
+        if shock is not None and shock.annual_hazard > 0:
+            frozen_crash_step = expected_crash_step(shock)
         shock = None
 
     pv = 0.0
@@ -1091,6 +1176,9 @@ def _simulate_house_pv_once(
             step = _drop_step(drop_path, year)
             house_value *= step
             terminal_value *= step
+        if frozen_crash_step is not None:
+            house_value *= frozen_crash_step
+            terminal_value *= frozen_crash_step
 
         if shock is not None:
             tilt = 1.0
@@ -1188,8 +1276,9 @@ def _simulate_rent_pv_once(
     shelter_frozen = b.frozen_at(5)
     portfolio_frozen = b.frozen_at(6)
     g_shelter = b.gen(5) if not shelter_frozen else None
-    # Frozen shelter is the tenancy `compute_deterministic` prices: one that
-    # never ends inside the horizon, so the own-rent track runs the whole way.
+    # Frozen shelter is the tenancy `compute_deterministic` prices: with a hazard,
+    # the expected mix of the two tracks, drawing nothing; without one, the own-rent
+    # track the whole way.
     if shelter_frozen:
         reset_year = None
     esc_vol = 0.0 if shelter_frozen else sim.rent_escalation_vol
@@ -1211,7 +1300,13 @@ def _simulate_rent_pv_once(
     ]
 
     annual_rent = rent.monthly_rent * 12
-    if reset_year is None:
+    if shelter_frozen and rent.reset_hazard > 0:
+        rent_pv = pv_series(dict(enumerate(expected_rent_series(
+            annual_rent, rent.reset_to_monthly_rent * 12, esc_rates,
+            [_effective_growth_rate(rent.reset_market_escalation_rate, factor, econ)
+             for factor in world.inflation_factors],
+            rent.reset_hazard, sim.years), start=1)), dr)
+    elif reset_year is None:
         rent_pv = _pv_escalating_series(annual_rent, esc_rates, dr, sim.years)
     else:
         # Config validation pairs the two keys, so a live hazard always has a
@@ -1459,7 +1554,8 @@ def run_monte_carlo(
             A value may be a generator or a factory from path index to one;
             `addressed_streams` builds the per-path-keyed binding of spec 3.2.
         freeze: channel ids pinned to the value `compute_deterministic` uses,
-            drawing nothing (spec 3.4). With every channel frozen every path
+            drawing nothing (spec 3.4); the market channel pins to the expected
+            crash loss the central line carries. With every channel frozen every path
             prices the central case, which is the identity the level register
             rests on. A PARTIAL freeze REFUSES without `streams`: under the
             legacy binding every channel shares one stream, so removing one
