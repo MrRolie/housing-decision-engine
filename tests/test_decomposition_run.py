@@ -34,6 +34,8 @@ for that.
 from __future__ import annotations
 
 import dataclasses
+import functools
+import operator
 import re
 import json
 import pathlib
@@ -937,7 +939,9 @@ class TestTheIdentityIsGated:
         verdict = compute_verdict(det, years=spec.simulation.years,
                                   discount_rate=spec.simulation.discount_rate)
         options = (det.condo, det.house, det.rent)
-        assert all(o.total_pv == sum(o.breakdown.values()) for o in options)
+        # A left fold, as the engine adds them: `sum()` of floats changed in Python 3.12.
+        assert all(o.total_pv == functools.reduce(operator.add, o.breakdown.values())
+                   for o in options)
         terms = [sum(abs(x) for x in o.breakdown.values()) for o in options]
         assert dr.identity_budget(det, verdict) == 8.0 * np.spacing(max(terms))
 
