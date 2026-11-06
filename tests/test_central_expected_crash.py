@@ -267,10 +267,10 @@ def test_tilt_is_ignored_and_both_chances_print(tmp_path):
         "not affordability or year-1 cash; the futures draw the crash at 10.0% a year "
         "(house.price_shock.annual_hazard × the prior's drawdown_weight_tilt)")
     (no_tilt_line,) = _lines(plain)
-    assert "the futures draw it" not in no_tilt_line
+    assert "the futures draw" not in no_tilt_line
     prior.write_text(json.dumps(_valid_prior(tilt=1.0)), encoding="utf-8")
     (tilt_of_one,) = _lines(tilted)
-    assert "the futures draw it" not in tilt_of_one
+    assert "the futures draw" not in tilt_of_one
 
 
 # ---------------------------------------------------------------------------
