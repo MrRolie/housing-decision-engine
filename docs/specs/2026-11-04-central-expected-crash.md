@@ -146,8 +146,13 @@ a positive-hazard config because of this change.
 > best guess: the condo's value carries an expected crash loss of 0.40% a year, from a crash chance of 2.0% a year (condo.price_shock.annual_hazard) at an expected severity of 20.0%; that is an average, not a crash in any year; it reaches the sale value, not affordability or year-1 cash
 
 A house says `the sale value and maintenance`. With a prior whose tilt makes the drawn chance differ, the
-line prints the chance M prices and adds, separately, `the futures draw it at {low} to {high} a year (…× the
-prior's drawdown_weight_tilt)`. One figure is never stated as both. Shipped tilts are all 1.0.
+line prints the chance M prices and ends, separately, `the futures draw the crash at {low} to {high} a year (…×
+the prior's drawdown_weight_tilt)`. One figure is never stated as both. Shipped tilts are all 1.0.
+
+At a chance of 1, with no tilt lowering what the futures draw, every path has a crash, so `an average, not a crash
+in any year` would be false. With σ = 0 the line says `takes a crash of {S} every year, since a crash is certain`.
+With σ > 0 the size still varies, so it says the crash is certain and only its size is an average. A reset at a
+chance of 1 is `priced at the market rent … from year 1, since a reset is certain`.
 
 ## 2. The measured table
 
@@ -434,13 +439,13 @@ Each must be true after the change, and each is read in rendered output:
 | `serialization.py:1484` | `value × … growth` | §1.5 |
 | `config.py:1186`, rendered in `docs/story/STORY.md:8` | `the deterministic line alone says …`, inside a warning that names the hazard as an unstated input | That input now moves that line, so with a positive hazard: `the best-guess line, which itself carries the expected loss from {keys}, says …`. Without one, the same bytes as today |
 | `config.py:736` | `no appreciation modelled (neutral)` | with a positive hazard on that option, adds that the best guess still carries the expected crash loss. Without one, the same bytes |
-| `models.py:680`, `docs/reference/ARCHITECTURE.md:388` | `a jump process such as price_shock moves the mean without moving the deterministic line` | The central line prices the mean's loss, so the two differ by skew and by what §3 lists. `reason` stays as it is |
+| `models.py:680`, `docs/reference/ARCHITECTURE.md:388` | `a jump process such as price_shock moves the mean without moving the deterministic line` | The central line prices the mean's loss, so a crash alone does not split them (200,000 paths: $384,215 against $384,111, about 0.5 s.e.). The sentence names what was measured: rent-escalation convexity (+$134, about 8 s.e., at `rent_escalation_vol` 0.23 alone), a prior's drift, and noise near a tie. A jump separates mean from median, which is `mc_best`. `reason` stays as it is |
 | `docs/reference/API_CONTRACT.md:88-93` and its test pins, `tests/test_events_one_world.py:639, :866` | `no price crash` | §1.7, for the crash; the reset's half stays |
 | `docs/reference/ARCHITECTURE.md:391`, `models.py:562`, `.claude/skills/hde/references/gates.md:184`, `SKILL.md:157` | `initial_value × g_eff` | §1.5. `SKILL.md` has one word of room against its 2,600 cap, so any addition there comes with a cut |
 | `docs/reference/ARCHITECTURE.md:460` | the channel's futures | Adds one sentence on what the central line prices |
-| `break_even.py:1381` | `compute_deterministic` reads no dispersion input, so a curve over a hazard is a flat line | False of a hazard and a severity now, true of `*_vol` and correlations. `REVERSAL_LEAVES` stays exactly these two keys. Measured through `reversal_gate` on the uncertainty-surface fixture at 200 paths: from its stated hazard, moving `condo.price_shock.annual_hazard` to 0.20 is 3.24 s.d. off one constant, `house`'s 3.68, and `condo.price_shock.severity_mean` to 0.5 is 1.22, against a tolerance of 1e-9, the other options bit-identical. From a hazard of 0 it also moves the other options, because the crash channel starts drawing. So the comment names hazard and severity as moving the central line and being left out by the licence's own test |
+| `break_even.py:1381` | `compute_deterministic` reads no dispersion input, so a curve over a hazard is a flat line | False of a hazard, a severity and `severity_vol` now, which reaches the line through S's clip (`--no-monte-carlo --sweep condo.price_shock.severity_vol` at h 0.15, m 0.6: $394,728 at 0, $362,642 at 1.0). True of the other `*_vol` keys and correlations. `REVERSAL_LEAVES` stays exactly these two keys. Measured through `reversal_gate` on the uncertainty-surface fixture at 200 paths: from its stated hazard, moving `condo.price_shock.annual_hazard` to 0.20 is 3.24 s.d. off one constant, `house`'s 3.68, and `condo.price_shock.severity_mean` to 0.5 is 1.22, against a tolerance of 1e-9, the other options bit-identical. From a hazard of 0 it also moves the other options, because the crash channel starts drawing. So the comment names hazard and severity as moving the central line and being left out by the licence's own test |
 | `docs/reference/ARCHITECTURE.md:359` | `A price-shock block likewise affects only the Monte Carlo` | The expected loss reaches the deterministic engine |
-| `config.py:1143` | the tie band `reads no uncertainty input` | `reads no dispersion input` |
+| `config.py:1143` | the tie band `reads no uncertainty input` | it reads a hazard and a severity, and of the dispersion inputs only `severity_vol`, through S's clip |
 | `crash_panel.py:8` | `drop_path` is the one home of the multiplier | §1.3 |
 | `input_schema.py:298, :492` | `{annual_hazard, severity_mean, severity_vol}` | Adds what the central line does with them |
 | `.claude/skills/hde/references/gates.md:125-126, :135-138, :157` | hazard advice | Says the best guess moves with the hazard, so a verdict that rests on an assistant-typed hazard now rests on it twice. `:274` (`never answer from the hazard channel`) stays |

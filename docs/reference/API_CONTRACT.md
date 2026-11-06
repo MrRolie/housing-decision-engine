@@ -91,9 +91,10 @@ reaches one half (or that it never does); when `rent.reset_hazard` or a
 `price_shock.annual_hazard` is above 0, that the best guess prices the expected
 mix of your rent and the market rent, with the reset chance a year and by the
 horizon and what it does not reach, or an expected crash loss a year, with the
-crash chance it prices, the expected severity, what it does not reach, and, apart,
+crash chance it prices, the expected severity, what it does not reach, and, last,
 what the futures draw when a prior's `drawdown_weight_tilt` makes that differ (a
-range when it varies); each
+range when it varies); at a chance of 1 the line says the event is certain instead of
+an average; each
 `<option> financing:` line, each `<option> renewals:` line and, on a run
 with a `renewal_rates` path file, its one `renewal rate paths:` line (the
 file, its sha256, the central row with its quoted rates, the 5–95% band at

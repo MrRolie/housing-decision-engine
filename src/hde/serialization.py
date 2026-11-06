@@ -1518,7 +1518,8 @@ def best_guess_lines(spec: ComparisonSpec,
     """Where the best guess and the model's schedule place a risk differently
     (2026-09-27): the best guess charges each event once, in the year the
     config places it, and prices the lease reset and the price crash as averages
-    rather than as firing in any year.
+    rather than as firing in any year, unless the chance is 1 and every path has
+    the event, which the line then says.
     Every hazard-timed event gets the year it is charged, and from
     `EventConfig.hazard_fire_facts` the chance it fires within the horizon and
     the year that chance reaches one half; the reset gets the mix priced, the chance
@@ -1541,16 +1542,20 @@ def best_guess_lines(spec: ComparisonSpec,
                 f"it fires within the {years} years is {_share(p)}, {when}")
     if spec.rent is not None and spec.rent.reset_hazard > 0:
         hazard = spec.rent.reset_hazard
-        by_horizon = 1 - (1 - hazard) ** years
-        if hazard < 1:  # (1 − h)^N can vanish in a float; only h = 1 makes it certain
-            by_horizon = min(by_horizon, 0.9999)
-        lines.append(
-            f"best guess: the rent is priced at the expected mix of your rent and the market "
-            f"rent of ${spec.rent.reset_to_monthly_rent:,.0f}/mo (rent.reset_to_monthly_rent), "
-            f"from a reset chance of {_share(hazard)} a year (rent.reset_hazard), "
-            f"{_share(by_horizon)} by year {years}; that is an average, not a "
-            f"reset in any year; it reaches the rent's present value, not affordability or "
-            f"year-1 cash")
+        market = f"${spec.rent.reset_to_monthly_rent:,.0f}/mo (rent.reset_to_monthly_rent)"
+        reaches = "it reaches the rent's present value, not affordability or year-1 cash"
+        if hazard >= 1:
+            lines.append(f"best guess: the rent is priced at the market rent of {market} from "
+                         f"year 1, since a reset is certain ({_share(hazard)} a year, "
+                         f"rent.reset_hazard); {reaches}")
+        else:
+            # (1 − h)^N can vanish in a float, and only h = 1 makes the reset certain.
+            by_horizon = min(1 - (1 - hazard) ** years, 0.9999)
+            lines.append(
+                f"best guess: the rent is priced at the expected mix of your rent and the "
+                f"market rent of {market}, from a reset chance of {_share(hazard)} a year "
+                f"(rent.reset_hazard), {_share(by_horizon)} by year {years}; that is an "
+                f"average, not a reset in any year; {reaches}")
     for name in _OWNED:
         option = getattr(spec, name)
         shock = option.price_shock if option is not None else None
@@ -1568,14 +1573,25 @@ def best_guess_lines(spec: ComparisonSpec,
             low, high = min(rates), max(rates)
             if low != priced or high != priced:
                 rate = _share(low) if low == high else f"{_share(low)} to {_share(high)}"
-                drawn = f"; the futures draw it at {rate} a year ({key} × the prior's drawdown_weight_tilt)"
-        reaches = "the sale value and maintenance" if name == "house" else "the sale value"
-        lines.append(
-            f"best guess: the {name}'s value carries an expected crash loss of "
-            f"{_loss_share(1.0 - expected_crash_step(shock))} a year, from a crash chance of "
-            f"{_share(priced)} a year ({key}) at an expected severity of "
-            f"{_share(expected_severity(shock))}{drawn}; that is an average, not a crash in any "
-            f"year; it reaches {reaches}, not affordability or year-1 cash")
+                drawn = f"; the futures draw the crash at {rate} a year ({key} × the prior's drawdown_weight_tilt)"
+        place = "the sale value and maintenance" if name == "house" else "the sale value"
+        reaches = f"it reaches {place}, not affordability or year-1 cash"
+        loss = _loss_share(1.0 - expected_crash_step(shock))
+        severity = _share(expected_severity(shock))
+        if priced >= 1 and not drawn and (shock.severity_vol <= 0 or shock.severity_mean <= 0):
+            lines.append(f"best guess: the {name}'s value takes a crash of {severity} every year, "
+                         f"since a crash is certain ({_share(priced)} a year, {key}) and its "
+                         f"size is fixed; {reaches}")
+        elif priced >= 1 and not drawn:
+            lines.append(f"best guess: the {name}'s value carries an expected crash loss of "
+                         f"{loss} a year: a crash every year is certain ({_share(priced)} a year, "
+                         f"{key}), and only its size is an average, an expected severity of "
+                         f"{severity}; {reaches}")
+        else:
+            lines.append(f"best guess: the {name}'s value carries an expected crash loss of "
+                         f"{loss} a year, from a crash chance of {_share(priced)} a year ({key}) "
+                         f"at an expected severity of {severity}; that is an average, not a crash "
+                         f"in any year; {reaches}{drawn}")
     return lines
 
 

@@ -639,14 +639,14 @@ def _reset_line(rate, by_horizon):
 
 def _crash_line(option, chance, loss, drawn=None):
     """The chance M prices, the loss a year it comes to at the default severity
-    of 25%, and, apart, what the futures draw when a prior's tilt makes that differ."""
+    of 25%, and, last, what the futures draw when a prior's tilt makes that differ."""
     key = f"{option}.price_shock.annual_hazard"
-    apart = f"; the futures draw it at {drawn} a year ({key} × the prior's drawdown_weight_tilt)"
+    apart = f"; the futures draw the crash at {drawn} a year ({key} × the prior's drawdown_weight_tilt)"
     reaches = "the sale value and maintenance" if option == "house" else "the sale value"
     return (f"best guess: the {option}'s value carries an expected crash loss of {loss} a year, "
-            f"from a crash chance of {chance} a year ({key}) at an expected severity of 25.0%"
-            f"{apart if drawn else ''}; that is an average, not a crash in any year; it reaches "
-            f"{reaches}, not affordability or year-1 cash")
+            f"from a crash chance of {chance} a year ({key}) at an expected severity of 25.0%; "
+            f"that is an average, not a crash in any year; it reaches {reaches}, not "
+            f"affordability or year-1 cash{apart if drawn else ''}")
 
 
 def test_the_reset_and_the_crash_are_named_only_when_the_model_draws_them():
@@ -701,13 +701,36 @@ def test_the_lines_state_the_schedule_on_a_run_with_no_futures(tmp_path, monkeyp
 @pytest.mark.parametrize("rate, text, loss, by_horizon", [
     (0.0004, "under 0.1%", "0.01%", "0.8%"),  # 0.0% at one decimal: not none
     (0.9996, "over 99.9%", "24.99%", "over 99.9%"),  # 100.0% at one decimal: not certain
-    (1.0, "100.0%", "25.00%", "100.0%"),
 ])
 def test_a_rate_prints_as_none_or_certain_only_when_it_is(rate, text, loss, by_horizon):
     cfg = _cfg(_roof())
     cfg["rent"].update({"reset_hazard": rate, "reset_to_monthly_rent": 1100})
     cfg["house"]["price_shock"] = {"annual_hazard": rate}
     assert _best_guess(cfg) == [_reset_line(text, by_horizon), _crash_line("house", text, loss)]
+
+
+def test_a_chance_of_one_prints_as_certain_and_not_as_an_average():
+    """Every path has the event, so "an average, not one in any year" would be false.
+    The crash's size still varies under the default severity vol, so only that is an
+    average. *Kills it:* the average's wording at h = 1, on either line."""
+    cfg = _cfg(_roof())
+    cfg["rent"].update({"reset_hazard": 1.0, "reset_to_monthly_rent": 1100})
+    cfg["house"]["price_shock"] = {"annual_hazard": 1.0}
+    key = "house.price_shock.annual_hazard"
+    assert _best_guess(cfg) == [
+        "best guess: the rent is priced at the market rent of $1,100/mo "
+        "(rent.reset_to_monthly_rent) from year 1, since a reset is certain (100.0% a year, "
+        "rent.reset_hazard); it reaches the rent's present value, not affordability or "
+        "year-1 cash",
+        "best guess: the house's value carries an expected crash loss of 25.00% a year: a crash "
+        f"every year is certain (100.0% a year, {key}), and only its size is an average, an "
+        "expected severity of 25.0%; it reaches the sale value and maintenance, not "
+        "affordability or year-1 cash"]
+    cfg["house"]["price_shock"] = {"annual_hazard": 1.0, "severity_mean": 0.1, "severity_vol": 0.0}
+    assert _best_guess(cfg)[1] == (
+        "best guess: the house's value takes a crash of 10.0% every year, since a crash is "
+        f"certain (100.0% a year, {key}) and its size is fixed; it reaches the sale value and "
+        "maintenance, not affordability or year-1 cash")
 
 
 def _with_prior(tmp_path, tilt_by_horizon):
@@ -743,6 +766,19 @@ def test_the_read_back_reads_the_prior_only_for_a_crash_line(tmp_path):
         read_back_lines(spec)
     spec.house.price_shock.annual_hazard = 0.0
     assert [x for x in read_back_lines(spec) if x.startswith("best guess:")] == []
+
+
+def test_a_chance_of_one_the_tilt_lowers_stays_an_average(tmp_path):
+    """The best guess prices 100%, the futures draw 50%, so not every path has a crash.
+    *Kills it:* calling it certain beside what the futures draw."""
+    import json
+    cfg = _with_prior(tmp_path, {h: 0.5 for h in (2030, 2035, 2040, 2045, 2050)})
+    prior = json.loads((tmp_path / "prior.json").read_text())
+    for row in prior["scenario_priors"]:  # a tilt under 1 must carry the stress flag
+        row["flags"] = sorted({*row["flags"], "never_relax_stress"})
+    (tmp_path / "prior.json").write_text(json.dumps(prior))
+    cfg["house"]["price_shock"] = {"annual_hazard": 1.0}
+    assert _best_guess(cfg) == [_crash_line("house", "100.0%", "25.00%", drawn="50.0%")]
 
 
 def test_a_crash_rate_that_varies_by_year_prints_as_its_range(tmp_path):
@@ -873,8 +909,9 @@ def test_the_contract_lists_the_best_guess_lines_after_decisiveness():
             "0, that the best guess prices the expected mix of your rent and the market rent, "
             "with the reset chance a year and by the horizon and what it does not reach, or "
             "an expected crash loss a year, with the crash chance it prices, the expected "
-            "severity, what it does not reach, and, apart, what the futures draw when a "
-            "prior's `drawdown_weight_tilt` makes that differ (a range when it varies); each "
+            "severity, what it does not reach, and, last, what the futures draw when a "
+            "prior's `drawdown_weight_tilt` makes that differ (a range when it varies); at a "
+            "chance of 1 the line says the event is certain instead of an average; each "
             "`<option> financing:` line") in contract
 
 

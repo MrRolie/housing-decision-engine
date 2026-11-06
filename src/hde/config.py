@@ -1182,11 +1182,13 @@ def uncertainty_source_warnings(
     the verdict and the inputs that widen the distribution are not the user's,
     say so — and price the alternative.
 
-    Fires only under the `mc_floor` rule; the deterministic tie band reads no
-    dispersion input, so nothing's spread rests on one there. Every uncertainty input
-    (the same set `single_path_run` reads) that is assistant-typed or
-    unattributed is named with its value, and the closing clause states what
-    the deterministic line alone says: in three of five evaluation answers the
+    Fires under the `mc_floor` rule on every uncertainty input (the same set
+    `single_path_run` reads) that is assistant-typed or unattributed, each named
+    with its value. Under `margin_band` it fires only on what the deterministic
+    tie band reads: a positive crash hazard's three keys and a positive reset
+    hazard's two, since the best-guess line carries them. Of the dispersion inputs
+    that band reads only `severity_vol`, through the clip on the expected severity.
+    The closing clause states what the deterministic line alone says: in three of five evaluation answers the
     decision was called "too close to call" on volatility the user never
     stated, while the deterministic margin was decisive.
 
@@ -1196,9 +1198,18 @@ def uncertainty_source_warnings(
     as an answer, which is the one inference the source echo exists to refuse
     ("silence is reported, never inferred", `sources`).
     """
-    if verdict is None or verdict.rule != "mc_floor":
+    if verdict is None or verdict.rule not in ("mc_floor", "margin_band"):
         return []
     unstated = unstated_uncertainty(spec.sources)
+    if verdict.rule == "margin_band":
+        read = {f"{name}.price_shock.{sub}"
+                for name, option in (("condo", spec.condo), ("house", spec.house))
+                if option is not None and option.price_shock is not None
+                and option.price_shock.annual_hazard > 0
+                for sub in ("annual_hazard", "severity_mean", "severity_vol")}
+        if spec.rent is not None and spec.rent.reset_hazard > 0:
+            read |= {"rent.reset_hazard", "rent.reset_to_monthly_rent"}
+        unstated = [e for e in unstated if e.key in read]
     if not unstated:
         return []
     det_only = compute_verdict(

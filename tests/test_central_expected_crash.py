@@ -255,8 +255,10 @@ def test_tilt_is_ignored_and_both_chances_print(tmp_path):
     (line,) = _lines(tilted)
     assert ("expected crash loss of 1.00% a year, from a crash chance of 5.0% a year "
             "(house.price_shock.annual_hazard)") in line
-    assert ("the futures draw it at 10.0% a year (house.price_shock.annual_hazard × the prior's "
-            "drawdown_weight_tilt)") in line
+    assert line.endswith(
+        "that is an average, not a crash in any year; it reaches the sale value and maintenance, "
+        "not affordability or year-1 cash; the futures draw the crash at 10.0% a year "
+        "(house.price_shock.annual_hazard × the prior's drawdown_weight_tilt)")
     (no_tilt_line,) = _lines(plain)
     assert "the futures draw it" not in no_tilt_line
     prior.write_text(json.dumps(_valid_prior(tilt=1.0)), encoding="utf-8")
@@ -450,6 +452,38 @@ def test_decisiveness_warning_names_what_the_line_carries():
     assert "the deterministic line alone says " in zero and "carries" not in zero
 
 
+def _no_futures_warnings(tmp_path, raw):
+    code, out, err = _cli(_write(tmp_path, raw), "--no-monte-carlo", "--json")
+    assert code == 0, err
+    return [w for w in json.loads(out)["warnings"] if w.startswith("decisiveness rests on")]
+
+
+def test_a_hazard_you_typed_is_named_when_no_futures_run(tmp_path):
+    """The best-guess line reads a hazard, so it can carry a decisive margin with no
+    Monte Carlo. Fires for an assistant-typed crash hazard and reset hazard; not for
+    a stated one, a hazard of 0, or a vol the line does not read. *Kills it:* the gate
+    left at `mc_floor` (the two firing cases); the filter dropped (the vol case)."""
+    typed = _household(10, 0.04, hazard=0.2, severity=0.4)
+    (line,) = _no_futures_warnings(tmp_path, typed)
+    assert "condo.price_shock.annual_hazard=20.0% (assistant)" in line
+    assert "simulation.value_growth_vol" not in line
+    assert ("the best-guess line, which itself carries the expected loss from "
+            "condo.price_shock, says rent by ") in line and "decisive under the 5% band" in line
+    assert "not decisive" not in line
+    reset = _household(10, 0.04)
+    reset["rent"].update(reset_hazard=0.1, reset_to_monthly_rent=2300)
+    reset["sources"].update({"rent.reset_hazard": "assistant",
+                             "rent.reset_to_monthly_rent": "assistant"})
+    (line,) = _no_futures_warnings(tmp_path, reset)
+    assert "rent.reset_hazard=10.0% (assistant)" in line and "expected rent" in line
+    stated = copy.deepcopy(typed)
+    for sub in ("annual_hazard", "severity_mean", "severity_vol"):
+        stated["sources"][f"condo.price_shock.{sub}"] = "user"
+    assert _no_futures_warnings(tmp_path, stated) == []
+    assert _no_futures_warnings(tmp_path, _household(10, 0.04)) == []
+    assert _no_futures_warnings(tmp_path, _household(10, 0.04, hazard=0.0)) == []
+
+
 def test_neutral_growth_warning_names_the_expected_loss():
     """T21. Only on the option with the hazard. *Kills it:* the clause applied to
     the option with no hazard."""
@@ -475,6 +509,18 @@ def test_annual_vol_note_states_the_root_h_consequence():
         assert "figure × √H" in text
         assert "sd(H-year change)/√H" in text
         assert "1 + vol·z" in text
+
+
+def test_the_skill_routes_a_crash_by_what_is_stated():
+    """A stated drop goes to the panel, a stated chance to `price_shock`, and the
+    low-hazard split is named where the assistant reads a disagreement. *Kills it:*
+    `never answer from the hazard channel` restored; the sentence removed."""
+    gates = " ".join((ROOT / ".claude/skills/hde/references/gates.md").read_text().split())
+    assert "never answer from the hazard channel" not in gates
+    assert "a stated drop of a stated size" in gates
+    assert 'annual chance ("a 5% chance a year") → `price_shock`' in gates
+    assert "at a low hazard most futures have no crash" in gates
+    assert "the mean disagrees only because" not in gates
 
 
 def test_showcase_central_winner_is_rent():
