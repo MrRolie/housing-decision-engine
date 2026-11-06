@@ -494,7 +494,7 @@ say otherwise.
 
 | # | test | what it pins | mutation that fails it |
 |---|---|---|---|
-| T1 | `test_expected_severity_is_the_clipped_mean` | S at (0.95, 0.8) = 0.67134 and (0.6, 0.6) = 0.55038 from the function, and `expected severity of 67.1%` in the rendered read-back | `S = m`; remove the clip; swap `d` and `d − σ` |
+| T1 | `test_expected_severity_is_the_clipped_mean` | S at (0.95, 0.8) = 0.67134, (0.6, 0.6) = 0.55038, (0.5, 1.5) = 0.30609, (0.4, 1.0) = 0.34291 and (1.0, 0.5) = 0.80259 from the function, and `expected severity of 67.1%` in the rendered read-back | `S = m`; remove the clip; swap `d` and `d − σ`; the `m ≤ 0` guard widened to 0.5; the `σ ≤ 0` guard widened to 0.5 |
 | T2 | `test_sigma_zero_and_severity_zero_are_legal` | (0.3, 0) gives S 0.3, (0, 0.3) gives M = 1, both through the loader | drop either branch: `ZeroDivisionError` or a math domain error |
 | T3 | `test_zero_multiplier_prices_a_worthless_home_on_both_sides` | h 1, m 1, σ 0: central total = every path's total; the all-frozen run is finite and exact | route the frozen step through `_drop_step`: `ZeroDivisionError`, measured |
 | T4 | `test_the_futures_mean_agrees_with_the_central_line` | market channel only, 20,000 paths, seed 42, h 0.15, m 0.6, σ 0.6, both options: \|central − mean\| ≤ 3 SE (measured at this seed and count: 0.49 and 0.33) | `S = m`: 14.28 and 13.43 SE, measured; exponent t − 1: 10.3 and 6.83 SE, measured |
@@ -503,7 +503,7 @@ say otherwise.
 | T7 | `test_tilt_is_ignored_and_both_chances_print` | hand-built prior with tilt 2.0: central equals the same config with no prior; the read-back prints the priced chance and the drawn range apart, and at a tilt of 1 prints no second figure. Shipped tilts are all 1.0, so shipped data could not fail this | `crash_hazard(shock, tilt)` in x; print one figure for both; print the drawn range at every prior |
 | T8 | `test_maintenance_is_reached` | house `maintenance_pv` = the hand sum of rate × value × M(t), discounted | drop M from maintenance; use M(t−1) |
 | T9 | `test_sale_value_is_reached_net_of_selling_costs` | `terminal_equity_pv` = −(V·M(N)·(1−s) − balance)/(1+r)^N by hand; condo and house | M(N−1); M applied after selling costs |
-| T10 | `test_hazard_on_one_option_moves_that_option` | house-only hazard: condo and rent totals bit-identical, house moved | one M for all owned options |
+| T10 | `test_hazard_on_one_option_moves_that_option` | a hazard on either owned option alone: the other and the rent bit-identical, that one moved | one M for all owned options, either way round |
 | T11 | `test_cash_lines_exclude_the_expected_loss` | `years_*_exceeds`, ratios, `cash_year1`, `principal_year1` equal the hazard-free run on a house config | route M through the public `drop_path`: house affordability falls |
 | T12 | `test_public_drop_path_raises_beside_a_hazard` | raises for a positive hazard on either option | delete the guard |
 | T13 | `test_public_drop_path_still_runs_at_hazard_zero` | a block at hazard 0 beside `drop_path` runs and equals no block; the panel on such a config still prints rows | widen the guard to "any `price_shock`" |
@@ -517,7 +517,11 @@ say otherwise.
 | T21 | `test_neutral_growth_warning_names_the_expected_loss` | the same two cases for `config.py:736`, per option | apply it to the option with no hazard |
 | T22 | `test_annual_vol_note_states_the_root_h_consequence` | the schema note and the skill line carry √H, `lognormal` and `sd(H-year change)/√H` | drop the qualifier; state it unconditionally |
 | T23 | `test_showcase_central_winner_is_rent` | `verdict.best` rent, margin $4,740, state `tie`; `STORY.md` regenerated and byte-stable | revert any of the above; a stale story |
-| - | `test_a_tiny_loss_never_prints_as_zero` | a loss under the printed decimals says `under 0.01%` | a bare `{:.2%}` |
+| - | `test_a_tiny_loss_never_prints_as_zero` | a loss under the printed decimals says `under 0.01%`, and one just under the whole value says `over 99.99%` | a bare `{:.2%}`; either guard dropped |
+| - | `test_act_four_says_its_line_is_before_the_expected_loss` | act 4's legend with a hazard, and without one at hazard 0 and no block | the clause always on; never on |
+| - | `test_a_hazard_you_typed_is_named_when_no_futures_run` | §5.2's warning under `--no-monte-carlo`: fires on a typed crash hazard and reset hazard, decisive; silent on a stated one, on hazard 0 and on a vol the line does not read | the gate left at `mc_floor`; the filter dropped |
+| - | `test_the_skill_routes_a_crash_by_what_is_stated` | a stated drop to the panel, a stated chance to `price_shock`, the low-hazard split | the old sentence restored; the new one removed |
+| - | `tests/test_events_one_world.py::test_a_chance_of_one_prints_as_certain_and_not_as_an_average`, `::test_a_chance_of_one_the_tilt_lowers_stays_an_average` | the §1.7 wording at a chance of 1, and an average when the tilt lowers what the futures draw | the average's wording at h = 1; certain beside a lower drawn chance |
 
 The rent reset's, in `tests/test_central_expected_rent.py`:
 
@@ -531,8 +535,9 @@ The rent reset's, in `tests/test_central_expected_rent.py`:
 | T29 | `test_the_futures_mean_agrees_with_the_central_line` | shelter channel only: \|central − mean\| ≤ 3 SE | q(t − 1); h/2 on the central line |
 | T30 | `test_the_frozen_shelter_channel_is_the_central_line` | the all-frozen run prices the mix; `--decompose` is not refused | frozen channel 5 left on the own-rent track |
 | T30b | `test_frozen_shelter_reads_the_path_s_own_inflation` | a reset to one's own rent at one's own rate costs nothing on any path, with the economy live | the frozen market track at the central rate |
-| T31 | `test_the_story_curve_ends_at_the_central_line` | the rent's curve ends at its total | the story's flows left on the own-rent track |
+| T31 | `test_the_story_curve_ends_at_the_central_line` | the rent's curve ends at its total, at hazards 0.05 and 0.15 | the story's flows left on the own-rent track; its gate widened to 0.1 |
 | T32 | `test_the_verdict_follows_the_table` | §4's second table at hazards 0.05, 0.10 and 0.20 | the mix removed |
+| T32b | `test_a_market_rent_below_your_own_is_priced_downward` | a market rent below the tenant's: the hand sum on the central line and the frozen shelter channel, and rent `option` at $1,900 own, $1,200 market, hazard 0.2 | `q·max(own, market)` |
 | T33 | `test_a_hazard_with_no_market_figure_raises` | a directly built spec raises | the raise deleted |
 | T34 | `test_decisiveness_warning_names_what_the_line_carries` | beside a crash and alone | either clause dropped; the gate widened to hazard 0 |
 | T35 | `test_a_crash_panel_beside_a_reset_still_prints_rows` | the panel prints rows, and a row's central rent is the mix | the panel widened to refuse a reset; the rent's mix left out of the panel's central line |

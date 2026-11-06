@@ -10,6 +10,7 @@ import copy
 import json
 from pathlib import Path
 
+import matplotlib.axes
 import numpy as np
 import pytest
 import yaml
@@ -23,7 +24,7 @@ from hde.models import PriceShockParams, compute_verdict
 from hde.monte_carlo import addressed_streams, expected_crash_path, expected_severity, run_monte_carlo
 from hde.pv import pv_single
 from hde.serialization import read_back_lines
-from hde.story_plots import _cumulative_cost_curves
+from hde.story_plots import _cumulative_cost_curves, plot_act4_home_futures
 from tests.decomposition_runs import _cli
 from tests.test_market_scenario import _valid_prior
 
@@ -134,6 +135,10 @@ def test_expected_severity_is_the_clipped_mean():
 
     assert severity(0.95, 0.8) == pytest.approx(0.67134, abs=5e-6)
     assert severity(0.6, 0.6) == pytest.approx(0.55038, abs=5e-6)
+    # m and σ just past where a guard on either could be widened to.
+    assert severity(0.5, 1.5) == pytest.approx(0.30609, abs=5e-6)
+    assert severity(0.4, 1.0) == pytest.approx(0.34291, abs=5e-6)
+    assert severity(1.0, 0.5) == pytest.approx(0.80259, abs=5e-6)
     (line,) = _lines(_simple(hazard=0.1, severity=0.95, vol=0.8))
     assert "at an expected severity of 67.1%" in line
     assert "expected crash loss of 6.71% a year" in line
@@ -238,6 +243,8 @@ def test_a_tiny_loss_never_prints_as_zero():
     `{:.2%}`, which prints `0.00%` beside a hazard the config states."""
     (line,) = _lines(_simple(hazard=0.001, severity=0.02, vol=0.0))
     assert "expected crash loss of under 0.01% a year" in line
+    (line,) = _lines(_simple(hazard=0.99999, severity=1.0, vol=0.0))
+    assert "expected crash loss of over 99.99% a year" in line
 
 
 def test_tilt_is_ignored_and_both_chances_print(tmp_path):
@@ -291,15 +298,16 @@ def test_sale_value_is_reached_net_of_selling_costs(option):
     assert getattr(det, option).breakdown["terminal_equity_pv"] == pytest.approx(hand, rel=1e-12)
 
 
-def test_hazard_on_one_option_moves_that_option():
-    """T10. A hazard on the house alone leaves the condo and the rent bit-identical.
-    *Kills it:* one M for all owned options."""
+@pytest.mark.parametrize("shocked, other", [("house", "condo"), ("condo", "house")])
+def test_hazard_on_one_option_moves_that_option(shocked, other):
+    """T10. A hazard on one owned option leaves the other and the rent bit-identical.
+    *Kills it:* one M for all owned options, either way round."""
     plain = _raw(THREE)
-    shocked = _wire(copy.deepcopy(plain), "house", _shock(0.05))
-    before, after = (compute_deterministic(load_config_dict(r)) for r in (plain, shocked))
-    assert after.condo.total_pv == before.condo.total_pv
+    wired = _wire(copy.deepcopy(plain), shocked, _shock(0.05))
+    before, after = (compute_deterministic(load_config_dict(r)) for r in (plain, wired))
+    assert getattr(after, other).total_pv == getattr(before, other).total_pv
     assert after.rent.total_pv == before.rent.total_pv
-    assert after.house.total_pv != before.house.total_pv
+    assert getattr(after, shocked).total_pv != getattr(before, shocked).total_pv
 
 
 def test_cash_lines_exclude_the_expected_loss():
@@ -399,6 +407,28 @@ def test_story_curve_ends_at_the_central_line_under_a_hazard():
     curves = _cumulative_cost_curves(spec)
     for option in ("condo", "house"):
         assert curves[option]["net"][-1] == pytest.approx(getattr(det, option).total_pv, rel=1e-9)
+
+
+@pytest.mark.parametrize("hazard, clause", [
+    (0.05, "your assumption, before the expected crash loss ($"),
+    (0.0, "your assumption ($"),
+    (None, "your assumption ($"),
+])
+def test_act_four_says_its_line_is_before_the_expected_loss(tmp_path, monkeypatch, hazard, clause):
+    """Act 4's no-prior line is the no-crash path, so with a hazard its legend says
+    so. *Kills it:* the clause always on; the clause never on."""
+    labels = []
+    real = matplotlib.axes.Axes.plot
+
+    def spy(self, *args, **kwargs):
+        labels.append(kwargs.get("label"))
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(matplotlib.axes.Axes, "plot", spy)
+    spec = load_config_dict(_simple(hazard=hazard, severity=0.2, vol=0.1))
+    plot_act4_home_futures(spec, None, "png", tmp_path)
+    assert [label for label in labels if label and label.startswith("your assumption")][
+        0].startswith(clause)
 
 
 @pytest.mark.parametrize("years, vol, hazard, best, state", [

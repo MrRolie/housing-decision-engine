@@ -173,9 +173,11 @@ def test_frozen_shelter_reads_the_path_s_own_inflation():
     assert mixed.rent.pvs == pytest.approx(plain.rent.pvs, rel=1e-12)
 
 
-def test_the_story_curve_ends_at_the_central_line():
-    """T31. *Kills it:* the story's rent flows left on the own-rent track."""
-    raw = _with_reset(_raw(THREE), 0.15, market=3000)
+@pytest.mark.parametrize("hazard", [0.05, 0.15])
+def test_the_story_curve_ends_at_the_central_line(hazard):
+    """T31. *Kills it:* the story's rent flows left on the own-rent track, at any
+    hazard."""
+    raw = _with_reset(_raw(THREE), hazard, market=3000)
     spec = load_config_dict(raw)
     assert _cumulative_cost_curves(spec)["rent"]["net"][-1] == pytest.approx(
         compute_deterministic(spec).rent.total_pv, rel=1e-9)
@@ -195,6 +197,26 @@ def test_the_verdict_follows_the_table(hazard, gap, best, state):
     det = compute_deterministic(load_config_dict(raw))
     assert round(det.condo.total_pv - det.rent.total_pv) == gap
     assert (verdict.best, verdict.state) == (best, state)
+
+
+def test_a_market_rent_below_your_own_is_priced_downward():
+    """T32b. A reset can lower the rent. The mix's hand sum on the central line and on
+    the frozen shelter channel, and a verdict it decides. *Kills it:* `q·max(own,
+    market)`, which prices a reset as never lowering the rent."""
+    raw = _simple(0.1)
+    raw["rent"].update(reset_to_monthly_rent=1000, reset_market_escalation_rate=0.01)
+    hand = sum(pv_single(((0.9 ** t) * 1500 + (1 - 0.9 ** t) * 1000) * 12 * 1.01 ** t, 0.03, t)
+               for t in range(1, 13))
+    spec = load_config_dict(copy.deepcopy(raw))
+    det = compute_deterministic(spec)
+    assert det.rent.breakdown["rent_pv"] == pytest.approx(hand, rel=1e-12)
+    frozen = run_monte_carlo(spec, addressed_streams(42), freeze=ALL_CHANNELS)
+    assert frozen.rent.pvs == pytest.approx(det.rent.total_pv, rel=1e-12)
+    above = _with_reset(_household(10, 0.04), 0.2, market=1200, own=1900)
+    verdict = _verdict(copy.deepcopy(above))
+    assert (verdict.best, verdict.state) == ("rent", "option")
+    det = compute_deterministic(load_config_dict(above))
+    assert round(det.condo.total_pv - det.rent.total_pv) == 35576
 
 
 def test_a_hazard_with_no_market_figure_raises():
