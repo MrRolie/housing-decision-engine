@@ -775,7 +775,8 @@ def _apply_value_dispersion(value_tracks, vol: float, z: float, model: str):
     The crash channel is a rare large drawdown; this is the everyday movement
     that sat at exactly zero while every cost in the model had a spread.
     Terminal equity is the largest term in an owned option's total that depends
-    on an UNKNOWN: -$218,959 of the shipped showcase's $518,779, second in
+    on an UNKNOWN: at commit 08a017b, before the best guess priced a stated hazard,
+    -$218,959 of the shipped showcase's $518,779, second in
     magnitude only to the $480,000 paid at year 0, which is certain. So the
     biggest uncertain term was the one term with no dispersion
     (docs/specs/2026-09-21-one-world-simulation.md §1.B).

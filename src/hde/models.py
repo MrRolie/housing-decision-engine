@@ -685,10 +685,11 @@ class Verdict:
         disagree, not decisive [hde verdict rule]".
     mc_mean_best: the option with the lowest Monte Carlo MEAN total PV when
         Monte Carlo ran with real uncertainty (None otherwise). When it
-        differs from `best` — the central line prices a crash's expected loss
-        and no other skew, so a jump process's skew and the renter's convexity
-        can still split the two — `reason` says so with both means; "lowest
-        expected cost" is then the mean, not `best`.
+        differs from `best` — measured causes: rent-escalation convexity, a
+        prior's drift, and sampling noise near a tie — `reason` says so with both
+        means; "lowest expected cost" is then the mean, not `best`. A crash hazard
+        alone is not a cause: the central line prices its mean. A jump separates
+        the mean from the median, which is `mc_best`.
     """
     best: str
     runner_up: Optional[str]

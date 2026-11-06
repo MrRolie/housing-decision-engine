@@ -3,7 +3,8 @@
 **Part B — dispersion on the value track.** Every cost in the model had a
 volatility parameter and the home's value had none, so the largest UNCERTAIN
 term in an owned option's total (terminal equity, −$218,959 of $518,779 in the
-shipped showcase, behind only the $480,000 paid at year 0, which is certain)
+shipped showcase at commit 08a017b, before the best guess priced a stated hazard,
+behind only the $480,000 paid at year 0, which is certain)
 was the one with no spread. `severity_vol` is the crash
 channel's magnitude, not an everyday spread. `simulation.value_growth_vol`
 supplies the everyday one, from a draw the condo and the house SHARE, because

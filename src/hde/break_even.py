@@ -1378,11 +1378,12 @@ def format_break_even(result: Dict[str, Any]) -> str:
 # The financing-leg keys, per owned option. Candidates are inputs the config
 # STATES that carry no distribution; a sizing key of a drawn channel (`*_vol`,
 # a hazard, a severity, a correlation) is never one, by construction rather than
-# by omission. `compute_deterministic` reads no dispersion input, so a
-# deterministic curve over a vol key is a flat line, and a flat line under this
-# heading would print "this risk does not affect the verdict" about every risk
-# (spec §6). A crash's hazard and severity do move the central line, by the
-# expected loss, and are left out for the licence's own reason: they shift a path
+# by omission. `compute_deterministic` reads no dispersion input but `severity_vol`,
+# so a deterministic curve over any other vol key is a flat line, and a flat line
+# under this heading would print "this risk does not affect the verdict" about every
+# risk (spec §6). A crash's hazard and severity, and `severity_vol` through the clip
+# on the expected severity, do move the central line, by the expected loss, and are
+# left out for the licence's own reason: they shift a path
 # by a different amount on different paths, not by one constant. Measured on the
 # uncertainty-surface fixture at 200 paths: 3.24 s.d. worst on the condo's hazard,
 # 1.22 on its severity, against `REVERSAL_GATE_TOLERANCE`.

@@ -122,10 +122,13 @@ Lowest expected cost → the verdict margin — but with any uncertainty input
 on, "expected cost" is the Monte Carlo MEAN: read `verdict.mc_mean_best` (the
 report's `mean` per option) and when it disagrees with `best` say so with
 both means (the `reason` line carries the clause); "too close to call"
-survives, the sign does not go unmentioned. When the mean disagrees only
-because of an uncertainty input YOU chose (a crash hazard, a vol), say that
-the input is yours and sweep it (`--sweep condo.price_shock.annual_hazard=…`)
-so the user sees where their fear starts to matter. A hazard moves the best guess
+survives, the sign does not go unmentioned. Near a tie the mean clause can be
+sampling noise. When the best guess or the mean disagrees with the majority, at a
+low hazard most futures have no crash, so the two can side against the majority:
+that is a true reading of a skewed distribution, so quote both. If an uncertainty
+input YOU chose (a crash hazard, a vol) is behind it, say that the input is yours
+and sweep it (`--sweep condo.price_shock.annual_hazard=…`) so the user sees where
+their fear starts to matter. A hazard moves the best guess
 too, by its expected loss, so a verdict on a hazard YOU typed rests on it
 twice: on the line and on the futures. On a price question the
 price to SHOP UNDER is the highest price at which the verdict is still
@@ -281,7 +284,9 @@ them from. So:
 
 ## 11. A named crash: `--crash-panel`
 
-When the user asks "what if prices crash", run the panel; never answer from the hazard channel.
+One rule: a stated drop of a stated size ("what if prices fall 20%") → the panel; a stated
+annual chance ("a 5% chance a year") → `price_shock`, which the panel refuses beside it
+(`hazard_wired`). "What if prices crash" with neither stated is a drop question: run the panel.
 The standard grid, typed by you and labelled yours: drops 10%, 20%, 30%, 40%; years 1 and
 `years − 1`; recovery `permanent`, `full:5` and `full:15`. Quote each row's figures and each
 break-even line verbatim, and read their meaning in `docs/reference/API_CONTRACT.md`, "The
