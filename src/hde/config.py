@@ -1202,13 +1202,9 @@ def uncertainty_source_warnings(
         return []
     unstated = unstated_uncertainty(spec.sources)
     if verdict.rule == "margin_band":
-        read = {f"{name}.price_shock.{sub}"
-                for name, option in (("condo", spec.condo), ("house", spec.house))
-                if option is not None and option.price_shock is not None
-                and option.price_shock.annual_hazard > 0
+        read = {f"{name}.price_shock.{sub}" for name in ("condo", "house")
                 for sub in ("annual_hazard", "severity_mean", "severity_vol")}
-        if spec.rent is not None and spec.rent.reset_hazard > 0:
-            read |= {"rent.reset_hazard", "rent.reset_to_monthly_rent"}
+        read |= {"rent.reset_hazard", "rent.reset_to_monthly_rent"}
         unstated = [e for e in unstated if e.key in read]
     if not unstated:
         return []
