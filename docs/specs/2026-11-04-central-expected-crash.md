@@ -393,7 +393,7 @@ The central line prices that expected rent, by the same rule as M, with `q(t)` a
 |---|---|
 | `_compute_rent_option`, `rent_pv` | the mix, gated on `reset_hazard > 0` |
 | `_simulate_rent_pv_once`, frozen shelter | the mix on the path's own rates; no draw |
-| `_cumulative_cost_curves`, the rent flows (`story_plots.py:315`) | the same series, so the curve ends at the central line |
+| `_cumulative_cost_curves`, the rent flows (`story_plots.py:315`) | the same series, so with no `tax:` block the curve ends at the central line |
 | `--sweep`, `--break-even`, the rent crossing, `sweep_rent_totals` | re-solved through `compute_deterministic`. `rent.reset_hazard` and `rent.reset_to_monthly_rent` now move the central line |
 | `--crash-panel` | it does not refuse a reset, so a row's central rent carries the mix on both sides of its comparison, and its futures draw the reset as before |
 | `config.py`'s decisiveness warning | names `rent.reset_hazard` beside any `price_shock`: `which itself carries the expected loss from {keys} and the expected rent from rent.reset_hazard` |
@@ -424,7 +424,7 @@ The hazard config is P2 plus `condo.price_shock` at hazard 0.05, severity 0.2 (c
 | `unpriced.py:186` (qualifying-rate stress) | unchanged: it reads ratios |
 | `--crash-panel` | refuses a positive hazard as today (`hazard_wired`) |
 | `appreciation_year1`, P2-5 | $9,450 → $4,855 |
-| `_cumulative_cost_curves` (`story_plots.py:246-247`, `:302`) | a second home for the value path: under the prototype the showcase's curve ends at condo $518,779 against central $549,363, and house $514,644 against $542,237. M passes through it, so `tests/test_story_plots.py:173-181` holds as written. Its `paid` curves are present values, so a house's maintenance carries M there as well |
+| `_cumulative_cost_curves` (`story_plots.py:246-247`, `:302`) | a second home for the value path: under the prototype the showcase's curve ends at condo $518,779 against central $549,363, and house $514,644 against $542,237. M passes through it, so `tests/test_story_plots.py:173-181` holds as written. The plot's end equals the central line only with no `tax:` block: the curves omit the tax drag and the HBP charge, on main too (`docs/BOARD.md`). Its `paid` curves are present values, so a house's maintenance carries M there as well |
 | `story_plots.py:393, :415, :473`, `story_page.py` | read `compute_deterministic`; the showcase's story headline and rent crossing change as §3 says |
 | `story_plots.py:866`, act 4's `your assumption` line | no-crash value path with no prior. Its label must say it is before the expected loss when the option has a hazard. Checked in the rendered plot. The prior branch's `after one typical crash` is conditional and stays true |
 | `break_even.py:1509`, `monte_carlo` per-path `_financing_pv` | not reached: `_financing_at_zero_value` is bit-identical with and without the hazard on P2-5, and the paths price their own value |
