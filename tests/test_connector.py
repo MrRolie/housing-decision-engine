@@ -566,6 +566,35 @@ def test_get_on_the_endpoint_is_405(http_server):
     assert "POST" in r.headers.get("allow", "")
 
 
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
+def test_a_client_that_disconnects_stops_its_worker(http_server):
+    """Over HTTP: the client gives up mid-run and closes the connection; the
+    worker is stopped, not left to run out its limit."""
+    url = http_server(_settings(timeout_seconds=60))
+    raw, sweeps = _heavy_config()
+    body = _rpc("housing_compare", {"config": raw, "sweep": sweeps})
+    seen = {}
+    stop = threading.Event()
+
+    def watch():
+        while not stop.is_set():
+            seen.update(_worker_children())
+            time.sleep(0.05)
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    with httpx2.Client(timeout=2.0) as h:
+        with pytest.raises(httpx2.ReadTimeout):
+            h.post(url, json=body, headers=HEADERS)
+    stop.set()
+    watcher.join()
+    assert seen, "no worker process was ever seen running"
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline and any(Path(f"/proc/{p}").exists() for p in seen):
+        time.sleep(0.05)
+    for pid in seen:
+        assert not Path(f"/proc/{pid}").exists(), f"worker {pid} still runs after the disconnect"
+
+
 def test_the_server_is_stateless(http_server):
     """No initialize, no session id: a bare tools/call is answered, and the
     response carries no session header."""

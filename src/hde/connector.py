@@ -387,11 +387,17 @@ def build_app(settings: Settings) -> Any:
 
 
 class _Endpoint:
-    """The ASGI app around the SDK's. GET on the endpoint is 405: stateless
-    JSON mode never sends from server to client outside a POST's response,
-    the streamable-HTTP transport lets a server without that stream answer
-    GET with 405, and the SDK would otherwise hold an event stream open for
-    each GET."""
+    """The ASGI app around the SDK's.
+
+    GET on the endpoint is 405: stateless JSON mode never sends from server
+    to client outside a POST's response, the streamable-HTTP transport lets a
+    server without that stream answer GET with 405, and the SDK would
+    otherwise hold an event stream open for each GET.
+
+    A POST whose client disconnects is cancelled: once the body is read, this
+    layer alone listens for the disconnect, and on it cancels the request,
+    which reaches the tool call and stops its worker (`Gate._run`). The SDK
+    does not do this itself: its handler would run on to the run limit."""
 
     def __init__(self, app: Any, path: str = "/mcp"):
         self.app = app
@@ -405,7 +411,47 @@ class _Endpoint:
                                         (b"content-type", b"text/plain")]})
                 await send({"type": "http.response.body", "body": b"Method Not Allowed"})
                 return
+            if scope["method"] == "POST":
+                await self._cancel_on_disconnect(scope, receive, send)
+                return
         await self.app(scope, receive, send)
+
+    async def _cancel_on_disconnect(self, scope: Dict[str, Any], receive: Any,
+                                    send: Any) -> None:
+        body_read = asyncio.Event()
+        gone = asyncio.Event()
+
+        async def inner_receive() -> Dict[str, Any]:
+            if body_read.is_set():
+                # Past the body, only the watcher reads the connection.
+                await gone.wait()
+                return {"type": "http.disconnect"}
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                gone.set()
+            elif not message.get("more_body", False):
+                body_read.set()
+            return message
+
+        request = asyncio.ensure_future(self.app(scope, inner_receive, send))
+
+        async def watch() -> None:
+            await body_read.wait()
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    gone.set()
+                    request.cancel()
+                    return
+
+        watcher = asyncio.ensure_future(watch())
+        try:
+            await request
+        except asyncio.CancelledError:
+            if not gone.is_set():
+                raise
+        finally:
+            watcher.cancel()
 
 
 def __getattr__(name: str) -> Any:
