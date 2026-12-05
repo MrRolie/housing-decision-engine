@@ -203,8 +203,9 @@ class Gate:
         try:
             await asyncio.wait_for(slots.acquire(), timeout=wait)
         except (asyncio.TimeoutError, TimeoutError):
+            n = self.settings.max_concurrent
             return Reply(True, f"{REFUSED} the server is busy: it runs "
-                               f"{self.settings.max_concurrent} comparisons at once, and no "
+                               f"{n} comparison{'' if n == 1 else 's'} at once, and no "
                                f"slot opened within {wait:g} s. Try again shortly.",
                          "busy")
         self.running += 1
@@ -293,8 +294,8 @@ _CONTRACT = (
     "for figures."
 )
 _SOURCE = (
-    "One record of the engine's provenance registry by its name (as a run's assumptions "
-    "name it): the figure, its source, its date and its link."
+    "One record of the engine's provenance registry by its name (as the assumptions of a "
+    "document='full' run name it): the figure, its source, its date and its link."
 )
 
 
@@ -388,8 +389,9 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
                              "ok")
             close = difflib.get_close_matches(key, list(records), n=5, cutoff=0.6)
             hint = f" Close names: {', '.join(close)}." if close else ""
-            return Reply(True, f"No anchor is named {key!r}.{hint} A run's assumptions "
-                               f"block names every anchor it applied.", "refused")
+            return Reply(True, f"No anchor is named {key!r}.{hint} With document=\"full\", "
+                               f"a run's assumptions block names every anchor it applied.",
+                         "refused")
         return await guarded("housing_source", work, "lookup")
 
     return server

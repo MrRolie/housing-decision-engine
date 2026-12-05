@@ -493,3 +493,15 @@ def test_the_intake_names_the_inflation_anchor_a_nominal_run_needs():
     said = [w for w in run_pipeline(raw, today=TODAY).warnings
             if w.startswith("nominal mode with inflation_rate=0")]
     assert said and f"{anchor:.1%}" in said[0]
+
+
+def test_the_intake_names_the_anchors_of_the_defaults_it_offers():
+    """The defaults the intake states are named by their anchors, which
+    housing_source returns; no figure of the intake's own stands for them."""
+    import re
+    from hde.serialization import anchors_to_dict
+    intake = work.answer_flow_section("Before calling housing_compare")
+    line = next(l for l in intake.splitlines() if "state every modelling default" in l)
+    for anchor in ("simulation.discount_rate", "condo.house.selling_cost_rate"):
+        assert anchor in line and anchor in anchors_to_dict(), anchor
+    assert not re.search(r"\d\s*%", line), line

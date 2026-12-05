@@ -171,6 +171,14 @@ def test_an_engine_refusal_is_the_engines_exact_message():
 
 # --- one core ------------------------------------------------------------------------
 
+def test_an_unknown_anchor_says_where_the_applied_ones_are_named():
+    """A run names its anchors in the full document's assumptions block, not in
+    the default document, which leaves that block out."""
+    result = _call(connector.build_server(_settings()), "housing_source", {"key": "nope"})
+    assert result.is_error
+    assert 'document="full"' in _text(result)
+
+
 def test_the_compare_document_is_run_document(monkeypatch):
     """document="full" is run_document's document byte for byte; the default
     is its short cut."""
@@ -727,6 +735,7 @@ def test_a_call_that_waits_past_the_queue_limit_is_refused_as_busy():
     assert reply.is_error and reply.outcome == "busy"
     assert "busy" in reply.text and "Try again shortly" in reply.text
     assert "0.5 s" in reply.text
+    assert "runs 1 comparison at once" in reply.text
     assert "passed the" not in reply.text and "sweep points" not in reply.text
 
 

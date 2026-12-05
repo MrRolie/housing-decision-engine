@@ -3,7 +3,7 @@ Rent vs condo vs house, priced in present value (Canada). Before calling housing
 ## Before calling housing_compare
 
 - housing_input_contract lists every key, its default, and what is required.
-- Ask for ALL missing figures in ONE message. In it, state every modelling default the run will take, labelled, so the user can overrule it ("the engine's 3% real discount rate, 5% selling costs").
+- Ask for ALL missing figures in ONE message. In it, state every modelling default the run will take, labelled, so the user can overrule it (anchors simulation.discount_rate and condo.house.selling_cost_rate, figures from housing_source).
 - The user's own numbers are theirs: rent, price, condo fees, the cash for year 0 and whether it covers closing costs, how long they will stay, income, the property tax bill, insurance. Each is the number, a labelled guess, or skipped and reported as not modelled. "No idea" on closing costs is never 0.
 - Modelling parameters (discount rate, growth and escalation rates, maintenance, uncertainty) may be proposed, always labelled. A range is a sweep or a break-even, never one value picked from it.
 - One call takes at most {caps}: split a longer sweep, or more keys or cells, across calls.
