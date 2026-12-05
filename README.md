@@ -102,7 +102,7 @@ Run it yourself:
 uv run --extra connector hde-connector   # http://127.0.0.1:8000/mcp
 
 docker build -t hde-connector .
-docker run --rm -p 8000:8000 -e HDE_CONNECTOR_HOST=0.0.0.0 \
+docker run --rm -p 127.0.0.1:8000:8000 -e HDE_CONNECTOR_HOST=0.0.0.0 \
   -e 'HDE_CONNECTOR_ALLOWED_HOSTS=127.0.0.1:*,localhost:*' hde-connector
 ```
 
@@ -111,8 +111,8 @@ variable names beside it in [src/hde/connector.py](src/hde/connector.py). By def
 localhost Host and Origin headers only. To serve beyond the machine, set `HDE_CONNECTOR_HOST`
 (`0.0.0.0` above) and `HDE_CONNECTOR_ALLOWED_HOSTS` / `HDE_CONNECTOR_ALLOWED_ORIGINS`:
 comma-separated lists that replace the localhost defaults, where `name` matches a Host header
-with no port and `name:*` one with any port. A request from an unlisted host or origin is
-refused. It speaks plain HTTP; TLS is whatever fronts it.
+with no port and `name:*` one with any port. A request whose Host or Origin header is not
+listed is refused; that is a header check, not a control on who can connect. It speaks plain HTTP; TLS is whatever fronts it.
 
 Limits (defaults, each its own setting): per call 10,000 Monte Carlo paths, 40 years, 3 sweep
 points in all, 3 break-even keys and 1 crash cell; a run stopped at 30 s; 2 runs at once, with
