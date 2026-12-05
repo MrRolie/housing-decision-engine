@@ -283,7 +283,8 @@ _COMPARE = (
 )
 _CONTRACT = (
     "The input contract, headed by the intake rules: every config key housing_compare takes, "
-    "one line each (type, unit, whether required, default, meaning). section='house' (or any "
+    "one line each (whether required, and its schema note's sentences on default, unit and "
+    "accepted values). section='house' (or any "
     "block) returns that block's full schema with every rule. Read it before asking the user "
     "for figures."
 )

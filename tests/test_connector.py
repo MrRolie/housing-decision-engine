@@ -179,18 +179,39 @@ def test_a_single_sweep_string_is_one_sweep():
     assert len(json.loads(text[text.index("\n{\n") + 1:])["sweeps"]) == 1
 
 
+def _file_blocks():
+    """The engine's sections that hold a `path` key read a file: refused here."""
+    from hde import config as engine_config
+    return {sec for sec, keys in engine_config._SECTION_KEYS.items() if "path" in keys}
+
+
 def _accepted_keys():
-    """Every key the connector accepts: the schema's, less what reads a file
-    (the two path keys, and market_scenario's geography, which needs its path)."""
+    """Every key the connector accepts, from the sets the engine validates
+    against (not from the schema the compact is built from): the sections'
+    keys and the top level's, less the blocks that read a file."""
+    from hde import config as engine_config
     out = []
-    for section, block in input_schema().items():
-        if section in ("market_scenario", "renewal_rates"):
+    for section, keys in engine_config._SECTION_KEYS.items():
+        if section in _file_blocks():
             continue
-        for key in block:
-            if section == "top_level" and key in input_schema():
-                continue  # a block's own name: its section heads the block
-            out.append((section, key))
+        out += [(section, key) for key in keys]
+    out += [("top_level", key) for key in engine_config._TOP_LEVEL_KEYS
+            if key not in engine_config._SECTION_KEYS]
     return out
+
+
+def _blocks(text):
+    """The compact's entry lines under each heading line."""
+    blocks, current = {}, None
+    for line in text.splitlines():
+        if line.startswith("- ") and current is not None:
+            blocks[current].append(line)
+        elif line.endswith(":") and not line.startswith("- "):
+            current = line[:-1]
+            blocks[current] = []
+        else:
+            current = None
+    return blocks
 
 
 def test_the_compact_contract_fits_a_tool_result_budget():
@@ -202,15 +223,82 @@ def test_the_compact_contract_fits_a_tool_result_budget():
 
 
 def test_the_compact_contract_lists_every_accepted_key_once():
-    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
-    lines = text.splitlines()
+    blocks = _blocks(_text(_call(connector.build_server(_settings()),
+                                 "housing_input_contract", {})))
     for section, key in _accepted_keys():
-        heading = "top level:" if section == "top_level" else f"{section}:"
-        start = lines.index(heading)
-        end = next((i for i in range(start + 1, len(lines)) if lines[i].endswith(":")
-                    and not lines[i].startswith("- ")), len(lines))
-        entries = [l for l in lines[start + 1:end] if l.startswith(f"- {key}:")]
+        heading = "top level" if section == "top_level" else section
+        homes = [heading] + (["condo and house"] if section in ("condo", "house") else [])
+        entries = [l for h in homes for l in blocks.get(h, []) if l.startswith(f"- {key}:")]
         assert len(entries) == 1, (section, key)
+
+
+def _quote(line):
+    """An entry's quoted part: after `- key: requirement. `, before ` Fields: `."""
+    rest = line.split(". ", 1)[1] if ". " in line else ""
+    return "" if rest.startswith("Fields: ") else rest.split(" Fields: ")[0]
+
+
+def _is_whole_sentences(quote, note):
+    """`quote` is a run of the note's own sentences, each whole, in order: every
+    piece starts where a sentence of the note starts and ends where one ends."""
+    starts = {0} | {i + 2 for i in range(len(note) - 1) if note[i] in ".!?" and note[i + 1] == " "}
+    ends = {len(note)} | {i + 1 for i in range(len(note) - 1) if note[i] in ".!?" and note[i + 1] == " "}
+    while quote:
+        for j in range(len(quote), 0, -1):
+            piece = quote[:j]
+            at = [i for i in starts if note.startswith(piece, i) and i + j in ends]
+            if at and (j == len(quote) or quote[j] == " "):
+                quote = quote[j:].lstrip(" ")
+                break
+        else:
+            return False
+    return True
+
+
+def _entries_with_notes(text, schema):
+    """Each compact entry with the schema note it quotes."""
+    for heading, lines in _blocks(text).items():
+        section = {"top level": "top_level", "condo and house": "condo"}.get(heading, heading)
+        for line in lines:
+            key = line[2:line.index(":")]
+            yield line, schema[section][key]["note"]
+
+
+def test_every_entry_quotes_its_note_verbatim_and_keeps_every_default():
+    """One home for defaults, units and accepted values: the schema's note.
+    An entry quotes whole sentences of it, and none that states a default
+    (by that word, or as what an omitted or absent key means) is dropped."""
+    import re
+    schema = input_schema()
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    seen = 0
+    for line, note in _entries_with_notes(text, schema):
+        quote = _quote(line)
+        assert _is_whole_sentences(quote, note), line
+        for said in ("default", r"\bomit(ted)?\b", r"\babsent\b"):  # how a note states one
+            assert (len(re.findall(said, quote, re.I))
+                    == len(re.findall(said, note, re.I))), (said, line)
+        seen += 1
+    assert seen > 60
+
+
+def test_the_compact_moves_with_the_schema():
+    """Built from a changed schema, the compact states the change: nothing
+    about a default, unit or accepted value is written anywhere else."""
+    import copy
+    from hde import connector_work as work
+    schema = copy.deepcopy(input_schema())
+    econ = schema["economic"]["inflation_rate"]
+    econ["note"] = econ["note"].replace("DEFAULT in real mode 0.021", "DEFAULT in real mode 0.023")
+    income = schema["income"]["income_growth_rate"]
+    income["note"] = income["note"].replace("DEFAULT 0.01 real", "DEFAULT 0.01")
+    province = schema["top_level"]["province"]
+    province["note"] = province["note"].replace("QC | ON | other", "QC | ON | BC | other")
+    before, after = work.compact_contract(), work.compact_contract(schema)
+    assert "DEFAULT in real mode 0.023" in after and "0.023" not in before
+    line = next(l for l in after.splitlines() if l.startswith("- income_growth_rate:"))
+    assert "DEFAULT 0.01 real" not in line and "DEFAULT 0.01" in line
+    assert "QC | ON | BC | other" in after and "BC" not in before
 
 
 @pytest.mark.parametrize("parent,fields", [
@@ -234,49 +322,49 @@ def test_a_nested_keys_line_names_every_field_the_engine_accepts(parent, fields)
 
 def test_the_path_keys_are_named_once_as_refused():
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
-    assert not any(l.startswith("- path:") for l in text.splitlines())
-    assert text.count("market_scenario.path") == 1
-    assert text.count("renewal_rates.path") == 1
+    lines = text.splitlines()
+    assert not any(l.startswith(("- path:", "- geography:")) for l in lines)
+    refused = [l for l in lines if "read local files" in l]
+    assert len(refused) == 1
+    for block in _file_blocks():
+        assert block in refused[0]
+    assert all(block not in _blocks(text) for block in _file_blocks())
 
 
-def test_a_compact_entry_carries_type_unit_requirement_default_and_meaning():
+def test_a_compact_entry_carries_requirement_and_the_notes_words():
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
     lines = text.splitlines()
-    assert "- monthly_rent: number, $/month; required. $/month" in lines
-    assert any(l.startswith("- selling_cost_rate: number, fraction of the price; optional; "
-                            "default 0.05.") for l in lines)
-
-
-def test_every_stated_default_is_the_schema_notes_own():
-    """The compact table's defaults have one home, the schema's note: each one
-    must be read there, beside the word default."""
-    import re
-    from hde import connector_work as work
-    schema = input_schema()
-    for name, (_kind, _unit, default) in work.COMPACT_KEYS.items():
-        if default is None:
-            continue
-        section, _, key = name.rpartition(".")
-        note = schema[section or "top_level"][key]["note"].lower()
-        windows = [note[max(0, m.start() - 20):m.start() + 40]
-                   for m in re.finditer("default", note)]
-        assert any(default.lower() in w for w in windows), (name, default)
+    assert "- monthly_rent: required. $/month" in lines
+    assert any(l.startswith("- selling_cost_rate: optional. ") and "DEFAULT 0.05" in l
+               for l in lines)
 
 
 def test_the_compact_contract_says_how_to_ask_for_a_section():
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
-    assert 'section="house"' in text
-    head = text[:text.index("condo:")]
+    hint = [l for l in text.splitlines() if "section=" in l]
+    assert len(hint) == 1
+    for section in input_schema():
+        assert section in hint[0]
+    head = text[:text.index("condo and house:")]
     assert "ONE message" in head and "never invent" in head
     assert "no name, address, email or account number" in head
 
 
 @pytest.mark.parametrize("section", list(input_schema()))
 def test_a_section_is_print_schemas_section(section):
+    """The block as --print-schema prints it; a block that reads a file adds
+    one line saying its path is refused here."""
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract",
                        {"section": section}))
-    body = text[text.index("\n{\n") + 1:]
-    assert json.loads(body) == {section: input_schema()[section]}
+    start = text.index("\n{\n") + 1
+    end = text.index("\n}", start) + 2
+    expected = json.dumps({section: input_schema()[section]}, indent=2)
+    assert text[start:end] == expected
+    after = text[end:].strip("\n")
+    if section in _file_blocks():
+        assert len(after.splitlines()) == 1 and "path" in after and "refused" in after
+    else:
+        assert after == ""
 
 
 def test_an_unknown_section_names_the_sections():

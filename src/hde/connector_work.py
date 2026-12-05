@@ -85,94 +85,12 @@ def answer_flow_section(title: str) -> str:
 
 
 # --- the compact input contract ------------------------------------------------------
+#
+# One home for every default, unit and accepted value: the schema's notes
+# (`input_schema()`, what --print-schema prints). An entry quotes whole
+# sentences of its key's note; nothing here states one of its own.
 
-_ON = "true/false"
-_OWNED = {
-    "all_cash": (_ON, "", None),
-    "cash_available": ("number", "$", None),
-    "down_payment": ("number", "$", None),
-    "events": ("list", "", None),
-    "financed_purchase_costs": ("number", "$", "0"),
-    "first_time_buyer": (_ON, "", "false"),
-    "initial_value": ("number", "$", None),
-    "land_transfer_tax": ("'none' | 'auto' | mapping", "", "'none'"),
-    "mortgage_insurance": ("'none' | 'auto' | mapping", "", "'none'"),
-    "mortgage_rate": ("number", "decimal a year, as quoted", None),
-    "mortgage_rate_compounding": ("text", "", "'semi_annual'"),
-    "mortgage_renewal_rates": ("number or list", "decimal a year", None),
-    "mortgage_renewal_years": ("number", "years", None),
-    "mortgage_term_years": ("number", "years", None),
-    "municipality": ("'montreal' | 'toronto'", "", None),
-    "other_recurring_costs": ("list", "", None),
-    "price_shock": ("mapping", "", None),
-    "property_tax_rate": ("number", "fraction of value a year", None),
-    "province": ("'QC' | 'ON' | 'other'", "", None),
-    "purchase_costs": ("number", "$", "0"),
-    "purchase_costs_rate": ("number", "fraction of the price", None),
-    "selling_cost_rate": ("number", "fraction of the price", "0.05"),
-    "value_growth_rate": ("number", "decimal a year, as quoted", "0.0 real"),
-}
-# Each accepted key's type, unit and default, for the compact contract. The
-# meaning is the schema note's own first clause, and every default here is
-# checked against the word "default" in that note (tests), so the note stays
-# the one home of what a key means and defaults to.
-COMPACT_KEYS: Dict[str, Tuple[str, str, Optional[str]]] = {
-    **{f"condo.{k}": v for k, v in _OWNED.items()},
-    "condo.fee_escalation_rate": ("number", "decimal a year, as quoted", "0.0 real"),
-    "condo.monthly_fee": ("number", "$/month", None),
-    "condo.reserve_contribution_rate": ("number", "fraction of the fees", "0"),
-    "condo.reserve_growth_rate": ("number", "decimal a year, as quoted", "0 real"),
-    "condo.reserve_initial_balance": ("number", "$", "0"),
-    **{f"house.{k}": v for k, v in _OWNED.items()},
-    "house.annual_maintenance_rate": ("number", "fraction of value a year", "0.0"),
-    "house.maintenance_curve": ("list", "", None),
-    "rent.events": ("list", "", None),
-    "rent.invested_down_payment": ("number", "$", "0"),
-    "rent.investment_return_rate": ("number", "decimal a year, as quoted", "0.03 real"),
-    "rent.monthly_rent": ("number", "$/month", None),
-    "rent.other_recurring_costs": ("list", "", None),
-    "rent.rent_escalation_rate": ("number", "decimal a year, as quoted", "0.01 real"),
-    "rent.reset_hazard": ("number", "probability a year", "0"),
-    "rent.reset_market_escalation_rate": ("number", "decimal a year, as quoted", "1.0% real"),
-    "rent.reset_to_monthly_rent": ("number", "$/month", None),
-    "economic.inflation_rate": ("number", "decimal a year", "0.021"),
-    "economic.inflation_vol": ("number", "annual vol", "0.0"),
-    "economic.mode": ("'real' | 'nominal'", "", '"real"'),
-    "income.affordability_threshold": ("number", "fraction of income", "0.32"),
-    "income.annual_income": ("number", "$/year", None),
-    "income.income_growth_rate": ("number", "decimal a year, as quoted", "0.01"),
-    "income.pay_drop_events": ("list", "", None),
-    "simulation.condo_fee_vol": ("number", "annual vol", "0"),
-    "simulation.corr_inflation_condo": ("number", "correlation in [-1, 1]", "0"),
-    "simulation.corr_inflation_event_cost": ("number", "correlation in [-1, 1]", "0"),
-    "simulation.corr_inflation_house": ("number", "correlation in [-1, 1]", "0"),
-    "simulation.corr_inflation_other": ("number", "correlation in [-1, 1]", "0"),
-    "simulation.house_maintenance_vol": ("number", "annual vol", "0"),
-    "simulation.investment_return_vol": ("number", "annual vol", "0"),
-    "simulation.num_sims": ("number", "paths", "10,000"),
-    "simulation.other_cost_vol": ("number", "annual vol", "0"),
-    "simulation.random_seed": ("number", "", "42"),
-    "simulation.rent_escalation_vol": ("number", "vol", "0"),
-    "simulation.shock_model": ("'lognormal' | 'normal'", "", '"lognormal"'),
-    "simulation.value_growth_vol": ("number", "annual vol", "0"),
-    "tax.fhsa": ("mapping", "$", None),
-    "tax.hbp_withdrawal": ("number", "$", None),
-    "tax.marginal_rate": ("number", "fraction in [0, 1)", None),
-    "tax.renter_capital": ("mapping", "$", None),
-    "tax.retirement_marginal_rate": ("number", "fraction in [0, 1)", None),
-    "tax.taxable_return_treatment": ("'capital_gains' | 'interest'", "", "'capital_gains'"),
-    "discount_rate": ("number", "decimal a year, as quoted", "0.03 real"),
-    "province": ("'QC' | 'ON' | 'other'", "", None),
-    "rates": ("'as_quoted' | 'real'", "", "'as_quoted'"),
-    "sources": ("mapping", "", None),
-    "years": ("number", "years", None),
-}
-
-# Read files, so not accepted here: named once, never listed as keys.
-_FILE_BLOCKS = ("market_scenario", "renewal_rates")
-_MEANING_CHARS = 90
-# One level down, the keys the engine validates against; a note that elides
-# some ("...") has them filled in from here.
+# One level down, the keys the engine validates against.
 _NESTED = {
     "price_shock": _engine._PRICE_SHOCK_KEYS, "renter_capital": _engine._RENTER_CAPITAL_KEYS,
     "fhsa": _engine._FHSA_KEYS, "events": _engine._EVENT_KEYS,
@@ -180,74 +98,89 @@ _NESTED = {
     "pay_drop_events": _engine._PAY_DROP_EVENT_KEYS,
     "maintenance_curve": _engine._MAINTENANCE_CURVE_KEYS,
 }
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z`'\"(])")
+_ABOUT_DEFAULT = re.compile(r"default|\bomit(?:ted)?\b|\babsent\b", re.I)
+_ABOUT_VALUES = re.compile(r" \| |['\"](?: \([^)]*\))?,? or ['\"]")
+_ABOUT_UNIT = re.compile(r"\$|decimal|fraction|\byears?\b|\bmonths?\b|%|DOLLARS|\bannual\b"
+                         r"|\bvol\b|\bpaths\b", re.I)
 
 
-def _first_clause(note: str) -> str:
-    """The note's opening clause, cut at a word near `_MEANING_CHARS`. A
-    clause too short to mean anything, or cut inside a parenthesis, gives way
-    to the note's opening characters, as does one that only restates the
-    default."""
-    clause = re.split(r" — |; |\. (?=[A-Z])", note, maxsplit=1)[0].rstrip(".")
-    if (len(clause) < 20 < len(note) or clause.count("(") != clause.count(")")
-            or "(DEFAULT" in clause):
-        clause = note
-    if len(clause) > _MEANING_CHARS:
-        clause = clause[:_MEANING_CHARS].rsplit(" ", 1)[0] + "…"
-    return clause
+def _quote(note: str) -> str:
+    """The note's sentences about a default (by that word, or what an omitted
+    or absent key means) or the accepted values, whole and in order. A note
+    with neither gives its first sentence when that states a unit. What is
+    left out is in the key's section."""
+    sentences = _SENTENCE.split(note)
+    kept = [x for x in sentences if _ABOUT_DEFAULT.search(x) or _ABOUT_VALUES.search(x)]
+    if not kept and _ABOUT_UNIT.search(sentences[0]):
+        kept = sentences[:1]
+    return " ".join(kept)
 
 
-def _meaning(key: str, note: str) -> str:
-    """The note's first clause, with any nested field it elides named."""
-    clause = _first_clause(note)
-    missing = sorted(f for f in _NESTED.get(key, ()) if not re.search(rf"\b{f}\b", clause))
+def _entry(key: str, entry: Dict[str, Any]) -> str:
+    if entry["required"]:
+        need = "required"
+    elif entry.get("required_if"):
+        need = "required in some cases"
+    else:
+        need = "optional"
+    line = f"- {key}: {need}."
+    quote = _quote(entry["note"])
+    if quote:
+        line += f" {quote}"
+    missing = [f for f in sorted(_NESTED.get(key, ())) if not re.search(rf"\b{f}\b", quote)]
     if missing:
-        named = ", ".join(missing)
-        clause = clause.replace("...", named) if "..." in clause else f"{clause} (fields also: {named})"
-    return clause
+        line += f" Fields: {', '.join(missing)}." if quote else f" Fields: {', '.join(sorted(_NESTED[key]))}."
+    return line
 
 
-def compact_contract() -> str:
-    """Every key the connector accepts, one line each: type, unit, whether it
-    is required, the default the schema states, and the note's first clause.
-    Built from `input_schema()`; `contract_section` serves a section whole."""
-    from .input_schema import input_schema
-    schema = input_schema()
-    lines: List[str] = []
+def _file_blocks(schema: Dict[str, Any]) -> List[str]:
+    """The blocks that read a file (they hold a `path`): refused here."""
+    return [section for section, block in schema.items() if "path" in block]
+
+
+def compact_contract(schema: Optional[Dict[str, Any]] = None) -> str:
+    """Every key the connector accepts, one line each: whether it is required
+    and the sentences of its note about a default, unit or accepted value.
+    The keys condo and house share, word for word, are listed once.
+    `contract_section` serves a block whole."""
+    if schema is None:
+        from .input_schema import input_schema
+        schema = input_schema()
+    files = _file_blocks(schema)
+    owned = ("condo", "house")
+    shared = [k for k, e in schema["condo"].items() if schema["house"].get(k) == e]
+    lines: List[str] = ["condo and house:", *(_entry(k, schema["condo"][k]) for k in shared)]
     for section, block in schema.items():
-        if section in _FILE_BLOCKS:
+        if section in files:
             continue
         lines.append("top level:" if section == "top_level" else f"{section}:")
         for key, entry in block.items():
-            if section == "top_level" and key in schema:
+            if (section == "top_level" and key in schema) or (section in owned and key in shared):
                 continue
-            name = key if section == "top_level" else f"{section}.{key}"
-            kind, unit, default = COMPACT_KEYS[name]
-            if entry["required"]:
-                need = "required"
-            elif entry.get("required_if"):
-                need = "required in some cases (see its section)"
-            else:
-                need = "optional"
-            head = f"{kind}, {unit}" if unit else kind
-            tail = f"; default {default}" if default is not None else ""
-            lines.append(f"- {key}: {head}; {need}{tail}. {_meaning(key, entry['note'])}")
-    lines.append("Not accepted here (they read local files): market_scenario.path, with its "
-                 "geography (the demographic prior), and renewal_rates.path.")
-    lines.append('The full entry for one block, with every rule: housing_input_contract with '
-                 'section="house" (or condo, rent, economic, income, simulation, tax, '
-                 'top_level).')
+            lines.append(_entry(key, entry))
+    lines.append("Not accepted here, since they read local files: " + " and ".join(
+        f"{section} ({', '.join(schema[section])})" for section in files) + ".")
+    names = list(schema)
+    lines.append(f'One block in full, every rule included: housing_input_contract with '
+                 f'section="{names[0]}" (or {", ".join(names[1:])}).')
     return "\n".join(lines)
 
 
 def contract_section(name: str) -> Tuple[bool, str]:
     """`(is_error, text)`: one section of the input contract, as `--print-schema`
-    prints it, or the refusal naming the sections."""
+    prints it, or the refusal naming the sections. A block that reads a file
+    says its path is refused here."""
     from .input_schema import input_schema
     schema = input_schema()
     if name not in schema:
         return True, (f"No section is named {name!r}. The sections: "
                       f"{', '.join(schema)}.")
-    return False, json.dumps({name: schema[name]}, indent=2)
+    text = json.dumps({name: schema[name]}, indent=2)
+    if name in _file_blocks(schema):
+        text += ("\n\nThis connector reads no files: path is refused here, and with it "
+                 "this block.")
+    return False, text
 
 
 # --- no file reads -------------------------------------------------------------------

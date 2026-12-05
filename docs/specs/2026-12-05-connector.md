@@ -22,11 +22,13 @@ A remote MCP server, streamable HTTP, stateless and authless, shipped in this pa
 All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=True`, `open_world_hint=False`.
 
 1. `housing_input_contract(section=None)`: the input contract headed by the answer flow's intake rules. By default
-   a compact contract, every accepted key on one line (type, unit, required, the default the schema states, the
-   note's first clause), about 12 KB: the whole `--print-schema` document (about 50 KB as received) was over a chat
-   client's tool-result budget in the first trial. `section="house"` (any block) returns that block as
-   `--print-schema` prints it. The path keys are named once as not accepted. A client that reads nothing else
-   still meets the missing-information gate here.
+   a compact contract, every accepted key on one line: whether it is required, and the sentences of its
+   `--print-schema` note about a default, a unit or the accepted values, quoted whole (keys condo and house share
+   word for word are listed once). It states no default, unit or value of its own, and stays under 20 KB as
+   received: the whole `--print-schema` document (about 50 KB) was over a chat client's tool-result budget in the
+   first trial. `section="house"` (any block) returns that block as `--print-schema` prints it; the two blocks
+   that read a file add a line that their path is refused here. The blocks that read a file are named once as not
+   accepted. A client that reads nothing else still meets the missing-information gate here.
 2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="short")`:
    - `config` is the mapping a scenario YAML parses to, as a JSON object. The engine validates it exactly as the
      CLI does (unknown keys, missing figures and unsupported provinces are refused with the engine's own message).
