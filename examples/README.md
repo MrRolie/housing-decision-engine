@@ -89,8 +89,9 @@ so the engine's 3% real default is composed to 5.2% and echoed. A typed `discoun
 quoted too (`advanced_config.yaml` types 6.1% and runs at 6.1%; in real mode it would be deflated
 and the echo would name both) — and the `mortgage_rate` is typed as quoted: a contract rate no
 inflation conversion touches in either mode, converted once from its
-semi-annual compounding to the effective annual rate the engine amortizes at. Running a mortgage in real mode prices a level real-rate payment that understates
-the lender's cash payment — the engine warns when an income block is present.
+semi-annual compounding to the effective annual rate the engine amortizes at. Running a mortgage in real mode holds the payment level in real dollars while the lender's
+payment is fixed in dollars, which overstates its cost whenever `inflation_rate` is above 0 — the
+engine warns on every such run, and with an income block the same line covers the ratios.
 
 ```bash
 uv run hde examples/mortgage_house_vs_rent.yaml

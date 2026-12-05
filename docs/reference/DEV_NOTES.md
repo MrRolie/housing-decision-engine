@@ -62,9 +62,14 @@ cost component must obey them:
   real mode, used as typed in nominal mode; `rates: real` declares real
   figures); only `mortgage_rate`, a quoted contract rate, is used as entered
   in both modes. A mortgage
-  in real mode prices a level real-rate payment — lower than the lender's
-  nominal payment — so `coherence_warnings` flags it when an income block is
-  present (round-three evaluation 2026-09-02).
+  in real mode holds its payment level in REAL dollars while the lender's
+  payment is fixed in dollars, so the run overstates that option's mortgage
+  cost at a positive `inflation_rate`, understates it below 0, and matches
+  nominal mode at 0. `coherence_warnings` flags every real-mode run with a
+  loan, one line per financed option naming only that option's error, income
+  block or not; with one, the same line carries the affordability clause
+  (round-three evaluation 2026-09-02; every run since 2026-12-04, the bias
+  forked by the sign of inflation since 2026-12-05).
 - Two escalation-start conventions coexist by design: condo fees, rent and
   other recurring costs escalate before year 1 (`base × (1 + e)^t`); house
   maintenance is `rate(t) × V0 (1 + g)^(t−1)`.
