@@ -25,6 +25,8 @@ Each number in the answer is one of three: the user's own figure; an engine anch
 
 Under 500 words of prose; the read-back block is outside the cap. Every engine warning reaches the user.
 
+Where an engine line names a command-line flag, the housing_compare argument of the same name does the same: --read-back full is read_back="full", --sweep is sweep, --break-even is break_even, --crash-panel is crash_panel.
+
 ## Where it applies
 
 Canada. Québec and Ontario taxes are priced from the engine's anchored schedules. Elsewhere the run uses the user's own figures, and the answer names each gap the registry does not cover. The demographic prior and renewal-rate path files read local files and are not available here.
