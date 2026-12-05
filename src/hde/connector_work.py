@@ -18,6 +18,7 @@ engine is its exact message, after the warnings the run had gathered.
 import copy
 import datetime
 import json
+import re
 import sys
 from dataclasses import dataclass, fields
 from importlib.resources import files
@@ -76,6 +77,153 @@ def answer_flow_section(title: str) -> str:
     start = text.index(f"\n## {title}\n") + 1
     end = text.find("\n## ", start)
     return text[start:end if end != -1 else len(text)].rstrip()
+
+
+# --- the compact input contract ------------------------------------------------------
+
+_ON = "true/false"
+_OWNED = {
+    "all_cash": (_ON, "", None),
+    "cash_available": ("number", "$", None),
+    "down_payment": ("number", "$", None),
+    "events": ("list", "", None),
+    "financed_purchase_costs": ("number", "$", "0"),
+    "first_time_buyer": (_ON, "", "false"),
+    "initial_value": ("number", "$", None),
+    "land_transfer_tax": ("'none' | 'auto' | mapping", "", "'none'"),
+    "mortgage_insurance": ("'none' | 'auto' | mapping", "", "'none'"),
+    "mortgage_rate": ("number", "decimal a year, as quoted", None),
+    "mortgage_rate_compounding": ("text", "", "'semi_annual'"),
+    "mortgage_renewal_rates": ("number or list", "decimal a year", None),
+    "mortgage_renewal_years": ("number", "years", None),
+    "mortgage_term_years": ("number", "years", None),
+    "municipality": ("'montreal' | 'toronto'", "", None),
+    "other_recurring_costs": ("list", "", None),
+    "price_shock": ("mapping", "", None),
+    "property_tax_rate": ("number", "fraction of value a year", None),
+    "province": ("'QC' | 'ON' | 'other'", "", None),
+    "purchase_costs": ("number", "$", "0"),
+    "purchase_costs_rate": ("number", "fraction of the price", None),
+    "selling_cost_rate": ("number", "fraction of the price", "0.05"),
+    "value_growth_rate": ("number", "decimal a year, as quoted", "0.0 real"),
+}
+# Each accepted key's type, unit and default, for the compact contract. The
+# meaning is the schema note's own first clause, and every default here is
+# checked against the word "default" in that note (tests), so the note stays
+# the one home of what a key means and defaults to.
+COMPACT_KEYS: Dict[str, Tuple[str, str, Optional[str]]] = {
+    **{f"condo.{k}": v for k, v in _OWNED.items()},
+    "condo.fee_escalation_rate": ("number", "decimal a year, as quoted", "0.0 real"),
+    "condo.monthly_fee": ("number", "$/month", None),
+    "condo.reserve_contribution_rate": ("number", "fraction of the fees", "0"),
+    "condo.reserve_growth_rate": ("number", "decimal a year, as quoted", "0 real"),
+    "condo.reserve_initial_balance": ("number", "$", "0"),
+    **{f"house.{k}": v for k, v in _OWNED.items()},
+    "house.annual_maintenance_rate": ("number", "fraction of value a year", "0.0"),
+    "house.maintenance_curve": ("list", "", None),
+    "rent.events": ("list", "", None),
+    "rent.invested_down_payment": ("number", "$", "0"),
+    "rent.investment_return_rate": ("number", "decimal a year, as quoted", "0.03 real"),
+    "rent.monthly_rent": ("number", "$/month", None),
+    "rent.other_recurring_costs": ("list", "", None),
+    "rent.rent_escalation_rate": ("number", "decimal a year, as quoted", "0.01 real"),
+    "rent.reset_hazard": ("number", "probability a year", "0"),
+    "rent.reset_market_escalation_rate": ("number", "decimal a year, as quoted", "1.0% real"),
+    "rent.reset_to_monthly_rent": ("number", "$/month", None),
+    "economic.inflation_rate": ("number", "decimal a year", "0.021"),
+    "economic.inflation_vol": ("number", "annual vol", "0.0"),
+    "economic.mode": ("'real' | 'nominal'", "", '"real"'),
+    "income.affordability_threshold": ("number", "fraction of income", "0.32"),
+    "income.annual_income": ("number", "$/year", None),
+    "income.income_growth_rate": ("number", "decimal a year, as quoted", "0.01"),
+    "income.pay_drop_events": ("list", "", None),
+    "simulation.condo_fee_vol": ("number", "annual vol", "0"),
+    "simulation.corr_inflation_condo": ("number", "correlation in [-1, 1]", "0"),
+    "simulation.corr_inflation_event_cost": ("number", "correlation in [-1, 1]", "0"),
+    "simulation.corr_inflation_house": ("number", "correlation in [-1, 1]", "0"),
+    "simulation.corr_inflation_other": ("number", "correlation in [-1, 1]", "0"),
+    "simulation.house_maintenance_vol": ("number", "annual vol", "0"),
+    "simulation.investment_return_vol": ("number", "annual vol", "0"),
+    "simulation.num_sims": ("number", "paths", "10,000"),
+    "simulation.other_cost_vol": ("number", "annual vol", "0"),
+    "simulation.random_seed": ("number", "", "42"),
+    "simulation.rent_escalation_vol": ("number", "vol", "0"),
+    "simulation.shock_model": ("'lognormal' | 'normal'", "", '"lognormal"'),
+    "simulation.value_growth_vol": ("number", "annual vol", "0"),
+    "tax.fhsa": ("mapping", "$", None),
+    "tax.hbp_withdrawal": ("number", "$", None),
+    "tax.marginal_rate": ("number", "fraction in [0, 1)", None),
+    "tax.renter_capital": ("mapping", "$", None),
+    "tax.retirement_marginal_rate": ("number", "fraction in [0, 1)", None),
+    "tax.taxable_return_treatment": ("'capital_gains' | 'interest'", "", "'capital_gains'"),
+    "discount_rate": ("number", "decimal a year, as quoted", "0.03 real"),
+    "province": ("'QC' | 'ON' | 'other'", "", None),
+    "rates": ("'as_quoted' | 'real'", "", "'as_quoted'"),
+    "sources": ("mapping", "", None),
+    "years": ("number", "years", None),
+}
+
+# Read files, so not accepted here: named once, never listed as keys.
+_FILE_BLOCKS = ("market_scenario", "renewal_rates")
+_MEANING_CHARS = 90
+
+
+def _first_clause(note: str) -> str:
+    """The note's opening clause, cut at a word near `_MEANING_CHARS`. A
+    clause too short to mean anything, or cut inside a parenthesis, gives way
+    to the note's opening characters, as does one that only restates the
+    default."""
+    clause = re.split(r" — |; |\. (?=[A-Z])", note, maxsplit=1)[0].rstrip(".")
+    if (len(clause) < 20 < len(note) or clause.count("(") != clause.count(")")
+            or "(DEFAULT" in clause):
+        clause = note
+    if len(clause) > _MEANING_CHARS:
+        clause = clause[:_MEANING_CHARS].rsplit(" ", 1)[0] + "…"
+    return clause
+
+
+def compact_contract() -> str:
+    """Every key the connector accepts, one line each: type, unit, whether it
+    is required, the default the schema states, and the note's first clause.
+    Built from `input_schema()`; `contract_section` serves a section whole."""
+    from .input_schema import input_schema
+    schema = input_schema()
+    lines: List[str] = []
+    for section, block in schema.items():
+        if section in _FILE_BLOCKS:
+            continue
+        lines.append("top level:" if section == "top_level" else f"{section}:")
+        for key, entry in block.items():
+            if section == "top_level" and key in schema:
+                continue
+            name = key if section == "top_level" else f"{section}.{key}"
+            kind, unit, default = COMPACT_KEYS[name]
+            if entry["required"]:
+                need = "required"
+            elif entry.get("required_if"):
+                need = "required in some cases (see its section)"
+            else:
+                need = "optional"
+            head = f"{kind}, {unit}" if unit else kind
+            tail = f"; default {default}" if default is not None else ""
+            lines.append(f"- {key}: {head}; {need}{tail}. {_first_clause(entry['note'])}")
+    lines.append("Not accepted here (they read local files): market_scenario.path, with its "
+                 "geography (the demographic prior), and renewal_rates.path.")
+    lines.append('The full entry for one block, with every rule: housing_input_contract with '
+                 'section="house" (or condo, rent, economic, income, simulation, tax, '
+                 'top_level).')
+    return "\n".join(lines)
+
+
+def contract_section(name: str) -> Tuple[bool, str]:
+    """`(is_error, text)`: one section of the input contract, as `--print-schema`
+    prints it, or the refusal naming the sections."""
+    from .input_schema import input_schema
+    schema = input_schema()
+    if name not in schema:
+        return True, (f"No section is named {name!r}. The sections: "
+                      f"{', '.join(schema)}.")
+    return False, json.dumps({name: schema[name]}, indent=2)
 
 
 # --- no file reads -------------------------------------------------------------------

@@ -49,7 +49,8 @@ except ImportError as e:  # pragma: no cover - the message is the point
     raise ImportError("hde.connector needs the connector extra: "
                       "pip install 'housing-decision-engine[connector]'") from e
 
-from .connector_work import REFUSED, Limits, answer_flow, answer_flow_lead, answer_flow_section
+from .connector_work import (REFUSED, Limits, answer_flow, answer_flow_lead,
+                             answer_flow_section, compact_contract, contract_section)
 
 NOT_ADVICE = ("This tool compares housing costs under the numbers given; "
               "it does not give financial advice.")
@@ -280,8 +281,10 @@ _COMPARE = (
     "default, full on request), then the full result document."
 )
 _CONTRACT = (
-    "The input contract: every config key housing_compare takes, its default, and what is "
-    "required, headed by the intake rules. Read it before asking the user for figures."
+    "The input contract, headed by the intake rules: every config key housing_compare takes, "
+    "one line each (type, unit, whether required, default, meaning). section='house' (or any "
+    "block) returns that block's full schema with every rule. Read it before asking the user "
+    "for figures."
 )
 _SOURCE = (
     "One record of the engine's provenance registry by its name (as a run's assumptions "
@@ -291,7 +294,6 @@ _SOURCE = (
 
 def build_server(settings: Settings, *, clock: Callable[[], float] = time.monotonic
                  ) -> MCPServer:
-    from .input_schema import input_schema
     from .serialization import anchors_to_dict, engine_version
 
     # Two budgets, so lookups (the contract, a source) cannot spend the
@@ -325,12 +327,19 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
                      round((time.monotonic() - started) * 1000))
 
     @server.tool(name="housing_input_contract", description=_CONTRACT, annotations=ANNOTATIONS)
-    async def housing_input_contract() -> CallToolResult:
+    async def housing_input_contract(
+        section: Annotated[Optional[str], Field(
+            description="one block's full schema, e.g. 'house'; omit for the compact "
+                        "contract of every key")] = None,
+    ) -> CallToolResult:
         async def work() -> Reply:
+            if section is not None:
+                is_error, text = contract_section(section)
+                return Reply(is_error, text, "refused" if is_error else "ok")
             head = "\n\n".join([answer_flow_lead(),
                                 answer_flow_section("Before calling housing_compare"),
                                 notice_text(settings)])
-            return Reply(False, f"{head}\n\n{json.dumps(input_schema(), indent=2)}", "ok")
+            return Reply(False, f"{head}\n\n{compact_contract()}", "ok")
         return await guarded("housing_input_contract", work, "lookup")
 
     @server.tool(name="housing_compare",

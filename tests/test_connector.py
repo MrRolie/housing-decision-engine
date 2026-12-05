@@ -167,13 +167,92 @@ def test_a_single_sweep_string_is_one_sweep():
     assert len(json.loads(text[text.index("\n{\n") + 1:])["sweeps"]) == 1
 
 
-def test_the_input_contract_is_print_schema_headed_by_the_intake_rules():
+def _accepted_keys():
+    """Every key the connector accepts: the schema's, less what reads a file
+    (the two path keys, and market_scenario's geography, which needs its path)."""
+    out = []
+    for section, block in input_schema().items():
+        if section in ("market_scenario", "renewal_rates"):
+            continue
+        for key in block:
+            if section == "top_level" and key in input_schema():
+                continue  # a block's own name: its section heads the block
+            out.append((section, key))
+    return out
+
+
+def test_the_compact_contract_fits_a_tool_result_budget():
+    """A client may keep only part of a large tool result (Claude Code showed a
+    2 KB preview of the 50 KB schema): the default contract stays under 20 KB
+    as the client receives it."""
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
-    schema = text[text.index("\n{\n") + 1:]
-    assert schema == json.dumps(input_schema(), indent=2)
-    head = text[:text.index("\n{\n")]
+    assert len(text.encode("utf-8")) < 20_000
+
+
+def test_the_compact_contract_lists_every_accepted_key_once():
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    lines = text.splitlines()
+    for section, key in _accepted_keys():
+        heading = "top level:" if section == "top_level" else f"{section}:"
+        start = lines.index(heading)
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].endswith(":")
+                    and not lines[i].startswith("- ")), len(lines))
+        entries = [l for l in lines[start + 1:end] if l.startswith(f"- {key}:")]
+        assert len(entries) == 1, (section, key)
+
+
+def test_the_path_keys_are_named_once_as_refused():
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    assert not any(l.startswith("- path:") for l in text.splitlines())
+    assert text.count("market_scenario.path") == 1
+    assert text.count("renewal_rates.path") == 1
+
+
+def test_a_compact_entry_carries_type_unit_requirement_default_and_meaning():
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    lines = text.splitlines()
+    assert "- monthly_rent: number, $/month; required. $/month" in lines
+    assert any(l.startswith("- selling_cost_rate: number, fraction of the price; optional; "
+                            "default 0.05.") for l in lines)
+
+
+def test_every_stated_default_is_the_schema_notes_own():
+    """The compact table's defaults have one home, the schema's note: each one
+    must be read there, beside the word default."""
+    import re
+    from hde import connector_work as work
+    schema = input_schema()
+    for name, (_kind, _unit, default) in work.COMPACT_KEYS.items():
+        if default is None:
+            continue
+        section, _, key = name.rpartition(".")
+        note = schema[section or "top_level"][key]["note"].lower()
+        windows = [note[max(0, m.start() - 20):m.start() + 40]
+                   for m in re.finditer("default", note)]
+        assert any(default.lower() in w for w in windows), (name, default)
+
+
+def test_the_compact_contract_says_how_to_ask_for_a_section():
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    assert 'section="house"' in text
+    head = text[:text.index("condo:")]
     assert "ONE message" in head and "never invent" in head
     assert "no name, address, email or account number" in head
+
+
+@pytest.mark.parametrize("section", list(input_schema()))
+def test_a_section_is_print_schemas_section(section):
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract",
+                       {"section": section}))
+    body = text[text.index("\n{\n") + 1:]
+    assert json.loads(body) == {section: input_schema()[section]}
+
+
+def test_an_unknown_section_names_the_sections():
+    result = _call(connector.build_server(_settings()), "housing_input_contract",
+                   {"section": "garage"})
+    assert result.is_error is True
+    assert "condo" in _text(result) and "top_level" in _text(result)
 
 
 def test_a_source_is_the_print_anchors_record():
