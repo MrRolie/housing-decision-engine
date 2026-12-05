@@ -199,6 +199,7 @@ def test_the_defaults():
     assert s.queue_seconds == 30
     assert s.max_concurrent == 2
     assert s.calls_per_minute == 60
+    assert s.cheap_calls_per_minute == 60
     assert s.max_body_bytes == 65536
     assert s.allowed_hosts == ("127.0.0.1:*", "localhost:*", "[::1]:*")
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
@@ -209,7 +210,7 @@ def test_every_setting_comes_from_the_environment():
     s = connector.Settings.from_env({
         "HDE_CONNECTOR_HOST": "0.0.0.0", "HDE_CONNECTOR_PORT": "9000",
         "HDE_CONNECTOR_TIMEOUT_SECONDS": "5", "HDE_CONNECTOR_MAX_CONCURRENT": "3",
-        "HDE_CONNECTOR_QUEUE_SECONDS": "7",
+        "HDE_CONNECTOR_QUEUE_SECONDS": "7", "HDE_CONNECTOR_CHEAP_CALLS_PER_MINUTE": "11",
         "HDE_CONNECTOR_CALLS_PER_MINUTE": "10", "HDE_CONNECTOR_MAX_BODY_BYTES": "1000",
         "HDE_CONNECTOR_ALLOWED_HOSTS": "a.example, b.example:*",
         "HDE_CONNECTOR_ALLOWED_ORIGINS": "https://a.example",
@@ -217,7 +218,8 @@ def test_every_setting_comes_from_the_environment():
         "HDE_CONNECTOR_MAX_SWEEP_POINTS": "5", "HDE_CONNECTOR_MAX_BREAK_EVENS": "1",
         "HDE_CONNECTOR_MAX_CRASH_CELLS": "4"})
     assert (s.host, s.port, s.timeout_seconds, s.max_concurrent, s.calls_per_minute,
-            s.max_body_bytes, s.queue_seconds) == ("0.0.0.0", 9000, 5, 3, 10, 1000, 7)
+            s.max_body_bytes, s.queue_seconds, s.cheap_calls_per_minute
+            ) == ("0.0.0.0", 9000, 5, 3, 10, 1000, 7, 11)
     assert s.allowed_hosts == ("a.example", "b.example:*")
     assert s.allowed_origins == ("https://a.example",)
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
@@ -249,7 +251,7 @@ class _Clock:
 
 def test_the_rate_limit_is_global_and_refused_with_the_line():
     clock = _Clock()
-    server = connector.build_server(_settings(calls_per_minute=3), clock=clock)
+    server = connector.build_server(_settings(cheap_calls_per_minute=3), clock=clock)
 
     async def go():
         async with Client(server) as client:
@@ -264,7 +266,42 @@ def test_the_rate_limit_is_global_and_refused_with_the_line():
     results = asyncio.run(go())
     assert [r.is_error for r in results] == [False, False, False, True, False]
     assert _text(results[3]).startswith(NOT_ADVICE + "\n")
-    assert "3 calls a minute" in _text(results[3])
+    assert "3 lookups a minute" in _text(results[3])
+
+
+def test_cheap_calls_cannot_lock_out_a_comparison():
+    """The contract and source lookups have their own budget: spending all of
+    it leaves housing_compare's untouched, and the reverse."""
+    clock = _Clock()
+    server = connector.build_server(_settings(), clock=clock)
+
+    async def go():
+        async with Client(server) as client:
+            cheap = [await client.call_tool("housing_source",
+                                            {"key": "rent.investment_return_rate"})
+                     for _ in range(61)]
+            cheap.append(await client.call_tool("housing_input_contract", {}))
+            compare = await client.call_tool("housing_compare", {"config": _raw()})
+            return cheap, compare
+    cheap, compare = asyncio.run(go())
+    assert [r.is_error for r in cheap] == [False] * 60 + [True, True]
+    assert compare.is_error is False
+
+
+def test_the_comparison_budget_is_its_own():
+    clock = _Clock()
+    server = connector.build_server(_settings(calls_per_minute=1), clock=clock)
+
+    async def go():
+        async with Client(server) as client:
+            first = await client.call_tool("housing_compare", {"config": _raw()})
+            second = await client.call_tool("housing_compare", {"config": _raw()})
+            source = await client.call_tool("housing_source",
+                                            {"key": "rent.investment_return_rate"})
+            return first, second, source
+    first, second, source = asyncio.run(go())
+    assert (first.is_error, second.is_error, source.is_error) == (False, True, False)
+    assert "1 comparisons a minute" in _text(second)
 
 
 def test_the_default_rate_limit_is_sixty_a_minute():
@@ -516,6 +553,17 @@ def test_the_allowed_hosts_come_from_the_environment(http_server):
     with httpx2.Client() as h:
         assert h.post(url, json=body, headers={**HEADERS, "host": "hde.example"}).status_code == 200
         assert h.post(url, json=body, headers=HEADERS).status_code == 421
+
+
+def test_get_on_the_endpoint_is_405(http_server):
+    """Stateless JSON mode never needs a server-to-client stream, and the
+    streamable-HTTP transport lets a server answer GET with 405 Method Not
+    Allowed; the SDK would otherwise hold an event stream open per GET."""
+    url = http_server(_settings())
+    with httpx2.Client(timeout=5) as h:
+        r = h.get(url, headers=HEADERS)
+    assert r.status_code == 405
+    assert "POST" in r.headers.get("allow", "")
 
 
 def test_the_server_is_stateless(http_server):

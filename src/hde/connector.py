@@ -79,6 +79,7 @@ _ENV = {
     "queue_seconds": "HDE_CONNECTOR_QUEUE_SECONDS",
     "max_concurrent": "HDE_CONNECTOR_MAX_CONCURRENT",
     "calls_per_minute": "HDE_CONNECTOR_CALLS_PER_MINUTE",
+    "cheap_calls_per_minute": "HDE_CONNECTOR_CHEAP_CALLS_PER_MINUTE",
     "max_body_bytes": "HDE_CONNECTOR_MAX_BODY_BYTES",
     "allowed_hosts": "HDE_CONNECTOR_ALLOWED_HOSTS",
     "allowed_origins": "HDE_CONNECTOR_ALLOWED_ORIGINS",
@@ -102,6 +103,7 @@ class Settings:
     queue_seconds: float = 30.0
     max_concurrent: int = 2
     calls_per_minute: int = 60
+    cheap_calls_per_minute: int = 60
     max_body_bytes: int = 65536
     allowed_hosts: Tuple[str, ...] = _LOCAL_HOSTS
     allowed_origins: Tuple[str, ...] = _LOCAL_ORIGINS
@@ -292,18 +294,22 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
     from .input_schema import input_schema
     from .serialization import anchors_to_dict, engine_version
 
-    limiter = RateLimit(settings.calls_per_minute, clock=clock)
+    # Two budgets, so lookups (the contract, a source) cannot spend the
+    # comparisons' and the reverse.
+    budgets = {"compare": (RateLimit(settings.calls_per_minute, clock=clock), "comparisons"),
+               "lookup": (RateLimit(settings.cheap_calls_per_minute, clock=clock), "lookups")}
     gate = Gate(settings)
     server = MCPServer(name="housing-decision-engine", instructions=answer_flow(),
                        version=engine_version(), middleware=[_head_every_tool_result])
 
-    async def guarded(name: str, work: Callable[[], Any]) -> CallToolResult:
+    async def guarded(name: str, work: Callable[[], Any], budget: str) -> CallToolResult:
         started = time.monotonic()
         outcome = "cancelled"
+        limiter, noun = budgets[budget]
         try:
             if not limiter.allow():
-                reply = Reply(True, f"{REFUSED} the server takes {limiter.per_minute} calls a "
-                                    f"minute in all, and that many came in the last minute. "
+                reply = Reply(True, f"{REFUSED} the server takes {limiter.per_minute} {noun} "
+                                    f"a minute in all, and that many came in the last minute. "
                                     f"Try again shortly.", "rate_limited")
             else:
                 try:
@@ -325,7 +331,7 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
                                 answer_flow_section("Before calling housing_compare"),
                                 notice_text(settings)])
             return Reply(False, f"{head}\n\n{json.dumps(input_schema(), indent=2)}", "ok")
-        return await guarded("housing_input_contract", work)
+        return await guarded("housing_input_contract", work, "lookup")
 
     @server.tool(name="housing_compare",
                  description=f"{_COMPARE}\n\n{answer_flow_lead()}\n\n{notice_text(settings)}",
@@ -345,7 +351,7 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
         async def work() -> Reply:
             return await gate.compare(config, sweep=sweep, break_even=break_even,
                                       crash_panel=crash_panel, read_back=read_back)
-        return await guarded("housing_compare", work)
+        return await guarded("housing_compare", work, "compare")
 
     @server.tool(name="housing_source", description=_SOURCE, annotations=ANNOTATIONS)
     async def housing_source(
@@ -361,7 +367,7 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
             hint = f" Close names: {', '.join(close)}." if close else ""
             return Reply(True, f"No anchor is named {key!r}.{hint} A run's assumptions "
                                f"block names every anchor it applied.", "refused")
-        return await guarded("housing_source", work)
+        return await guarded("housing_source", work, "lookup")
 
     return server
 
@@ -374,9 +380,32 @@ def build_app(settings: Settings) -> Any:
     security = TransportSecuritySettings(enable_dns_rebinding_protection=True,
                                          allowed_hosts=list(settings.allowed_hosts),
                                          allowed_origins=list(settings.allowed_origins))
-    return server.streamable_http_app(stateless_http=True, json_response=True,
-                                      max_request_body_size=settings.max_body_bytes,
-                                      transport_security=security, host=settings.host)
+    inner = server.streamable_http_app(stateless_http=True, json_response=True,
+                                       max_request_body_size=settings.max_body_bytes,
+                                       transport_security=security, host=settings.host)
+    return _Endpoint(inner)
+
+
+class _Endpoint:
+    """The ASGI app around the SDK's. GET on the endpoint is 405: stateless
+    JSON mode never sends from server to client outside a POST's response,
+    the streamable-HTTP transport lets a server without that stream answer
+    GET with 405, and the SDK would otherwise hold an event stream open for
+    each GET."""
+
+    def __init__(self, app: Any, path: str = "/mcp"):
+        self.app = app
+        self.path = path
+
+    async def __call__(self, scope: Dict[str, Any], receive: Any, send: Any) -> None:
+        if scope["type"] == "http" and scope["path"].rstrip("/") == self.path:
+            if scope["method"] == "GET":
+                await send({"type": "http.response.start", "status": 405,
+                            "headers": [(b"allow", b"POST"),
+                                        (b"content-type", b"text/plain")]})
+                await send({"type": "http.response.body", "body": b"Method Not Allowed"})
+                return
+        await self.app(scope, receive, send)
 
 
 def __getattr__(name: str) -> Any:
