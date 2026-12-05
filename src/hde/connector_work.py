@@ -65,10 +65,24 @@ class Limits:
 
 # --- the answer flow -----------------------------------------------------------------
 
-def answer_flow() -> str:
+def caps_text(limits: Limits) -> str:
+    """The caps one call runs under, as the answer flow and the compare
+    description state them before a call."""
+    def n(count: int, one: str, many: str) -> str:
+        return f"{count:,} {one if count == 1 else many}"
+    return (f"{n(limits.num_sims, 'Monte Carlo path', 'Monte Carlo paths')}, "
+            f"{n(limits.years, 'year', 'years')}, "
+            f"{n(limits.sweep_points, 'sweep point', 'sweep points')} in all, "
+            f"{n(limits.break_evens, 'break-even key', 'break-even keys')} and "
+            f"{n(limits.crash_cells, 'crash cell', 'crash cells')}")
+
+
+def answer_flow(limits: Limits = Limits()) -> str:
     """The rules a correct answer depends on, packaged with the engine: the
-    server's instructions, and the source of the lead every response carries."""
-    return files("hde").joinpath("answer_flow.md").read_text(encoding="utf-8")
+    server's instructions, and the source of the lead every response carries.
+    `{caps}` in the file becomes the caps this server runs with."""
+    text = files("hde").joinpath("answer_flow.md").read_text(encoding="utf-8")
+    return text.replace("{caps}", caps_text(limits))
 
 
 def answer_flow_lead() -> str:
@@ -77,9 +91,9 @@ def answer_flow_lead() -> str:
     return answer_flow().split("\n\n", 1)[0]
 
 
-def answer_flow_section(title: str) -> str:
+def answer_flow_section(title: str, limits: Limits = Limits()) -> str:
     """One `## title` section of the answer flow, heading included."""
-    text = answer_flow()
+    text = answer_flow(limits)
     start = text.index(f"\n## {title}\n") + 1
     end = text.find("\n## ", start)
     return text[start:end if end != -1 else len(text)].rstrip()
@@ -264,7 +278,7 @@ def cap_refusal(raw: Dict[str, Any], *, sweeps: Sequence[str] = (),
         n = _range_count(arg)
         if n is not None and points + n > limits.sweep_points:
             return (f"{REFUSED} the sweeps ask for {points + n:,} points; the cap here is "
-                    f"{limits.sweep_points} in total.")
+                    f"{limits.sweep_points} in total. Split it across calls.")
         try:
             key, values = parse_sweep(arg)
         except ValueError:
@@ -272,7 +286,7 @@ def cap_refusal(raw: Dict[str, Any], *, sweeps: Sequence[str] = (),
         points += len(values)
         if points > limits.sweep_points:
             return (f"{REFUSED} the sweeps ask for {points:,} points; the cap here is "
-                    f"{limits.sweep_points} in total.")
+                    f"{limits.sweep_points} in total. Split it across calls.")
         for value in values:
             try:
                 point = load_at(raw, key, value)
@@ -284,7 +298,7 @@ def cap_refusal(raw: Dict[str, Any], *, sweeps: Sequence[str] = (),
 
     if len(break_evens) > limits.break_evens:
         return (f"{REFUSED} {len(break_evens)} break-even keys were asked for; the cap here "
-                f"is {limits.break_evens}.")
+                f"is {limits.break_evens}. Split it across calls.")
     from .break_even import parse_break_even
     from .sweep import INT_KEYS
     for arg in break_evens:
@@ -311,7 +325,7 @@ def cap_refusal(raw: Dict[str, Any], *, sweeps: Sequence[str] = (),
             grid = None  # the run refuses it, or prints the panel's own refusal
         if grid is not None and grid.row_count > limits.crash_cells:
             return (f"{REFUSED} the crash panel has {grid.row_count} cells; the cap here is "
-                    f"{limits.crash_cells}.")
+                    f"{limits.crash_cells}. Split it across calls.")
     return None
 
 

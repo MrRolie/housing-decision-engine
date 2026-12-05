@@ -49,7 +49,7 @@ except ImportError as e:  # pragma: no cover - the message is the point
     raise ImportError("hde.connector needs the connector extra: "
                       "pip install 'housing-decision-engine[connector]'") from e
 
-from .connector_work import (REFUSED, Limits, answer_flow, answer_flow_lead,
+from .connector_work import (REFUSED, Limits, answer_flow, answer_flow_lead, caps_text,
                              answer_flow_section, compact_contract, contract_section)
 
 NOT_ADVICE = ("This tool compares housing costs under the numbers given; "
@@ -306,7 +306,7 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
     budgets = {"compare": (RateLimit(settings.calls_per_minute, clock=clock), "comparisons"),
                "lookup": (RateLimit(settings.cheap_calls_per_minute, clock=clock), "lookups")}
     gate = Gate(settings)
-    server = MCPServer(name="housing-decision-engine", instructions=answer_flow(),
+    server = MCPServer(name="housing-decision-engine", instructions=answer_flow(settings.limits),
                        version=engine_version(), middleware=[_head_every_tool_result])
 
     async def guarded(name: str, work: Callable[[], Any], budget: str) -> CallToolResult:
@@ -342,13 +342,16 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
                 is_error, text = contract_section(section)
                 return Reply(is_error, text, "refused" if is_error else "ok")
             head = "\n\n".join([answer_flow_lead(),
-                                answer_flow_section("Before calling housing_compare"),
+                                answer_flow_section("Before calling housing_compare",
+                                                    settings.limits),
                                 notice_text(settings)])
             return Reply(False, f"{head}\n\n{compact_contract()}", "ok")
         return await guarded("housing_input_contract", work, "lookup")
 
     @server.tool(name="housing_compare",
-                 description=f"{_COMPARE}\n\n{answer_flow_lead()}\n\n{notice_text(settings)}",
+                 description=(f"{_COMPARE} One call takes at most "
+                              f"{caps_text(settings.limits)}.\n\n{answer_flow_lead()}\n\n"
+                              f"{notice_text(settings)}"),
                  annotations=ANNOTATIONS)
     async def housing_compare(
         config: Annotated[Dict[str, Any], Field(

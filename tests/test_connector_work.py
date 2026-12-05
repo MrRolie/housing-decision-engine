@@ -455,3 +455,25 @@ def test_the_reason_given_for_nominal_is_the_engines_own_warning():
     run = run_pipeline(raw, today=TODAY)
     said = [w for w in run.warnings if "mode: nominal" in w]
     assert said and all("overstated" in w for w in said)
+
+
+@pytest.mark.parametrize("kw,split", [
+    (dict(sweeps=["rent.monthly_rent=1000:3000:4"]), True),
+    (dict(sweeps=["rent.monthly_rent=1000,1500,2000,2500"]), True),
+    (dict(break_evens=["rent.monthly_rent", "house.initial_value", "discount_rate",
+                       "house.mortgage_rate"]), True),
+    (dict(crash_panel="drop=0.1,0.2;year=1;recovery=permanent"), True),
+    (dict(years=41), False),
+    (dict(num_sims=10_001), False),
+])
+def test_a_countable_cap_refusal_says_to_split_the_call(kw, split):
+    """Sweep points, break-even keys and crash cells add up across calls; a
+    path count or a horizon does not, so only the first three say split."""
+    raw = _raw()
+    if "years" in kw:
+        raw["years"] = kw.pop("years")
+    if "num_sims" in kw:
+        raw["simulation"]["num_sims"] = kw.pop("num_sims")
+    refusal = _caps(raw, **kw)
+    assert refusal is not None
+    assert ("Split it across calls" in refusal) is split

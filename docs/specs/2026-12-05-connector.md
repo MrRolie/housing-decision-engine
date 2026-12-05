@@ -74,7 +74,10 @@ A public endpoint takes its config from a stranger's model.
   (set 2026-12-05 so a call at every cap at once finishes inside the run limit: the heaviest example shapes measured
   13.3-13.7 s with three options and 8.8-9.0 s with two, one call or two at once, against 24.6 s and 16.2 s at 5 points and 4 cells). The caps bind EVERY
   run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
-  point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. At most 2 runs at
+  point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. The caps are stated before a call,
+  from the settings the server runs with: in the instructions and the contract's intake (the answer flow's `{caps}`)
+  and in the compare description. A refusal at a cap that adds up across calls (sweep points, break-even keys,
+  crash cells) says to split the call; one at the paths or years cap does not. At most 2 runs at
   once, with two budgets each refused for its own cause: the wait for a slot (30 s, refused as busy) and the run
   itself (30 s, whole; a run over it is stopped and refused as an overrun). A client that disconnects stops its run.
 - **No file writes.** Nothing the connector exposes writes a file.

@@ -72,9 +72,32 @@ def test_three_tools_each_with_the_four_annotations():
 
 
 def test_the_instructions_are_the_answer_flow():
-    server = connector.build_server(_settings())
+    from hde.connector_work import caps_text
+    settings = _settings()
+    server = connector.build_server(settings)
     flow = (REPO / "src" / "hde" / "answer_flow.md").read_text(encoding="utf-8")
-    assert server.instructions == flow
+    assert server.instructions == flow.replace("{caps}", caps_text(settings.limits))
+
+
+def test_the_caps_are_stated_before_a_call_from_the_settings():
+    """The instructions, the contract's intake head and the compare
+    description state the caps this server runs with: none is a literal."""
+    settings = _settings().replace_limits(num_sims=1234, years=17, sweep_points=7,
+                                          break_evens=2, crash_cells=5)
+    server = connector.build_server(settings)
+
+    async def go():
+        async with Client(server) as client:
+            tools = {t.name: t for t in (await client.list_tools()).tools}
+            contract = await client.call_tool("housing_input_contract", {})
+            return tools["housing_compare"].description, contract.content[0].text
+    desc, contract = asyncio.run(go())
+    head = contract[:contract.index("condo and house:")]
+    for text in (server.instructions, desc, head):
+        for said in ("1,234 Monte Carlo paths", "17 years", "7 sweep points",
+                     "2 break-even keys", "5 crash cells"):
+            assert said in text, said
+    assert "{caps}" in (REPO / "src" / "hde" / "answer_flow.md").read_text(encoding="utf-8")
 
 
 def test_the_compare_description_carries_the_intake_gate_and_the_notice():
