@@ -92,8 +92,8 @@ Not every CLI flag has a counterpart: `--story` and `--plots`, which write files
 those left out. The `hde` skill does not reach a chat
 client, so the answer rules travel with the server, from one file
 ([src/hde/answer_flow.md](src/hde/answer_flow.md)): in its instructions, in the
-`housing_compare` description, and at the head of the input contract and of every comparison
-it returns. Every tool result, a refusal included, opens with:
+`housing_compare` description, and at the head of the compact input contract (not of one
+block asked for by `section`) and of every comparison it returns. Every tool result, a refusal included, opens with:
 
 > This tool compares housing costs under the numbers given; it does not give financial advice.
 
