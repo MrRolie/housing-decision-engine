@@ -182,7 +182,7 @@ def test_caps_read_after_defaults():
     raw["simulation"].pop("num_sims")
     raw.get("sources", {}).pop("simulation.num_sims", None)
     assert _caps(raw) is None
-    is_error, text = work.compare(raw, today=TODAY)
+    is_error, text = work.compare(raw, today=TODAY, document="full")
     assert not is_error, text
     doc = json.loads(_document_of(text))
     assert doc["monte_carlo"] is not None
@@ -213,18 +213,107 @@ def test_a_config_the_loader_refuses_reaches_the_engine_refusal():
 
 # --- one core ------------------------------------------------------------------------
 
-def test_the_document_is_run_document_byte_for_byte():
+def test_the_full_document_is_run_document_byte_for_byte():
     raw = _raw()
     kept = copy.deepcopy(raw)
     is_error, text = work.compare(raw, today=TODAY, sweeps=["years=5,10"],
                                   break_evens=["rent.monthly_rent"],
-                                  crash_panel="drop=0.10;year=3;recovery=permanent")
+                                  crash_panel="drop=0.10;year=3;recovery=permanent",
+                                  document="full")
     assert not is_error
     assert raw == kept
     expected = run_document(kept, today=TODAY, sweeps=["years=5,10"],
                             break_evens=["rent.monthly_rent"],
                             crash_panel="drop=0.10;year=3;recovery=permanent")
     assert _document_of(text) == _dumps(expected)
+
+
+# The heaviest call the default caps admit, from a shipped example: a financed
+# option, uncertainty on, 40 years, three one-point sweeps on three keys,
+# three break-evens (one bracketed) crossed with them, one crash cell.
+HEAVY_ARGS = dict(sweeps=["condo.value_growth_rate=0.03", "condo.monthly_fee=450",
+                          "rent.rent_escalation_rate=0.04"],
+                  break_evens=["condo.value_growth_rate", "rent.monthly_rent",
+                               "condo.mortgage_rate=0.02:0.10"],
+                  crash_panel="drop=0.2;year=3;recovery=permanent")
+
+
+def heavy_config(num_sims=2000):
+    raw = _raw(FTB)
+    raw["years"] = 40
+    raw["simulation"].update(num_sims=num_sims, condo_fee_vol=0.05, rent_escalation_vol=0.01,
+                             investment_return_vol=0.1, value_growth_vol=0.08)
+    return raw
+
+
+def _top_level_blocks(body):
+    """Each top-level key's lines of an indent-2 document, as printed."""
+    blocks, key = {}, None
+    for line in body.splitlines()[1:-1]:
+        if line.startswith('  "') and not line.startswith("   "):
+            key = line[3:line.index('"', 3)]
+            blocks[key] = []
+        blocks[key].append(line.rstrip(","))
+    return {k: "\n".join(v) for k, v in blocks.items()}
+
+
+def _is_within(part, whole):
+    """`part` is `whole` with some dict keys left out, in whole's order;
+    every value that is kept is equal, lists keep every item."""
+    if isinstance(part, dict):
+        return (isinstance(whole, dict) and set(part) <= set(whole)
+                and list(part) == [k for k in whole if k in part]
+                and all(_is_within(part[k], whole[k]) for k in part))
+    if isinstance(part, list):
+        return (isinstance(whole, list) and len(part) == len(whole)
+                and all(_is_within(a, b) for a, b in zip(part, whole)))
+    return part == whole and type(part) is type(whole)
+
+
+def test_the_default_document_is_run_documents_own_parts():
+    """Without `assumptions` and `warnings` (the read-back carries each
+    warning), without any per-year affordability series, and with each sweep
+    and break-even point cut to what its read-back line quotes; every part it
+    keeps is run_document's own, and every block it keeps whole is printed
+    byte for byte as run_document prints it."""
+    is_error, text = work.compare(heavy_config(), today=TODAY, **HEAVY_ARGS)
+    assert not is_error
+    full_body = _dumps(run_document(heavy_config(), today=TODAY, **HEAVY_ARGS))
+    short, full = json.loads(_document_of(text)), json.loads(full_body)
+    assert set(short) == set(full) - {"assumptions", "warnings"}
+    assert _is_within(short, full)
+    head = text[:text.index("\n{\n")]
+    for warning in full["warnings"]:  # the read-back carries every one
+        assert f"[warning] {warning}" in head
+    body = _document_of(text)
+    for series in ('"annual_incomes"', '"ratios"', '"years_exceeding"'):
+        assert series not in body and series in full_body
+    short_blocks, full_blocks = _top_level_blocks(_document_of(text)), _top_level_blocks(full_body)
+    for key in short:
+        if key not in ("sweeps", "break_evens", "deterministic", "crash_panel"):
+            assert short_blocks[key] == full_blocks[key], key
+    for sweep in short["sweeps"]:
+        for row in sweep["rows"]:
+            assert set(row) == {"value", "sentence", "reason"} & set(row) and "value" in row
+    for be in short["break_evens"]:
+        for across in be["across"]:
+            for row in across["rows"]:
+                assert set(row) == {"value", "break_evens"}
+                assert all(set(x) <= {"sentence", "value"} and "sentence" in x
+                           for x in row["break_evens"])
+
+
+def test_the_default_document_says_what_it_leaves_out():
+    is_error, text = work.compare(_raw(), today=TODAY, sweeps=["years=5,10"])
+    note = text[:text.index("\n{\n")].splitlines()[-1]
+    assert "assumptions" in note and 'document="full"' in note
+    is_error, text = work.compare(_raw(), today=TODAY, document="full")
+    assert 'document="full"' not in text
+
+
+def test_an_unknown_document_is_refused():
+    is_error, text = work.compare(_raw(), today=TODAY, document="long")
+    assert is_error and "document" in text
 
 
 @pytest.mark.parametrize("which", ["short", "full"])
@@ -236,7 +325,7 @@ def test_the_read_back_comes_before_the_document(which):
     lines = run.read_back_short if which == "short" else run.read_back
     block = "\n".join([READ_BACK_HEADER, *lines])
     head = text[:text.index("\n{\n")]
-    assert head.endswith(block + "\n")
+    assert head.endswith(block + "\n\n" + work.SHORT_DOCUMENT_NOTE + "\n")
     # every warning rides the block
     for warning in run.warnings:
         assert f"[warning] {warning}" in block
@@ -281,7 +370,11 @@ def test_handle_runs_a_compare_from_its_payload():
                        "sweep": None, "break_even": None, "crash_panel": None,
                        "read_back": "short", "limits": {"num_sims": 20000}})
     assert out["is_error"] is False
-    assert json.loads(_document_of(out["text"])) == run_document(_raw(FTB), today=TODAY)
+    whole = run_document(_raw(FTB), today=TODAY)
+    assert json.loads(_document_of(out["text"])) == work.short_document(whole)
+    out = work.handle({"op": "compare", "config": _raw(FTB), "today": TODAY.isoformat(),
+                       "document": "full"})
+    assert json.loads(_document_of(out["text"])) == whole
 
 
 def test_handle_reads_the_limits_it_is_sent():

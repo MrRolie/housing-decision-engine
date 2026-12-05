@@ -195,7 +195,8 @@ class Gate:
         return self._slots
 
     async def compare(self, config: Any, *, sweep: Any, break_even: Any,
-                      crash_panel: Optional[str], read_back: str) -> Reply:
+                      crash_panel: Optional[str], read_back: str,
+                      document: str = "short") -> Reply:
         wait = self.settings.queue_seconds
         slots = self._semaphore()
         try:
@@ -209,7 +210,8 @@ class Gate:
         try:
             payload = {"op": "compare", "config": config, "sweep": sweep,
                        "break_even": break_even, "crash_panel": crash_panel,
-                       "read_back": read_back, "today": datetime.date.today().isoformat(),
+                       "read_back": read_back, "document": document,
+                       "today": datetime.date.today().isoformat(),
                        "limits": dataclasses.asdict(self.settings.limits)}
             return await self._run(payload)
         finally:
@@ -279,7 +281,8 @@ _COMPARE = (
     "sweep (KEY=v1,v2,... or KEY=start:stop:n), break_even (KEY or KEY=lo:hi) and "
     "crash_panel take the hde command line's grammar. Returns, in order: the not-advice line, "
     "the answer flow's lead paragraph, the read-back block (short by default, full on "
-    "request), then the full result document."
+    "request), then the result document: without its assumptions block and each sweep or "
+    "break-even point's detail, unless document='full'."
 )
 _CONTRACT = (
     "The input contract, headed by the intake rules: every config key housing_compare takes, "
@@ -358,10 +361,14 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
             description="drop=d1,...;year=y1,...;recovery=r1,...[;jump=j]")] = None,
         read_back: Annotated[Literal["short", "full"], Field(
             description="which read-back block heads the result")] = "short",
+        document: Annotated[Literal["short", "full"], Field(
+            description="'full' returns the whole result document, assumptions and every "
+                        "point's detail included")] = "short",
     ) -> CallToolResult:
         async def work() -> Reply:
             return await gate.compare(config, sweep=sweep, break_even=break_even,
-                                      crash_panel=crash_panel, read_back=read_back)
+                                      crash_panel=crash_panel, read_back=read_back,
+                                      document=document)
         return await guarded("housing_compare", work, "compare")
 
     @server.tool(name="housing_source", description=_SOURCE, annotations=ANNOTATIONS)

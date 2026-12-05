@@ -149,15 +149,19 @@ def test_an_engine_refusal_is_the_engines_exact_message():
 # --- one core ------------------------------------------------------------------------
 
 def test_the_compare_document_is_run_document(monkeypatch):
+    """document="full" is run_document's document byte for byte; the default
+    is its short cut."""
+    from hde.connector_work import short_document
     today = datetime.date.today()
-    result = _call(connector.build_server(_settings()), "housing_compare",
-                   {"config": _raw(), "sweep": ["years=5,10"], "break_even": ["rent.monthly_rent"]})
-    assert result.is_error is False
-    text = _text(result)
-    doc = text[text.index("\n{\n") + 1:]
+    args = {"config": _raw(), "sweep": ["years=5,10"], "break_even": ["rent.monthly_rent"]}
     expected = run_document(_raw(), today=today, sweeps=["years=5,10"],
                             break_evens=["rent.monthly_rent"])
-    assert doc == json.dumps(expected, indent=2, ensure_ascii=False)
+    for document, want in (("full", expected), ("short", short_document(expected))):
+        result = _call(connector.build_server(_settings()), "housing_compare",
+                       {**args, "document": document})
+        assert result.is_error is False
+        text = _text(result)
+        assert text[text.index("\n{\n") + 1:] == json.dumps(want, indent=2, ensure_ascii=False)
 
 
 def test_what_the_client_receives_is_text_only():
@@ -177,6 +181,31 @@ def test_a_single_sweep_string_is_one_sweep():
     assert result.is_error is False
     text = _text(result)
     assert len(json.loads(text[text.index("\n{\n") + 1:])["sweeps"]) == 1
+
+
+RESULT_BUDGET = 25_000  # bytes of one housing_compare result, as the client receives it
+
+
+@pytest.mark.parametrize("example", sorted(p.name for p in (REPO / "examples").glob("*.yaml")))
+def test_a_comparison_of_any_example_fits_the_result_budget(example):
+    result = _call(connector.build_server(_settings()), "housing_compare",
+                   {"config": _raw(f"examples/{example}")})
+    assert len(_text(result).encode("utf-8")) < RESULT_BUDGET
+
+
+def test_the_heaviest_call_the_caps_admit_fits_the_result_budget():
+    """At the default caps, a financed option with uncertainty on, three
+    sweeps, three break-evens crossed with them and a crash cell."""
+    sys.path.insert(0, str(REPO / "tests"))
+    from test_connector_work import HEAVY_ARGS, heavy_config
+    args = {"config": heavy_config(), "sweep": HEAVY_ARGS["sweeps"],
+            "break_even": HEAVY_ARGS["break_evens"], "crash_panel": HEAVY_ARGS["crash_panel"]}
+    result = _call(connector.build_server(_settings()), "housing_compare", args)
+    assert result.is_error is False
+    assert len(_text(result).encode("utf-8")) < RESULT_BUDGET
+    full = _call(connector.build_server(_settings()), "housing_compare",
+                 {**args, "document": "full"})
+    assert len(_text(full).encode("utf-8")) > RESULT_BUDGET  # the whole document, on request
 
 
 def _file_blocks():

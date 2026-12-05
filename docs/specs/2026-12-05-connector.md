@@ -13,7 +13,8 @@ A remote MCP server, streamable HTTP, stateless and authless, shipped in this pa
   the extra never imports `mcp`. (mcp 2.x renamed FastMCP to `MCPServer`, `mcp.server.mcpserver`; checked
   2026-12-05 against mcp 2.3.0 on Python 3.11.)
 - `housing_compare` renders from `hde.run.run_pipeline`, and its document is `hde.run.document` of that run: the
-  function `--json` prints, so the bytes equal `run_document`'s. The other two tools serve the functions
+  function `--json` prints, so with `document="full"` the bytes equal `run_document`'s (by default, a subset of
+  them). The other two tools serve the functions
   `--print-schema` and `--print-anchors` print (`input_schema()`, the anchor registry). No tool assembles a run of
   its own; the old server drifted exactly that way.
 
@@ -29,11 +30,16 @@ All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=Tru
    first trial. `section="house"` (any block) returns that block as `--print-schema` prints it; the two blocks
    that read a file add a line that their path is refused here. The blocks that read a file are named once as not
    accepted. A client that reads nothing else still meets the missing-information gate here.
-2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="short")`:
+2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="short", document="short")`:
    - `config` is the mapping a scenario YAML parses to, as a JSON object. The engine validates it exactly as the
      CLI does (unknown keys, missing figures and unsupported provinces are refused with the engine's own message).
    - The response, in this order: the not-financial-advice line; the answer flow's lead paragraph; the read-back
-     (`short` by default, `full` on request; both carry every `[warning]` line); then the `--json` document.
+     (`short` by default, `full` on request; both carry every `[warning]` line); then the `--json` document. By
+     default the document leaves out `assumptions`, `warnings` (the read-back carries every one), every per-year
+     affordability series, each sweep point's detail beyond its value, sentence and reason, and each break-even
+     point's beyond its crossings' sentence and value; a line before it says so, and what it keeps is `run_document`'s
+     own, unchanged. The whole document (85-97 KB measured on the heaviest calls the caps admit) was over a chat client's tool-result budget in the second trial; the default stays under 25 KB as
+     received for every example and the heaviest call the caps admit. `document="full"` returns it whole.
    - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged.
    - Not exposed: `--story`, `--plots` (they write files), `--decompose` (an interpretation-bound block that
      needs the skill's reading rules; a later version may add it).
@@ -101,7 +107,8 @@ does not give financial advice. The engine's own strings already avoid "you shou
 ## Tests (red first)
 
 - Tool listing: three tools, each with the four annotations above.
-- `housing_compare`'s document equals `run_document` on the same input, byte for byte once serialized (one core).
+- `housing_compare`'s document with `document="full"` equals `run_document` on the same input, byte for byte once
+  serialized (one core); the default document is a subset of it, every kept block printed byte for byte.
 - The not-advice line opens every response, a refusal included; deleting it turns a test red.
 - Each path key refused, at the top level and nested; widening the refusal to an unrelated key turns a test red.
 - Each cap refused at cap + 1 and accepted at the cap.
