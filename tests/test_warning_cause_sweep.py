@@ -33,10 +33,10 @@ NON-FINDINGS, so the next sweep does not re-derive them:
 * `asymmetric tails` — `any(price_shock)` over the two owned options, and the
   message says "an owned option carries a price_shock channel", true whichever
   one has it; its remedy binds either way.
-* The per-option loops — the real-mode mortgage/affordability line (which forks
-  the payment it quotes; until 2026-12-05 it also said "toward renting", false
-  with no rent or the other option financed, so it now names only its own
-  option's error and forks on the sign of inflation_rate:
+* The per-option loops — the real-mode mortgage line (until 2026-12-05 it
+  also said "toward renting", false with no rent or the other option
+  financed, so it now names only its own option's error and forks on the
+  sign of inflation_rate:
   `test_real_mode_mortgage.py`), the `tax: like-for-like` ask (which forks on whether
   the config typed `cash_available` or `down_payment`), the school-tax line, the
   four renewal-ladder warnings and the under-20% insured line — each fires once

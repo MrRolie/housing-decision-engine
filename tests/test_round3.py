@@ -6,13 +6,14 @@ reviewers converged on the same engine gaps:
    a nominal rate, so an omitted discount_rate silently priced the future at
    ~0.9% real and mis-fired the capital-spread warning. The default now
    composes with inflation_rate like every other real input in nominal mode.
-2. In real mode the affordability ratio divides the level payment held in
-   REAL dollars; the engine never deflates mortgage_rate, and the lender's
-   payment is fixed in dollars, so off 0% inflation the ratio is not the
-   lender's (the two trial runs: 27.9% vs 33.2%, 30.2% vs 35.8% against a 32%
-   threshold). The engine now warns instead of staying silent
-   (since 2026-12-04 as a clause of the real-mode mortgage line, which fires
-   with or without an income).
+2. The two trial runs typed a mortgage_rate deflated to real by hand (real
+   mode then read every typed rate as real), so their affordability ratios
+   divided a payment below the lender's: 27.9% vs 33.2% and 30.2% vs 35.8%
+   against a 32% threshold. The engine never deflates mortgage_rate. A
+   real-mode mortgage was then warned on with an income block; since
+   2026-12-04 every real-mode run with a loan is, and since 2026-12-05 that
+   line carries no affordability clause: nominal mode divides the lender's
+   dollar payment.
 3. When a price shock makes the Monte Carlo MEAN favour the other option, the
    verdict said nothing (Montréal run: deterministic condo −$4.7k, MC mean
    rent −$5.8k). The verdict now carries `mc_mean_best` and says so.
@@ -115,10 +116,9 @@ class TestNominalDiscountDefault:
         assert not any("invested capital" in w and "vs discount_rate" in w for w in coherence_warnings(spec))
 
 
-class TestRealModeMortgageAffordabilityWarning:
-    """The affordability clause rides the real-mode mortgage line (2026-12-04):
-    one line per financed option, so a run with an income does not print two
-    lines about the same payment."""
+class TestRealModeMortgageWarning:
+    """One real-mode mortgage line per financed option, income or not; it
+    carries no affordability clause (cut 2026-12-05)."""
 
     FRAGMENT = "the lender's payment is fixed in dollars"
 
@@ -129,7 +129,7 @@ class TestRealModeMortgageAffordabilityWarning:
         hit = self._hits(_base())
         assert len(hit) == 1, hit
         assert hit[0].startswith("condo: ") and "4.00%" in hit[0]
-        assert "affordability" in hit[0] and "GDS/TDS" in hit[0] and "mode: nominal" in hit[0]
+        assert "mode: nominal" in hit[0]
 
     def test_silent_for_all_cash(self):
         cfg = _base()
@@ -140,13 +140,11 @@ class TestRealModeMortgageAffordabilityWarning:
 
     def test_fires_without_income_too(self):
         """This test pinned the SILENCE until 2026-12-04: without an income the
-        real-mode mortgage still overstates the cost, so the line fires — only
-        its affordability clause needs the income."""
+        real-mode mortgage still overstates the cost, so the line fires."""
         cfg = _base()
         del cfg["income"]
         hit = self._hits(cfg)
         assert len(hit) == 1, hit
-        assert "affordability" not in hit[0]
 
     def test_silent_in_nominal_mode(self):
         assert self._hits(_base(economic={"mode": "nominal", "inflation_rate": 0.021})) == []

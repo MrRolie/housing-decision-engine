@@ -27,7 +27,7 @@ from tests.cli_pin import run_cli
 FRAGMENT = "the lender's payment is fixed in dollars"
 
 
-def _cfg(mode="real", all_cash=False, income=False):
+def _cfg(mode="real", all_cash=False):
     house = {
         "initial_value": 650_000, "purchase_costs": 9_000,
         "value_growth_rate": 0.0, "annual_maintenance_rate": 0.01,
@@ -44,8 +44,6 @@ def _cfg(mode="real", all_cash=False, income=False):
                  "invested_down_payment": 80_000 if not all_cash else 650_000},
         "simulation": {"num_sims": 200, "random_seed": 1},
     }
-    if income:
-        cfg["income"] = {"annual_income": 150_000}
     return cfg
 
 
@@ -71,7 +69,6 @@ def test_real_mode_mortgage_without_income_is_warned_in_json_and_read_back(tmp_p
     assert "4.29% as quoted" in line
     assert "as if it rose with inflation" in line
     assert "the house's mortgage cost is overstated" in line
-    assert "biases the verdict against the house" in line
     assert "renting" not in line
     assert "mode: nominal with the quoted rate" in line
     assert f"[warning] {line}" in doc["assumptions"]["read_back"]
@@ -79,15 +76,6 @@ def test_real_mode_mortgage_without_income_is_warned_in_json_and_read_back(tmp_p
 
     text, _ = _run(tmp_path, _cfg(), "--read-back", "--no-monte-carlo")
     assert f"[warning] {line}" in text.splitlines()
-
-
-def test_with_income_the_mortgage_and_affordability_are_one_line(tmp_path):
-    out, _ = _run(tmp_path, _cfg(income=True), "--json", "--no-monte-carlo")
-    warnings = json.loads(out)["warnings"]
-    hit = _hits(warnings)
-    assert len(hit) == 1, warnings
-    assert "affordability" in hit[0] and "GDS/TDS" in hit[0]
-    assert not [w for w in warnings if w.startswith("affordability: house ratios use")]
 
 
 def test_all_cash_real_mode_is_silent(tmp_path):
@@ -166,7 +154,6 @@ def test_without_rent_the_line_names_its_own_option_and_no_winner():
     assert set(lines) == {"condo"}
     line = lines["condo"]
     assert "the condo's mortgage cost is overstated" in line
-    assert "biases the verdict against the condo" in line
     assert "house" not in line and "renting" not in line
     assert _real_minus_nominal(_owned(), "condo") > 50_000
 
@@ -177,7 +164,7 @@ def test_both_financed_each_line_speaks_for_its_own_option():
     lines = _lines(_owned(house_financed=True))
     assert set(lines) == {"condo", "house"}
     for name, other in (("condo", "house"), ("house", "condo")):
-        assert f"biases the verdict against the {name}" in lines[name]
+        assert f"the {name}'s mortgage cost is overstated" in lines[name]
         assert other not in lines[name] and "renting" not in lines[name]
         assert _real_minus_nominal(_owned(house_financed=True), name) > 50_000
 
@@ -209,49 +196,108 @@ def test_the_zero_inflation_remedy_follows_the_rates_convention():
     assert "as if prices never rise" in line and "declare rates: real" not in line
 
 
+AFFORDABILITY_TEXT = ("affordab", "ratio", "GDS", "TDS", "income")
+
+
+@pytest.mark.parametrize("inflation", [0.021, 0.0, -0.01])
+def test_an_income_block_leaves_the_mortgage_line_byte_equal(inflation):
+    """The line carries no affordability clause (cut 2026-12-05): from year 2
+    at nonzero inflation the real run's ratios can part from the lender's, by
+    a size and sign that move with inflation, income growth, the year and the
+    term, so no fixed sentence about them held across three rounds. The
+    remedy the line already prints, mode: nominal with the quoted rate,
+    divides the lender's payment. With an income the condo and house lines
+    are the no-income lines, byte for byte, in every inflation branch."""
+    bare = _owned(inflation=inflation, house_financed=True)
+    with_income = dict(bare, income={"annual_income": 120_000})
+    without, withi = _lines(bare), _lines(with_income)
+    assert set(without) == {"condo", "house"}
+    for name in ("condo", "house"):
+        assert withi[name] == without[name]
+        for text in AFFORDABILITY_TEXT:
+            assert text not in withi[name], text
+
+
+def _variant(kind, inflation):
+    """The shapes the line forks on: a renewal ladder priced inside the
+    horizon, a rent beside the financed condo, and the condo alone."""
+    cfg = _owned(inflation=inflation)
+    if kind == "ladder":
+        cfg["years"] = 20
+        cfg["condo"].update(mortgage_renewal_years=5, mortgage_renewal_rates=0.06)
+    elif kind == "rent":
+        cfg["rent"] = {"monthly_rent": 2000, "rent_escalation_rate": 0.01,
+                       "invested_down_payment": 100_000}
+    elif kind == "single":
+        del cfg["house"]
+    return cfg
+
+
+VARIANTS = ("ladder", "rent", "single")
+INFLATIONS = (0.021, 0.0, -0.01)
+
+
+@pytest.mark.parametrize("inflation", INFLATIONS)
+@pytest.mark.parametrize("kind", VARIANTS)
+def test_the_byte_equality_holds_on_a_ladder_with_rent_and_alone(kind, inflation):
+    bare = _variant(kind, inflation)
+    with_income = dict(bare, income={"annual_income": 120_000})
+    without = _lines(bare)
+    assert "condo" in without
+    assert _lines(with_income) == without
+    if kind == "ladder" and inflation:
+        assert "fixed in dollars for each term" in without["condo"]
+
+
+@pytest.mark.parametrize("inflation", INFLATIONS)
+def test_an_income_adds_no_line_about_the_mortgage_rate_or_payment(inflation):
+    """A separate "affordability: <option> ratios use the level payment" line
+    (2026-09-02) would pass the byte-equality of the mortgage line itself.
+    The qualifying-rate line also arrives with an income and quotes the
+    contract rate in both modes: it is not this line, so it is set aside."""
+    bare = _owned(inflation=inflation, house_financed=True)
+    with_income = dict(bare, income={"annual_income": 120_000})
+    before = set(run_document(bare, today=TODAY, monte_carlo=False)["warnings"])
+    after = run_document(with_income, today=TODAY, monte_carlo=False)["warnings"]
+    added = [w for w in after if w not in before]
+    assert added
+    for line in added:
+        if "unpriced — at the minimum qualifying rate" in line:
+            continue
+        for text in ("mortgage_rate", "4.29%", "payment"):
+            assert text not in line, line
+
+
 def _ratios(cfg, mode):
     run = dict(cfg, economic=dict(cfg["economic"], mode=mode))
     return compute_deterministic(load_config_dict(run)).income_report.condo_ratios
 
 
-def _with_income(inflation):
-    cfg = _owned(inflation=inflation)
-    cfg["income"] = {"annual_income": 120_000, "income_growth_rate": 0.0}
-    return cfg
-
-
-# Any word that says which way the affordability ratio errs. Its sign moves
-# with income growth and the year (recheck of 6464527, 2026-12-05: at +2.1%
-# the real run's year-10 ratio read 32.58% against the lender's 27.69%, the
-# opposite of the "can hide a breach" the clause then printed), so the clause
-# makes no direction claim at all.
-DIRECTION_WORDS = ("understate", "overstate", "hide", "show a breach", "breach",
-                   "higher", "lower")
-
-
-def test_at_zero_inflation_the_affordability_clause_names_the_payment_only():
-    """At 0% the two modes print the same ratio every year (25.10% here), so
-    the clause names the payment and claims no error."""
-    cfg = _with_income(0.0)
+def test_at_zero_inflation_the_financed_ratios_match_across_modes():
+    cfg = dict(_owned(inflation=0.0), income={"annual_income": 120_000})
     assert _ratios(cfg, "real") == pytest.approx(_ratios(cfg, "nominal"))
-    line = _lines(cfg)["condo"]
-    assert "affordability: the ratios use the level payment" in line
-    assert "not the lender's dollar payment" not in line
-    for claim in DIRECTION_WORDS + ("biases", "GDS/TDS"):
-        assert claim not in line, claim
 
 
 @pytest.mark.parametrize("inflation", [0.021, -0.01])
-def test_off_zero_the_affordability_clause_says_whose_payment_and_no_direction(inflation):
-    """Off 0% the real run's ratios are not the lender's (they part by year
-    10 at either sign), and which way they err is not the clause's to say."""
-    cfg = _with_income(inflation)
-    assert abs(_ratios(cfg, "real")[-1] - _ratios(cfg, "nominal")[-1]) > 0.01
-    clause = _lines(cfg)["condo"].split("affordability:", 1)[1]
-    assert "in real mode they divide a payment that is not the lender's dollar payment" in clause
-    assert "for the lender's GDS/TDS ratio run mode: nominal with the quoted rate" in clause
-    for word in DIRECTION_WORDS:
-        assert word not in clause, word
+def test_off_zero_the_financed_ratios_differ_by_year_10(inflation):
+    """Engine behaviour only: the gap's sign moves with income growth and
+    the year, so no direction is asserted."""
+    cfg = dict(_owned(inflation=inflation), income={"annual_income": 120_000})
+    assert _ratios(cfg, "real")[-1] != pytest.approx(_ratios(cfg, "nominal")[-1], abs=1e-4)
+
+
+@pytest.mark.parametrize("inflation", INFLATIONS)
+@pytest.mark.parametrize("kind", VARIANTS + ("both financed",))
+def test_no_mortgage_line_names_the_verdict(kind, inflation):
+    """Cut 2026-12-05: "biases the verdict against the condo" was false with
+    both options financed (at +2.1% condo-minus-house moved $20,029 toward
+    the condo). A line names its own option's error, never the comparison."""
+    cfg = (_owned(inflation=inflation, house_financed=True) if kind == "both financed"
+           else _variant(kind, inflation))
+    lines = _lines(cfg)
+    assert lines
+    for line in lines.values():
+        assert "verdict" not in line, line
 
 
 def test_a_tiny_negative_inflation_prints_no_negative_zero():
@@ -260,7 +306,7 @@ def test_a_tiny_negative_inflation_prints_no_negative_zero():
     assert "-0.0%" not in line
 
 
-def test_below_zero_inflation_the_cost_is_understated_and_leans_toward_the_option():
+def test_below_zero_inflation_the_cost_is_understated():
     """A negative inflation_rate loads. Measured 2026-12-05 at -1%: the condo
     prices $35,036 LOWER in real mode than in nominal mode, so the real run
     leans toward the condo (condo-minus-house -$20,347 real, +$14,104 nominal)."""
@@ -268,7 +314,6 @@ def test_below_zero_inflation_the_cost_is_understated_and_leans_toward_the_optio
     assert _real_minus_nominal(cfg, "condo") < -30_000
     line = _lines(cfg)["condo"]
     assert "the condo's mortgage cost is understated" in line
-    assert "biases the verdict toward the condo" in line
     assert "overstated" not in line and "as if it rose" not in line
 
 

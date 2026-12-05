@@ -66,7 +66,7 @@ math; `OptionResult.principal_year1` unchanged.
 Renewal rates are quoted, contractual, nominal — `mortgage_rate`'s class — so they are used
 as entered in both modes and `_effective_growth_rate` never touches them; real mode prices
 the schedule at nominal rates against a real discount rate, as today's single rate is. The
-real-mode warning must name the payment it quotes (now "the year-1 payment").
+real-mode warning must name the payment it quotes (now "the year-1 payment") (until 2026-12-05).
 
 ## 6. Assumptions, provenance, warnings
 
@@ -93,7 +93,7 @@ real-mode warning must name the payment it quotes (now "the year-1 payment").
   different path from the priced one, and reading it let a rate the run never reached
   silence a true warning. Every surface that prints the ladder — the `renewals:` line,
   `assumptions.mortgage_renewals`, the `conventions:` clause, the real-mode affordability
-  clause and the Act 2 sentence — marks or drops what the horizon did not reach.
+  clause (until 2026-12-05) and the Act 2 sentence — marks or drops what the horizon did not reach.
   A FIFTH (2026-09-21) names the LIST's own ambiguity: one rate per renewal is what the
   engine reads, one rate per five-year block is the other natural reading, and where the
   two give the same count (a horizon that is a whole number of terms, shorter than the

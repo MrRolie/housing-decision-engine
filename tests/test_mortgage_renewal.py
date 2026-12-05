@@ -797,18 +797,16 @@ class TestWarnings:
         cfg["years"] = years
         return cfg
 
-    def test_the_affordability_clause_names_the_payment_the_run_holds(self):
-        """The ratios quote the year-1 payment only where a renewal actually
+    def test_the_mortgage_line_says_per_term_only_where_a_renewal_steps(self):
+        """The payment is fixed for each term only where a renewal actually
         steps it. A horizon short of the first renewal holds ONE payment, like
-        any single-rate mortgage, and calling it the year-1 payment implies a
-        step this run never took (2026-09-21)."""
+        any single-rate mortgage, and "for each term" would imply a step this
+        run never took (2026-09-21)."""
         stepping = next(w for w in self._warns(self._real_income_cfg(20))
-                        if w.startswith("house: ") and "affordability: the ratios use" in w)
-        assert "the year-1 payment" in stepping
+                        if w.startswith("house: ") and "the lender's payment is fixed" in w)
         assert "fixed in dollars for each term" in stepping
         level = next(w for w in self._warns(self._real_income_cfg(5))
-                     if w.startswith("house: ") and "affordability: the ratios use" in w)
-        assert "the level payment" in level
+                     if w.startswith("house: ") and "the lender's payment is fixed" in w)
         assert "fixed in dollars," in level
 
     def test_a_short_amortization_is_not_told_its_rate_resets(self):

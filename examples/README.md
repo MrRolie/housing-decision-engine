@@ -91,7 +91,7 @@ and the echo would name both) — and the `mortgage_rate` is typed as quoted: a 
 inflation conversion touches in either mode, converted once from its
 semi-annual compounding to the effective annual rate the engine amortizes at. Running a mortgage in real mode holds the payment level in real dollars while the lender's
 payment is fixed in dollars, which overstates its cost whenever `inflation_rate` is above 0 — the
-engine warns on every such run, and with an income block the same line covers the ratios.
+engine warns on every such run.
 
 ```bash
 uv run hde examples/mortgage_house_vs_rent.yaml

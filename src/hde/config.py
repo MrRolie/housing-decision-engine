@@ -28,7 +28,6 @@ from .land_transfer_tax import (
     option_province,
     resolve as resolve_land_transfer_tax,
 )
-from .pv import mortgage_payment
 from .market_scenario import LoadedScenarioPrior, time_anchor_violations
 from .rate_paths import LoadedRatePaths, RatePathsError, ReadingOption, price_against, read_path_file
 from .rates import (
@@ -435,24 +434,32 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
     # dollars, so its real value moves whenever prices do. Measured 2026-12-04
     # on a $650k house over 10 years: rent by $63,848 in nominal mode, rent by
     # $159,580 in real mode, and no line said why — the only warning here fired
-    # with an `income` block. One line per financed option, income or not; with
-    # an income the affordability clause rides the same line rather than a
-    # second one (round-three evaluation 2026-09-02: trial runs read 27.9% /
-    # 30.2% against a 32% threshold where the cash ratio was 33.2% / 35.8%).
+    # with an `income` block. One line per financed option, income or not, and
+    # the same line either way: it carries no affordability clause (cut
+    # 2026-12-05). From year 2 at a nonzero inflation_rate the real run's
+    # ratios can part from the lender's, by a size and sign that move with
+    # inflation, income growth, the year and the term, so no fixed sentence
+    # about them is true across those; the remedy the line prints, mode: nominal with
+    # the quoted rate, divides the lender's payment. History: the 2026-09-02
+    # trial runs read 27.9% / 30.2% against a 32% threshold where the
+    # lender's payment gave 33.2% / 35.8% because they typed a mortgage_rate
+    # deflated to real by hand (real mode then read every typed rate as
+    # real); the engine never deflates mortgage_rate.
     #
     # What the line may claim follows the sign of inflation_rate (measured
     # 2026-12-05, financed condo against an all-cash house, no rent): at 2.1%
     # the real run prices the condo $63,278 above the nominal one, at -1% it
     # prices it $35,036 below, at 0% the two agree to the cent. Each line names
-    # its own option's error only: with no rent, or the other option financed
-    # too, "toward renting" was false. With one option priced there is no
-    # verdict to lean, and at 0% there is no error to name — the run then
-    # assumes prices never rise, which is wrong only if the other rates are net
-    # of inflation; nominal mode alone moves nothing there, so the remedy also
-    # states the inflation (and, as quoted, declares the figures real so a
-    # stated inflation does not deflate them a second time).
+    # its own option's error only and no lean of the verdict: "toward renting"
+    # was false with no rent or the other option financed, and "against the
+    # condo" was false with both financed (recheck 2026-12-05: at 2.1% the
+    # condo-minus-house gap moved $20,029 toward the condo). At 0% there is
+    # no error to name — the run then assumes prices never rise, which is
+    # wrong only if the other rates are net of inflation; nominal mode alone
+    # moves nothing there, so the remedy also states the inflation (and, as
+    # quoted, declares the figures real so a stated inflation does not
+    # deflate them a second time).
     if econ.mode == "real":
-        compared = sum(o is not None for o in (spec.condo, spec.house, spec.rent)) > 1
         for name, opt in (("condo", spec.condo), ("house", spec.house)):
             if opt is None or getattr(opt, "all_cash", False) or opt.mortgage_rate is None:
                 continue
@@ -461,11 +468,10 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             loan = opt.initial_value - opt.down_payment + opt.financed_purchase_costs
             if loan <= 0:
                 continue
-            # With a renewal PRICED inside the horizon the payment steps, so
-            # "the level payment" would name a figure the run does not hold: it
-            # is the year-1 one, and the payment is fixed per term. A ladder
-            # the horizon never reaches holds one payment like any single-rate
-            # mortgage (2026-09-21).
+            # With a renewal PRICED inside the horizon the payment steps: it is
+            # fixed per term, not for the whole run. A ladder the horizon never
+            # reaches holds one payment like any single-rate mortgage
+            # (2026-09-21).
             steps = renewals_priced_inside(opt, spec.simulation.years)
             shown = opt.mortgage_rate if opt.mortgage_rate_quoted is None else opt.mortgage_rate_quoted
             line = (f"{name}: mortgage_rate {shown:.2%} as quoted is a contract rate and "
@@ -479,31 +485,14 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 )
             else:
                 if econ.inflation_rate > 0:
-                    moves, error, lean = "rose with inflation", "overstated", "against"
+                    moves, error = "rose with inflation", "overstated"
                 else:
-                    moves = "fell with prices (inflation_rate below 0)"
-                    error, lean = "understated", "toward"
+                    moves, error = "fell with prices (inflation_rate below 0)", "understated"
                 line += (
                     f", but this real-mode run holds the payment level in real dollars — it "
                     f"prices the payment as if it {moves}, so the {name}'s mortgage cost is "
-                    f"{error}{f', which biases the verdict {lean} the {name}' if compared else ''}; "
-                    f"run mode: nominal with the quoted rate"
+                    f"{error}; run mode: nominal with the quoted rate"
                 )
-            if spec.income is not None:
-                pay = mortgage_payment(loan, opt.mortgage_rate, opt.mortgage_term_years)
-                quoted_payment = "the year-1 payment" if steps else "the level payment"
-                line += (f" · affordability: the ratios use {quoted_payment} "
-                         f"(${pay:,.0f}/yr) at that rate")
-                # Off 0% the real run's ratios divide a payment held level in
-                # real dollars, not the lender's; which way they err moves with
-                # income growth and the year (recheck 2026-12-05: at +2.1% the
-                # year-10 ratio read 32.58% against the lender's 27.69%), so the
-                # clause names no direction. At 0% the modes print the same
-                # ratios and the clause claims no error.
-                if econ.inflation_rate != 0:
-                    line += ("; in real mode they divide a payment that is not the lender's "
-                             "dollar payment — for the lender's GDS/TDS ratio run mode: nominal "
-                             "with the quoted rate")
             warns.append(line)
 
     if spec.rent is not None and "rent.rent_escalation_rate" in spec.defaults_applied:

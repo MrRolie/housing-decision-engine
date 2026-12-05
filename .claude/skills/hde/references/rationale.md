@@ -12,9 +12,11 @@ when the engine changes.
   prevent. Every number you do not ask for becomes a default the engine
   echoes back with its source, which is the honest form.
 - **A mortgage means nominal mode** (2026-09-02 evaluation, two trial runs):
-  the real-rate level payment reported 27.9% and 30.2% housing-cost ratios
-  where the lender's nominal payment gave 33.2% and 35.8% — the 32% breaches
-  were hidden. The engine now warns; the routing lives in gate 3.
+  a mortgage_rate deflated to real by hand gave a level payment that
+  reported 27.9% and 30.2% housing-cost ratios where the lender's nominal
+  payment gave 33.2% and 35.8% — the 32% breaches were hidden. The engine
+  never deflates mortgage_rate and now warns on every real-mode mortgage;
+  the routing lives in gate 3.
 - **Warnings never dropped** (three threshold serves, 2026-09-02): the 1%
   real rent-escalation default was warned on in every run and dropped from
   every answer; at the Québec 0% real figure the threshold moved by about
