@@ -36,7 +36,9 @@ the years already paid, so someone facing a renewal cannot run their own situati
 not built yet. Until it is, this page says so,
 rather than letting the tool look like it fits.
 
-You run it with your own Claude, on your own numbers. Nothing here reports anywhere, and
+You run it with your own Claude, on your own numbers: in Claude Code from this folder (the
+test drive below), or from a chat client with no shell through the connector. Nothing here
+reports anywhere, and
 no part of an answer depends on the people who built it being around: every assumption,
 source and caveat an answer needs is printed by the engine itself. Take a tagged release
 if you want a stable engine — `main` is the development tree.
@@ -74,6 +76,56 @@ its source printed it, where the next edition appears, when that source was last
 checked and what was found. It exits non-zero once a figure has actually lapsed. The
 engine never carries a figure forward silently and never estimates the next one.
 
+## The connector: no shell needed
+
+`hde-connector` serves the same run as `hde --json` (`hde.run`) as a remote MCP server, so a
+person whose AI client has no shell can reach it from a chat. Streamable HTTP, stateless, no
+sign-in, three read-only tools:
+
+- `housing_compare` — a comparison: the scenario as a JSON object (the mapping a scenario YAML
+  parses to), with optional `sweep`, `break_even` and `crash_panel` in the CLI flags' grammar
+- `housing_input_contract` — every key a scenario takes, one line each; one block of
+  `--print-schema` whole on request
+- `housing_source` — one record of `--print-anchors`, by name
+
+`--story`, `--plots` and `--decompose` are not exposed. The `hde` skill does not reach a chat
+client, so the answer rules travel with the server, from one file
+([src/hde/answer_flow.md](src/hde/answer_flow.md)): in its instructions, in the
+`housing_compare` description, and at the head of the input contract and of every comparison
+it returns. Every tool result, a refusal included, opens with:
+
+> This tool compares housing costs under the numbers given; it does not give financial advice.
+
+Run it yourself:
+
+```bash
+uv run --extra connector hde-connector   # http://127.0.0.1:8000/mcp
+
+docker build -t hde-connector .
+docker run --rm -p 8000:8000 -e HDE_CONNECTOR_HOST=0.0.0.0 \
+  -e 'HDE_CONNECTOR_ALLOWED_HOSTS=127.0.0.1:*,localhost:*' hde-connector
+```
+
+Every setting is an `HDE_CONNECTOR_*` environment variable; the full list is `Settings` and the
+variable names beside it in [src/hde/connector.py](src/hde/connector.py). By default it listens on 127.0.0.1 and accepts
+localhost Host and Origin headers only. To serve beyond the machine, set `HDE_CONNECTOR_HOST`
+(`0.0.0.0` above) and `HDE_CONNECTOR_ALLOWED_HOSTS` / `HDE_CONNECTOR_ALLOWED_ORIGINS`:
+comma-separated lists that replace the localhost defaults, where `name` matches a Host header
+with no port and `name:*` one with any port. A request from an unlisted host or origin is
+refused. It speaks plain HTTP; TLS is whatever fronts it.
+
+Limits (defaults, each its own setting): per call 10,000 Monte Carlo paths, 40 years, 3 sweep
+points in all, 3 break-even keys and 1 crash cell; a run stopped at 30 s; 2 runs at once, with
+a 30 s wait for a slot; 60 comparisons and 60 lookups a minute across all callers; request
+bodies up to 64 KiB. A config key that opens a local file (`market_scenario.path`,
+`renewal_rates.path`) is refused, so the demographic prior and renewal-rate path files are not
+available here.
+
+It keeps nothing: no session, no cache, no copy of a request. `hde-connector` logs one line per
+call (tool name, outcome class, duration) and nothing a request carries; other libraries'
+records are withheld, a warning reduced to its level and logger name. Served as `hde.connector:app` under another ASGI server, that server's
+access log is its own. Design: [docs/specs/2026-12-05-connector.md](docs/specs/2026-12-05-connector.md).
+
 ## What you get
 
 - **3-way PV comparison** — rent / condo / house, leveraged or all-cash, with end-of-horizon equity credited back
@@ -102,13 +154,16 @@ src/hde/             # Core engine: models, pv, deterministic, monte_carlo,
                      #   config (YAML → ComparisonSpec), market_scenario (prior loader),
                      #   reporting, story_plots (six acts), story_page (STORY.md), cli,
                      #   anchors (provenance registry), sources (who stated each value),
-                     #   serialization (--json core), input_schema
+                     #   serialization (--json core), input_schema, run (the run behind
+                     #   --json), connector + connector_work (the remote MCP server),
+                     #   answer_flow.md (the answer rules the connector serves)
 examples/            # Scenario YAMLs + ordered walkthrough (examples/README.md)
 tests/               # pytest suite (fixtures/ holds the golden ScenarioPrior)
 docs/
   story/             # Living showcase: six-act PNGs + STORY.md + report.txt
   specs/ plans/ reference/ research/ archive/
 demoflow/            # Self-contained uv project — the upstream demand-model pipeline
+Dockerfile           # The connector as a container: the built wheel with the connector extra
 ```
 
 ## Going deeper
