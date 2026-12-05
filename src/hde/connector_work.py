@@ -40,17 +40,21 @@ class Limits:
     break-even bracket.
 
     Set so a call at every cap at once finishes well inside the 30 s run
-    limit (measured 2026-12-05, a 32-core machine, the mortgage example with
-    uncertainty on, at 10,000 paths over 40 years): the base run about 1.2 s,
-    each sweep point about 1.2 s (a full Monte Carlo each), each crash-panel
-    cell about 1.5 s, the three break-evens about 0.05 s even across the
-    sweep; all at once, through the worker, 13.1-13.4 s. num_sims stays at
-    the engine's default, so a config that omits it is never refused."""
+    limit (measured 2026-12-05 on a 32-core machine, uncertainty on, 10,000
+    paths over 40 years). Each run costs about the same: 1.2-1.5 s for two
+    options, 2.4-2.7 s for three. A sweep point is one more run; the first
+    crash cell about two (it brings its no-crash reference), each further
+    cell one; the three break-evens about 0.05 s. At every cap at once the
+    heaviest example shapes took 13.3-13.7 s (three options, sweep and crash
+    cell; break-even needs exactly two options) and 8.8-9.0 s (two options,
+    every cap), one call or two at once; at the earlier 5 points and 4 cells
+    they took 24.6 s and 16.2 s. Paths and years stay where they were: 10,000 is the engine's
+    default, so a config that omits it is never refused."""
     num_sims: int = 10_000
     years: int = 40
-    sweep_points: int = 5
+    sweep_points: int = 3
     break_evens: int = 3
-    crash_cells: int = 4
+    crash_cells: int = 1
 
     @classmethod
     def from_mapping(cls, values: Dict[str, Any]) -> "Limits":

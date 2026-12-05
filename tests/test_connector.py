@@ -313,7 +313,7 @@ def test_the_defaults():
     assert s.max_body_bytes == 65536
     assert s.allowed_hosts == ("127.0.0.1:*", "localhost:*", "[::1]:*")
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
-            s.limits.break_evens, s.limits.crash_cells) == (10000, 40, 5, 3, 4)
+            s.limits.break_evens, s.limits.crash_cells) == (10000, 40, 3, 3, 1)
 
 
 def test_every_setting_comes_from_the_environment():
@@ -531,7 +531,7 @@ def test_at_most_the_concurrent_cap_of_runs_at_once():
 
     async def go():
         nonlocal peak
-        tasks = [asyncio.create_task(gate.compare(raw, sweep=["years=5,10,15,20"],
+        tasks = [asyncio.create_task(gate.compare(raw, sweep=["years=5,10,15"],
                                                   break_even=None, crash_panel=None,
                                                   read_back="short")) for _ in range(5)]
         while not all(t.done() for t in tasks):

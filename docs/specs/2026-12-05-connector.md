@@ -62,8 +62,9 @@ A public endpoint takes its config from a stranger's model.
 - **No file reads.** `market_scenario.path` and `renewal_rates.path` open local files. The connector refuses any
   config carrying either key, before the run, with its own message. No demographic prior ships in v0.
 - **Bounded work.** Caps, each refused with a message naming the cap: `simulation.num_sims` ≤ 10,000
-  (the engine's default); `years` ≤ 40; sweep points ≤ 5 in total; at most 3 break-even keys; crash-panel cells ≤ 4
-  (set 2026-12-05 so a call at every cap at once finishes inside the run limit: measured 13.1-13.4 s). The caps bind EVERY
+  (the engine's default); `years` ≤ 40; sweep points ≤ 3 in total; at most 3 break-even keys; crash-panel cells ≤ 1
+  (set 2026-12-05 so a call at every cap at once finishes inside the run limit: the heaviest example shapes measured
+  13.3-13.7 s with three options and 8.8-9.0 s with two, one call or two at once, against 24.6 s and 16.2 s at 5 points and 4 cells). The caps bind EVERY
   run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
   point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. At most 2 runs at
   once, with two budgets each refused for its own cause: the wait for a slot (30 s, refused as busy) and the run

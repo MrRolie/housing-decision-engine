@@ -125,9 +125,9 @@ def test_years_cap():
 
 def test_sweep_points_cap_counts_every_sweep():
     raw = _raw()
-    assert _caps(raw, sweeps=["rent.monthly_rent=1000:3000:3", "discount_rate=0.02,0.04"]) is None
-    refusal = _caps(raw, sweeps=["rent.monthly_rent=1000:3000:4", "discount_rate=0.02,0.04"])
-    assert refusal is not None and "5 in total" in refusal and "6 points" in refusal
+    assert _caps(raw, sweeps=["rent.monthly_rent=1000:3000:2", "discount_rate=0.02"]) is None
+    refusal = _caps(raw, sweeps=["rent.monthly_rent=1000:3000:3", "discount_rate=0.02"])
+    assert refusal is not None and "3 in total" in refusal and "4 points" in refusal
 
 
 def test_a_huge_range_sweep_is_refused_before_it_is_expanded(monkeypatch):
@@ -149,13 +149,13 @@ def test_break_even_keys_cap():
 
 def test_crash_panel_cells_cap():
     raw = _raw()
-    # 2 drops x 2 years x 1 recovery = 4 cells
-    at_cap = "drop=0.1,0.2;year=1,2;recovery=permanent"
+    # 1 drop x 1 year x 1 recovery = 1 cell
+    at_cap = "drop=0.2;year=3;recovery=permanent"
     assert _caps(raw, crash_panel=at_cap) is None
     over = "drop=0.1,0.2;year=1,2,3;recovery=permanent"  # 6
     refusal = _caps(raw, crash_panel=over)
-    assert refusal is not None and "cap here is 4" in refusal and "6 cells" in refusal
-    over_by_one = "drop=0.1;year=1,2,3,4,5;recovery=permanent"  # 5
+    assert refusal is not None and "cap here is 1" in refusal and "6 cells" in refusal
+    over_by_one = "drop=0.2;year=1,2;recovery=permanent"  # 2
     assert _caps(raw, crash_panel=over_by_one) is not None
 
 
