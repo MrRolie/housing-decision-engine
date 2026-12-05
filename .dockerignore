@@ -1,0 +1,8 @@
+# An allowlist: nothing enters the build context except what the wheel build needs.
+*
+!src/
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+**/__pycache__
