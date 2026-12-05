@@ -88,7 +88,8 @@ sign-in, three read-only tools:
   `--print-schema` whole on request
 - `housing_source` — one record of `--print-anchors`, by name
 
-`--story`, `--plots` and `--decompose` are not exposed. The `hde` skill does not reach a chat
+Not every CLI flag has a counterpart: `--story` and `--plots`, which write files, are among
+those left out. The `hde` skill does not reach a chat
 client, so the answer rules travel with the server, from one file
 ([src/hde/answer_flow.md](src/hde/answer_flow.md)): in its instructions, in the
 `housing_compare` description, and at the head of the input contract and of every comparison
