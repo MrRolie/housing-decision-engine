@@ -432,15 +432,27 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
 
     # Real mode never deflates `mortgage_rate` (a contract rate) and prices its
     # payment as a constant in REAL dollars; the lender's payment is fixed in
-    # dollars and falls in real terms as prices rise, so every real-mode run
-    # with a mortgage overstates what it costs. Measured 2026-12-04 on a $650k
-    # house over 10 years: rent by $63,848 in nominal mode, rent by $159,580
-    # in real mode, and no line said why — the only warning here fired with an
-    # `income` block. One line per financed option, income or not; with an
-    # income the affordability clause rides the same line rather than a second
-    # one (round-three evaluation 2026-09-02: trial runs read 27.9% / 30.2%
-    # against a 32% threshold where the cash ratio was 33.2% / 35.8%).
+    # dollars, so its real value moves whenever prices do. Measured 2026-12-04
+    # on a $650k house over 10 years: rent by $63,848 in nominal mode, rent by
+    # $159,580 in real mode, and no line said why — the only warning here fired
+    # with an `income` block. One line per financed option, income or not; with
+    # an income the affordability clause rides the same line rather than a
+    # second one (round-three evaluation 2026-09-02: trial runs read 27.9% /
+    # 30.2% against a 32% threshold where the cash ratio was 33.2% / 35.8%).
+    #
+    # What the line may claim follows the sign of inflation_rate (measured
+    # 2026-12-05, financed condo against an all-cash house, no rent): at 2.1%
+    # the real run prices the condo $63,278 above the nominal one, at -1% it
+    # prices it $35,036 below, at 0% the two agree to the cent. Each line names
+    # its own option's error only: with no rent, or the other option financed
+    # too, "toward renting" was false. With one option priced there is no
+    # verdict to lean, and at 0% there is no error to name — the run then
+    # assumes prices never rise, which is wrong only if the other rates are net
+    # of inflation; nominal mode alone moves nothing there, so the remedy also
+    # states the inflation (and, as quoted, declares the figures real so a
+    # stated inflation does not deflate them a second time).
     if econ.mode == "real":
+        compared = sum(o is not None for o in (spec.condo, spec.house, spec.rent)) > 1
         for name, opt in (("condo", spec.condo), ("house", spec.house)):
             if opt is None or getattr(opt, "all_cash", False) or opt.mortgage_rate is None:
                 continue
@@ -456,18 +468,27 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             # mortgage (2026-09-21).
             steps = renewals_priced_inside(opt, spec.simulation.years)
             shown = opt.mortgage_rate if opt.mortgage_rate_quoted is None else opt.mortgage_rate_quoted
-            line = (
-                f"{name}: mortgage_rate {shown:.2%} as quoted is a contract rate and "
-                f"the lender's payment is fixed in dollars{' for each term' if steps else ''}, "
-                f"but this real-mode run holds the payment level in real dollars — it prices "
-                f"the payment as if it rose with inflation, so the mortgage cost is overstated, "
-                f"which biases the verdict toward renting; run mode: nominal with the quoted rate"
-            )
-            # At zero inflation the two modes price the same margin (measured
-            # 2026-12-05), so the mode alone moves nothing: ask for the rate.
+            line = (f"{name}: mortgage_rate {shown:.2%} as quoted is a contract rate and "
+                    f"the lender's payment is fixed in dollars{' for each term' if steps else ''}")
             if econ.inflation_rate == 0:
-                line += (" and an inflation_rate — inflation_rate is 0.0% here, so neither "
-                         "mode prices the payment's fall in real terms")
+                declare = "" if spec.rates == "real" else "declare rates: real, "
+                line += (
+                    f"; at inflation_rate 0.0% this real-mode run prices that payment as if "
+                    f"prices never rise — if the other rates are net of inflation, {declare}"
+                    f"set inflation_rate and run mode: nominal with the quoted rate"
+                )
+            else:
+                if econ.inflation_rate > 0:
+                    moves, error, lean = "rose with inflation", "overstated", "against"
+                else:
+                    moves = f"fell with prices (inflation_rate {econ.inflation_rate:.1%})"
+                    error, lean = "understated", "toward"
+                line += (
+                    f", but this real-mode run holds the payment level in real dollars — it "
+                    f"prices the payment as if it {moves}, so the {name}'s mortgage cost is "
+                    f"{error}{f', which biases the verdict {lean} the {name}' if compared else ''}; "
+                    f"run mode: nominal with the quoted rate"
+                )
             if spec.income is not None:
                 pay = mortgage_payment(loan, opt.mortgage_rate, opt.mortgage_term_years)
                 quoted_payment = "the year-1 payment" if steps else "the level payment"
