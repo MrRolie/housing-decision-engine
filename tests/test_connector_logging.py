@@ -129,9 +129,11 @@ def test_a_crashing_worker_and_a_raising_tool_leave_no_value_in_the_log(monkeypa
     """In process, with every logger opened to DEBUG: the worker writes the
     sentinel to its stderr and stdout and dies, and the handler's own
     exception path carries the sentinel in its message."""
+    root = logging.getLogger()
+    kept_handlers, kept_level = list(root.handlers), root.level
     stream = StringIO()
     handler = connector.configure_logging(stream)
-    logging.getLogger().setLevel(logging.DEBUG)
+    root.setLevel(logging.DEBUG)
     try:
         monkeypatch.setattr(connector, "WORKER_ARGV", (
             sys.executable, "-c",
@@ -158,4 +160,7 @@ def test_a_crashing_worker_and_a_raising_tool_leave_no_value_in_the_log(monkeypa
         assert "withheld" in text
         assert WORD not in text
     finally:
-        logging.getLogger().removeHandler(handler)
+        root.removeHandler(handler)
+        for kept in kept_handlers:
+            root.addHandler(kept)
+        root.setLevel(kept_level)

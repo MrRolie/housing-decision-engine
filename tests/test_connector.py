@@ -371,7 +371,7 @@ def test_at_most_the_concurrent_cap_of_runs_at_once():
             await asyncio.sleep(0.02)
         return [t.result() for t in tasks]
     results = asyncio.run(go())
-    assert all(not is_error for is_error, _ in results)
+    assert all(not r.is_error for r in results)
     assert 1 <= peak <= 2
 
 
@@ -388,9 +388,10 @@ def test_a_call_that_waits_past_its_limit_for_a_slot_is_refused():
                                     read_back="short")
         await first
         return second
-    is_error, text = asyncio.run(go())
-    assert is_error
-    assert "1 s" in text or "1.0 s" in text
+    reply = asyncio.run(go())
+    assert reply.is_error
+    assert reply.outcome in ("busy", "timeout")
+    assert "1 s limit" in reply.text
 
 
 def test_a_worker_that_dies_is_an_error_without_its_output(monkeypatch):
@@ -400,10 +401,10 @@ def test_a_worker_that_dies_is_an_error_without_its_output(monkeypatch):
         f"import sys; sys.stdin.read(); sys.stderr.write('{sentinel}'); "
         f"sys.stdout.write('{sentinel}'); sys.exit(3)"))
     gate = connector.Gate(_settings())
-    is_error, text = asyncio.run(gate.compare(_raw(), sweep=None, break_even=None,
-                                              crash_panel=None, read_back="short"))
-    assert is_error
-    assert sentinel not in text
+    reply = asyncio.run(gate.compare(_raw(), sweep=None, break_even=None,
+                                     crash_panel=None, read_back="short"))
+    assert reply.is_error and reply.outcome == "error"
+    assert sentinel not in reply.text
 
 
 # --- HTTP: body size and Host header -------------------------------------------------
@@ -448,12 +449,17 @@ HEADERS = {"accept": "application/json, text/event-stream"}
 
 def test_a_body_over_the_cap_is_refused(http_server):
     url = http_server(_settings())
-    small = _rpc("housing_source", {"key": "rent.investment_return_rate"})
-    padding = 65536 - len(json.dumps(small)) + 1
-    big = _rpc("housing_source", {"key": "rent.investment_return_rate" + " " * padding})
+
+    def body_of(size):
+        bare = json.dumps(_rpc("housing_source", {"key": "rent.investment_return_rate"}))
+        body = bare.replace('return_rate"', 'return_rate' + " " * (size - len(bare)) + '"')
+        assert len(body.encode()) == size
+        return body.encode()
+
+    headers = {**HEADERS, "content-type": "application/json"}
     with httpx2.Client() as h:
-        assert h.post(url, json=small, headers=HEADERS).status_code == 200
-        assert h.post(url, json=big, headers=HEADERS).status_code == 413
+        assert h.post(url, content=body_of(65536), headers=headers).status_code == 200
+        assert h.post(url, content=body_of(65537), headers=headers).status_code == 413
 
 
 def test_a_foreign_host_header_is_refused(http_server):

@@ -243,7 +243,7 @@ def handle(payload: Dict[str, Any]) -> Dict[str, Any]:
     class alone, since a message can quote the request."""
     try:
         if payload.get("op") != "compare":
-            return {"is_error": True, "text": f"{REFUSED} unknown operation."}
+            return {"is_error": True, "outcome": "refused", "text": f"{REFUSED} unknown operation."}
         is_error, text = compare(
             payload.get("config"),
             today=datetime.date.fromisoformat(payload["today"]),
@@ -253,9 +253,9 @@ def handle(payload: Dict[str, Any]) -> Dict[str, Any]:
             read_back=payload.get("read_back") or "short",
             limits=Limits.from_mapping(payload.get("limits") or {}),
         )
-        return {"is_error": is_error, "text": text}
+        return {"is_error": is_error, "outcome": "refused" if is_error else "ok", "text": text}
     except Exception as e:  # noqa: BLE001 - the class is all that leaves
-        return {"is_error": True,
+        return {"is_error": True, "outcome": "error",
                 "text": f"The engine failed on this input ({type(e).__name__}); nothing "
                         f"was computed."}
 
