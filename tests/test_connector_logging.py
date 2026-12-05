@@ -51,7 +51,9 @@ def served(tmp_path):
     port = _free_port()
     log = tmp_path / "server.log"
     env = {**os.environ, "HDE_CONNECTOR_PORT": str(port),
-           "HDE_CONNECTOR_TIMEOUT_SECONDS": "5"}
+           "HDE_CONNECTOR_TIMEOUT_SECONDS": "5",
+           # the over-limit call is a heavy run, which the default caps refuse
+           "HDE_CONNECTOR_MAX_SIMS": "20000", "HDE_CONNECTOR_MAX_SWEEP_POINTS": "25"}
     env.pop("HDE_CONNECTOR_HOST", None)
     with open(log, "wb") as sink:
         proc = subprocess.Popen(_entry_point(), stdout=sink, stderr=subprocess.STDOUT, env=env)

@@ -495,6 +495,9 @@ def configure_logging(stream: Any = None) -> logging.Handler:
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     root.addHandler(handler)
     root.setLevel(logging.INFO)
+    # Off, then on: a second call re-routes warnings rather than finding the
+    # first call's routing in place and doing nothing.
+    logging.captureWarnings(False)
     logging.captureWarnings(True)
     return handler
 

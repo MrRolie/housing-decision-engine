@@ -203,7 +203,7 @@ def test_the_defaults():
     assert s.max_body_bytes == 65536
     assert s.allowed_hosts == ("127.0.0.1:*", "localhost:*", "[::1]:*")
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
-            s.limits.break_evens, s.limits.crash_cells) == (20000, 40, 25, 3, 24)
+            s.limits.break_evens, s.limits.crash_cells) == (10000, 40, 5, 3, 4)
 
 
 def test_every_setting_comes_from_the_environment():
@@ -338,6 +338,12 @@ def _worker_children():
     return found
 
 
+def _roomy(**kw):
+    """Settings whose caps admit the heavy config: these tests are about
+    stopping a run, not about the caps, which refuse it by default."""
+    return _settings(**kw).replace_limits(num_sims=20000, sweep_points=25)
+
+
 def _heavy_config():
     """Inside every cap and far past any test's limit: the mortgage example
     has uncertainty on, so each of the 25 sweep points prices the full Monte
@@ -351,7 +357,7 @@ def _heavy_config():
 @pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
 def test_a_run_past_the_time_limit_is_stopped_and_refused():
     raw, sweeps = _heavy_config()
-    server = connector.build_server(_settings(timeout_seconds=1.5))
+    server = connector.build_server(_roomy(timeout_seconds=1.5))
     seen = {}
 
     async def go():
@@ -382,7 +388,7 @@ def test_a_run_past_the_time_limit_is_stopped_and_refused():
 @pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
 def test_a_cancelled_call_stops_its_worker():
     raw, sweeps = _heavy_config()
-    settings = _settings(timeout_seconds=30)
+    settings = _roomy(timeout_seconds=30)
     gate = connector.Gate(settings)
     seen = {}
 
@@ -430,7 +436,7 @@ def test_at_most_the_concurrent_cap_of_runs_at_once():
 def test_a_call_that_waits_past_the_queue_limit_is_refused_as_busy():
     """The wait for a slot has its own limit, and its refusal names its cause:
     the server is busy. It never claims the run overran."""
-    settings = _settings(max_concurrent=1, queue_seconds=0.5, timeout_seconds=30)
+    settings = _roomy(max_concurrent=1, queue_seconds=0.5, timeout_seconds=30)
     gate = connector.Gate(settings)
     raw, sweeps = _heavy_config()
 
@@ -452,7 +458,7 @@ def test_a_call_that_waits_past_the_queue_limit_is_refused_as_busy():
 
 
 def test_a_run_that_overruns_is_refused_as_an_overrun():
-    settings = _settings(queue_seconds=30, timeout_seconds=1.5)
+    settings = _roomy(queue_seconds=30, timeout_seconds=1.5)
     raw, sweeps = _heavy_config()
     reply = asyncio.run(connector.Gate(settings).compare(
         raw, sweep=sweeps, break_even=None, crash_panel=None, read_back="short"))
@@ -580,7 +586,7 @@ def test_get_on_the_endpoint_is_405(http_server):
 def test_a_client_that_disconnects_stops_its_worker(http_server):
     """Over HTTP: the client gives up mid-run and closes the connection; the
     worker is stopped, not left to run out its limit."""
-    url = http_server(_settings(timeout_seconds=60))
+    url = http_server(_roomy(timeout_seconds=60))
     raw, sweeps = _heavy_config()
     body = _rpc("housing_compare", {"config": raw, "sweep": sweeps})
     seen = {}

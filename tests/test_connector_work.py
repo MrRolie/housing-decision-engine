@@ -107,11 +107,11 @@ def _caps(raw, **kw):
 
 def test_num_sims_cap():
     raw = _raw()
-    raw["simulation"]["num_sims"] = 20000
+    raw["simulation"]["num_sims"] = 10000
     assert _caps(raw) is None
-    raw["simulation"]["num_sims"] = 20001
+    raw["simulation"]["num_sims"] = 10001
     refusal = _caps(raw)
-    assert refusal is not None and "simulation.num_sims" in refusal and "20,000" in refusal
+    assert refusal is not None and "simulation.num_sims" in refusal and "10,000" in refusal
 
 
 def test_years_cap():
@@ -125,9 +125,9 @@ def test_years_cap():
 
 def test_sweep_points_cap_counts_every_sweep():
     raw = _raw()
-    assert _caps(raw, sweeps=["rent.monthly_rent=1000:3000:20", "discount_rate=0.02:0.04:5"]) is None
-    refusal = _caps(raw, sweeps=["rent.monthly_rent=1000:3000:21", "discount_rate=0.02:0.04:5"])
-    assert refusal is not None and "25" in refusal and "26" in refusal
+    assert _caps(raw, sweeps=["rent.monthly_rent=1000:3000:3", "discount_rate=0.02,0.04"]) is None
+    refusal = _caps(raw, sweeps=["rent.monthly_rent=1000:3000:4", "discount_rate=0.02,0.04"])
+    assert refusal is not None and "5 in total" in refusal and "6 points" in refusal
 
 
 def test_a_huge_range_sweep_is_refused_before_it_is_expanded(monkeypatch):
@@ -149,13 +149,13 @@ def test_break_even_keys_cap():
 
 def test_crash_panel_cells_cap():
     raw = _raw()
-    # 2 drops x 3 years x 4 recoveries = 24 cells
-    at_cap = "drop=0.1,0.2;year=1,2,3;recovery=permanent,full:2,full:3,full:4"
+    # 2 drops x 2 years x 1 recovery = 4 cells
+    at_cap = "drop=0.1,0.2;year=1,2;recovery=permanent"
     assert _caps(raw, crash_panel=at_cap) is None
-    over = "drop=0.1,0.2,0.3;year=1,2,3;recovery=permanent,full:2,full:3"  # 27
+    over = "drop=0.1,0.2;year=1,2,3;recovery=permanent"  # 6
     refusal = _caps(raw, crash_panel=over)
-    assert refusal is not None and "24" in refusal and "27" in refusal
-    over_by_one = "drop=0.1;year=1,2,3,4,5;recovery=permanent,full:2,full:3,full:4,full:5"  # 25
+    assert refusal is not None and "cap here is 4" in refusal and "6 cells" in refusal
+    over_by_one = "drop=0.1;year=1,2,3,4,5;recovery=permanent"  # 5
     assert _caps(raw, crash_panel=over_by_one) is not None
 
 
@@ -165,7 +165,8 @@ def test_a_sweep_point_over_a_cap_is_refused():
     refusal = _caps(raw, sweeps=["years=5,80"])
     assert refusal is not None and "80" in refusal
     assert _caps(raw, sweeps=["years=5,40"]) is None
-    assert _caps(raw, sweeps=["simulation.num_sims=100,20001"]) is not None
+    assert _caps(raw, sweeps=["simulation.num_sims=100,10000"]) is None
+    assert _caps(raw, sweeps=["simulation.num_sims=100,10001"]) is not None
 
 
 def test_a_break_even_bracket_past_a_cap_is_refused():

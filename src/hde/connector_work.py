@@ -35,12 +35,20 @@ REFUSED = "Refused by this connector:"
 class Limits:
     """The work one call may ask for. Each binds every run the call makes,
     read after defaults: the base config, every sweep point, both ends of a
-    break-even bracket."""
-    num_sims: int = 20_000
+    break-even bracket.
+
+    Set so a call at every cap at once finishes well inside the 30 s run
+    limit (measured 2026-12-05, a 32-core machine, the mortgage example with
+    uncertainty on, at 10,000 paths over 40 years): the base run about 1.2 s,
+    each sweep point about 1.2 s (a full Monte Carlo each), each crash-panel
+    cell about 1.5 s, the three break-evens about 0.05 s even across the
+    sweep; all at once, through the worker, 13.1-13.4 s. num_sims stays at
+    the engine's default, so a config that omits it is never refused."""
+    num_sims: int = 10_000
     years: int = 40
-    sweep_points: int = 25
+    sweep_points: int = 5
     break_evens: int = 3
-    crash_cells: int = 24
+    crash_cells: int = 4
 
     @classmethod
     def from_mapping(cls, values: Dict[str, Any]) -> "Limits":
