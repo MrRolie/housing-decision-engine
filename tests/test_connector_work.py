@@ -158,13 +158,14 @@ def test_caps_read_after_defaults():
     """A config that omits num_sims gets the engine default, which is under the
     cap, and runs at it."""
     raw = _raw(FTB)
-    raw.get("simulation", {}).pop("num_sims", None)
+    raw["simulation"].pop("num_sims")
+    raw.get("sources", {}).pop("simulation.num_sims", None)
     assert _caps(raw) is None
     is_error, text = work.compare(raw, today=TODAY)
-    assert not is_error
+    assert not is_error, text
     doc = json.loads(_document_of(text))
     assert doc["monte_carlo"] is not None
-    assert doc == run_document(_raw(FTB) | {"simulation": raw.get("simulation", {})}, today=TODAY)
+    assert doc == run_document(copy.deepcopy(raw), today=TODAY)
 
 
 def test_a_cap_refusal_happens_before_the_run(monkeypatch):
