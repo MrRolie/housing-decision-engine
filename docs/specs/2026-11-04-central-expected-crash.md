@@ -2,7 +2,7 @@
 
 **Status:** decided, including the rent reset of §4. Measured against main at 08a017b.
 **Lineage:** `docs/specs/2026-10-03-crash-stress-panel.md` (the multiplier, the worked households);
-`docs/BOARD.md`, the finding that `compute_deterministic` ignores `price_shock`.
+the finding that `compute_deterministic` ignores `price_shock`.
 
 "Prototype" below means an exploratory script that wrapped `_compute_condo_option`,
 `_compute_house_option` and the two per-path simulators in-process and left the engine unedited. Its
@@ -429,7 +429,7 @@ The hazard config is P2 plus `condo.price_shock` at hazard 0.05, severity 0.2 (c
 | `unpriced.py:186` (qualifying-rate stress) | unchanged: it reads ratios |
 | `--crash-panel` | refuses a positive hazard as today (`hazard_wired`) |
 | `appreciation_year1`, P2-5 | $9,450 → $4,855 |
-| `_cumulative_cost_curves` (`story_plots.py:246-247`, `:302`) | a second home for the value path: under the prototype the showcase's curve ends at condo $518,779 against central $549,363, and house $514,644 against $542,237. M passes through it, so `tests/test_story_plots.py:173-181` holds as written. The plot's end equals the central line only with no `tax:` block: the curves omit the tax drag and the HBP charge, on main too (`docs/BOARD.md`). Its `paid` curves are present values, so a house's maintenance carries M there as well |
+| `_cumulative_cost_curves` (`story_plots.py:246-247`, `:302`) | a second home for the value path: under the prototype the showcase's curve ends at condo $518,779 against central $549,363, and house $514,644 against $542,237. M passes through it, so `tests/test_story_plots.py:173-181` holds as written. The plot's end equals the central line only with no `tax:` block: the curves omit the tax drag and the HBP charge, on main too. Its `paid` curves are present values, so a house's maintenance carries M there as well |
 | `story_plots.py:393, :415, :473`, `story_page.py` | read `compute_deterministic`; the showcase's story headline and rent crossing change as §3 says |
 | `story_plots.py:866`, act 4's `your assumption` line | no-crash value path with no prior. Its label must say it is before the expected loss when the option has a hazard. Checked in the rendered plot. The prior branch's `after one typical crash` is conditional and stays true |
 | `break_even.py:1509`, `monte_carlo` per-path `_financing_pv` | not reached: `_financing_at_zero_value` is bit-identical with and without the hazard on P2-5, and the paths price their own value |
@@ -468,8 +468,7 @@ story is regenerated. `README.md`'s, `PROMPTS.md`'s and `examples/README.md`'s c
 `.claude/skills/hde/references/gates.md:153` gain the label's consequence: under the default lognormal
 model, for this channel's own spread, a run's H-year spread of log value is the figure × √H, so size it from
 history as sd(H-year change)/√H rather than from a one-year sd. Under `shock_model: normal` the multiplier is
-1 + vol·z, so the √H does not hold as stated. That board finding is then deleted, and the central-line finding
-at `docs/BOARD.md:459` becomes a landed line.
+1 + vol·z, so the √H does not hold as stated.
 
 ### 5.4 Tests and goldens that move
 
