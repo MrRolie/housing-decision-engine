@@ -164,3 +164,86 @@ def test_a_crashing_worker_and_a_raising_tool_leave_no_value_in_the_log(monkeypa
         for kept in kept_handlers:
             root.addHandler(kept)
         root.setLevel(kept_level)
+
+
+def _launch(tmp_path, worker_code, port):
+    """The real server process, with its worker swapped for `worker_code`:
+    whatever the worker writes to its stderr must not reach the server's."""
+    launcher = tmp_path / "launch.py"
+    launcher.write_text(
+        "import sys\n"
+        "import hde.connector as c\n"
+        f"c.WORKER_ARGV = (sys.executable, '-c', {worker_code!r})\n"
+        "c.main()\n", encoding="utf-8")
+    env = {**os.environ, "HDE_CONNECTOR_PORT": str(port)}
+    env.pop("HDE_CONNECTOR_HOST", None)
+    return subprocess.Popen([sys.executable, str(launcher)], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, env=env)
+
+
+def _wait_for(port):
+    for _ in range(400):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                return
+        except OSError:
+            time.sleep(0.05)
+
+
+def test_the_workers_stderr_never_reaches_the_servers(tmp_path):
+    port = _free_port()
+    worker = ("import sys; sys.stdin.read(); "
+              f"sys.stderr.write('{WORD} on the worker stderr'); sys.stderr.flush(); "
+              "sys.stdout.write('{\"is_error\": false, \"outcome\": \"ok\", \"text\": \"x\"}')")
+    proc = _launch(tmp_path, worker, port)
+    try:
+        _wait_for(port)
+        with httpx2.Client(timeout=30) as h:
+            r = h.post(f"http://127.0.0.1:{port}/mcp",
+                       json=_rpc("housing_compare", {"config": {"years": 1}}), headers=HEADERS)
+        assert r.json()["result"]["isError"] is False
+    finally:
+        proc.terminate()
+        out, err = proc.communicate(timeout=10)
+    text = (out + err).decode("utf-8", errors="replace")
+    assert "tool=housing_compare outcome=ok" in text  # the capture works
+    assert WORD not in text
+
+
+def test_the_real_workers_warnings_never_reach_the_servers_stderr(served):
+    """A config numpy warns on (an infinite rent) through the real worker."""
+    url, log = served
+    raw = yaml.safe_load((REPO / "examples/mortgage_house_vs_rent.yaml").read_text())
+    raw["rent"]["monthly_rent"] = float("inf")
+    with httpx2.Client(timeout=60) as h:
+        r = h.post(url, content=json.dumps(_rpc("housing_compare", {"config": raw}),
+                                           allow_nan=True).encode(),
+                   headers={**HEADERS, "content-type": "application/json"})
+    assert r.status_code == 200
+    time.sleep(0.3)
+    text = log.read_text(encoding="utf-8", errors="replace")
+    assert "tool=housing_compare outcome=" in text
+    assert "Warning" not in text and "invalid value" not in text
+
+
+def test_a_warning_in_the_server_is_withheld():
+    """A warning raised in the server process goes through logging and is
+    withheld like any foreign record, never printed with its message."""
+    import warnings
+    root = logging.getLogger()
+    kept_handlers, kept_level = list(root.handlers), root.level
+    stream = StringIO()
+    handler = connector.configure_logging(stream)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")
+            warnings.warn(f"{WORD} in a warning", RuntimeWarning)
+        text = stream.getvalue()
+        assert "withheld" in text and "py.warnings" in text
+        assert WORD not in text
+    finally:
+        logging.captureWarnings(False)
+        root.removeHandler(handler)
+        for kept in kept_handlers:
+            root.addHandler(kept)
+        root.setLevel(kept_level)

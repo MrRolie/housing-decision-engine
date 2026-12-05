@@ -304,6 +304,16 @@ def test_the_comparison_budget_is_its_own():
     assert "1 comparisons a minute" in _text(second)
 
 
+def test_the_rate_window_is_a_full_minute():
+    clock = _Clock()
+    limiter = connector.RateLimit(2, clock=clock)
+    assert limiter.allow() and limiter.allow()
+    clock.now += 59.9
+    assert not limiter.allow()
+    clock.now += 0.2
+    assert limiter.allow()
+
+
 def test_the_default_rate_limit_is_sixty_a_minute():
     limiter = connector.RateLimit(60, clock=_Clock())
     assert all(limiter.allow() for _ in range(60))

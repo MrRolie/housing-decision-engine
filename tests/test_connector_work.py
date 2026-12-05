@@ -73,6 +73,26 @@ def test_no_other_key_is_refused_as_a_path(rel):
     assert work.path_key_refusal(_raw(rel)) is None
 
 
+def _every_schema_key():
+    from hde.input_schema import input_schema
+    for section, block in input_schema().items():
+        for key in block:
+            yield ("" if section == "top_level" else section), key
+
+
+_NOT_PATH = [sk for sk in _every_schema_key() if sk[1] != "path"]
+
+
+@pytest.mark.parametrize("section,key", _NOT_PATH,
+                         ids=[f"{s or 'top_level'}.{k}" for s, k in _NOT_PATH])
+def test_no_schema_key_but_path_is_refused_as_a_path(section, key):
+    """Every key the input contract lists, at its own place and at the top
+    level, passes the refusal: widening it to any key but 'path' turns red."""
+    assert work.path_key_refusal({key: 1}) is None
+    if section:
+        assert work.path_key_refusal({section: {key: 1}}) is None
+
+
 def test_the_one_example_with_a_file_key_is_refused():
     assert work.path_key_refusal(_raw("examples/showcase_demographic_prior.yaml")) is not None
 
