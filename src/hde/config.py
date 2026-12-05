@@ -430,32 +430,49 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             f"{ANCHORS['simulation.discount_rate'].value:.1%} real)"
         )
 
-    # Real mode prices the mortgage as a level payment at the REAL rate; the
-    # lender collects the payment at the quoted NOMINAL rate, which is higher.
-    # Round-three evaluation 2026-09-02: two trial runs reported 27.9% / 30.2%
-    # against a 32% threshold where the cash ratio was 33.2% / 35.8%.
-    if econ.mode == "real" and spec.income is not None:
+    # Real mode never deflates `mortgage_rate` (a contract rate) and prices its
+    # payment as a constant in REAL dollars; the lender's payment is fixed in
+    # dollars and falls in real terms as prices rise, so every real-mode run
+    # with a mortgage overstates what it costs. Measured 2026-12-04 on a $650k
+    # house over 10 years: rent by $63,848 in nominal mode, rent by $159,580
+    # in real mode, and no line said why — the only warning here fired with an
+    # `income` block. One line per financed option, income or not; with an
+    # income the affordability clause rides the same line rather than a second
+    # one (round-three evaluation 2026-09-02: trial runs read 27.9% / 30.2%
+    # against a 32% threshold where the cash ratio was 33.2% / 35.8%).
+    if econ.mode == "real":
         for name, opt in (("condo", spec.condo), ("house", spec.house)):
             if opt is None or getattr(opt, "all_cash", False) or opt.mortgage_rate is None:
                 continue
             if opt.down_payment is None or opt.mortgage_term_years is None:
                 continue
             loan = opt.initial_value - opt.down_payment + opt.financed_purchase_costs
-            pay = mortgage_payment(loan, opt.mortgage_rate, opt.mortgage_term_years)
+            if loan <= 0:
+                continue
             # With a renewal PRICED inside the horizon the payment steps, so
             # "the level payment" would name a figure the run does not hold: it
-            # is the year-1 one. A ladder the horizon never reaches holds one
-            # payment like any single-rate mortgage (2026-09-21).
-            quoted_payment = ("the year-1 payment"
-                              if renewals_priced_inside(opt, spec.simulation.years)
-                              else "the level payment")
-            warns.append(
-                f"affordability: {name} ratios use {quoted_payment} at the REAL mortgage_rate "
-                f"{opt.mortgage_rate:.2%} (${pay:,.0f}/yr); the lender collects the payment at the "
-                f"quoted NOMINAL rate — higher whenever the rate entered here is a real rate — and can "
-                f"breach the threshold where this does not; run mode: nominal with the quoted rate "
-                f"(effective annual) for the cash GDS/TDS ratio"
+            # is the year-1 one, and the payment is fixed per term. A ladder
+            # the horizon never reaches holds one payment like any single-rate
+            # mortgage (2026-09-21).
+            steps = renewals_priced_inside(opt, spec.simulation.years)
+            shown = opt.mortgage_rate if opt.mortgage_rate_quoted is None else opt.mortgage_rate_quoted
+            line = (
+                f"{name}: mortgage_rate {shown:.2%} as quoted is a contract rate and "
+                f"the lender's payment is fixed in dollars{' for each term' if steps else ''}, "
+                f"but this real-mode run holds the payment level in real dollars — it prices "
+                f"the payment as if it rose with inflation, so the mortgage cost is overstated, "
+                f"which biases the verdict toward renting; run mode: nominal with the quoted rate"
             )
+            if spec.income is not None:
+                pay = mortgage_payment(loan, opt.mortgage_rate, opt.mortgage_term_years)
+                quoted_payment = "the year-1 payment" if steps else "the level payment"
+                line += (
+                    f" · affordability: the ratios use {quoted_payment} (${pay:,.0f}/yr) at "
+                    f"that rate, and a rate entered as a real rate understates the payment the "
+                    f"lender collects and can hide a breach of the threshold; mode: nominal "
+                    f"gives the cash GDS/TDS ratio"
+                )
+            warns.append(line)
 
     if spec.rent is not None and "rent.rent_escalation_rate" in spec.defaults_applied:
         warns.append(

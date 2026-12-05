@@ -803,11 +803,13 @@ class TestWarnings:
         any single-rate mortgage, and calling it the year-1 payment implies a
         step this run never took (2026-09-21)."""
         stepping = next(w for w in self._warns(self._real_income_cfg(20))
-                        if w.startswith("affordability: house ratios use"))
+                        if "affordability: the ratios use" in w)
         assert "the year-1 payment" in stepping
+        assert "fixed in dollars for each term" in stepping
         level = next(w for w in self._warns(self._real_income_cfg(5))
-                     if w.startswith("affordability: house ratios use"))
+                     if "affordability: the ratios use" in w)
         assert "the level payment" in level
+        assert "fixed in dollars," in level
 
     def test_a_short_amortization_is_not_told_its_rate_resets(self):
         """A 5-year amortization never reaches a renewal on a 5-year term, so

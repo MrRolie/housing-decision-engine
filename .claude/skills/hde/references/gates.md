@@ -65,8 +65,9 @@ conversion never touches in either mode. Omit `discount_rate` for the anchor —
 composes its 3% real default with inflation (5.2%) and echoes it — or type
 the user's own quoted figure; the `mode:` line shows the rate in use either
 way. Why nominal: the lender collects the NOMINAL payment; a real-rate level
-payment understates year-1 cash by about a fifth and hides GDS/TDS breaches
-(the engine warns when a mortgage runs in real mode with an income). `mode:
+payment understates year-1 cash by about a fifth and hides GDS/TDS breaches,
+and a real-mode run holds the payment level in real dollars, overstating the
+mortgage cost (the engine warns whenever a mortgage runs in real mode). `mode:
 real` is for all-cash and rent-only comparisons; `inflation_rate` still
 matters there as the deflator (omitted, the engine applies the 2.1% planning
 figure and echoes it under `defaults applied`). The engine amortizes at an effective

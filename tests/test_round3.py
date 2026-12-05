@@ -9,7 +9,9 @@ reviewers converged on the same engine gaps:
 2. In real mode the affordability ratio uses the level payment at the REAL
    mortgage rate; the lender collects the payment at the quoted NOMINAL rate,
    which is higher (the two trial runs: 27.9% vs 33.2%, 30.2% vs 35.8%
-   against a 32% threshold). The engine now warns instead of staying silent.
+   against a 32% threshold). The engine now warns instead of staying silent
+   (since 2026-12-04 as a clause of the real-mode mortgage line, which fires
+   with or without an income).
 3. When a price shock makes the Monte Carlo MEAN favour the other option, the
    verdict said nothing (Montréal run: deterministic condo −$4.7k, MC mean
    rent −$5.8k). The verdict now carries `mc_mean_best` and says so.
@@ -113,27 +115,40 @@ class TestNominalDiscountDefault:
 
 
 class TestRealModeMortgageAffordabilityWarning:
+    """The affordability clause rides the real-mode mortgage line (2026-12-04):
+    one line per financed option, so a run with an income does not print two
+    lines about the same payment."""
+
+    FRAGMENT = "the lender's payment is fixed in dollars"
+
+    def _hits(self, cfg):
+        return [w for w in coherence_warnings(load_config_dict(cfg)) if self.FRAGMENT in w]
+
     def test_fires_with_income_and_a_mortgage_in_real_mode(self):
-        warns = coherence_warnings(load_config_dict(_base()))
-        hit = [w for w in warns if w.startswith("affordability:") and "NOMINAL" in w]
-        assert len(hit) == 1, warns
-        assert "condo" in hit[0] and "4.00%" in hit[0] and "mode: nominal" in hit[0]
+        hit = self._hits(_base())
+        assert len(hit) == 1, hit
+        assert hit[0].startswith("condo: ") and "4.00%" in hit[0]
+        assert "affordability" in hit[0] and "GDS/TDS" in hit[0] and "mode: nominal" in hit[0]
 
     def test_silent_for_all_cash(self):
         cfg = _base()
         cfg["condo"] = {"initial_value": 400_000, "monthly_fee": 300, "all_cash": True,
                         "value_growth_rate": 0.0, "purchase_costs": 5_000,
                         "other_recurring_costs": cfg["condo"]["other_recurring_costs"]}
-        assert not any("NOMINAL" in w for w in coherence_warnings(load_config_dict(cfg)))
+        assert self._hits(cfg) == []
 
-    def test_silent_without_income(self):
+    def test_fires_without_income_too(self):
+        """This test pinned the SILENCE until 2026-12-04: without an income the
+        real-mode mortgage still overstates the cost, so the line fires — only
+        its affordability clause needs the income."""
         cfg = _base()
         del cfg["income"]
-        assert not any("NOMINAL" in w for w in coherence_warnings(load_config_dict(cfg)))
+        hit = self._hits(cfg)
+        assert len(hit) == 1, hit
+        assert "affordability" not in hit[0]
 
     def test_silent_in_nominal_mode(self):
-        spec = load_config_dict(_base(economic={"mode": "nominal", "inflation_rate": 0.021}))
-        assert not any("NOMINAL" in w for w in coherence_warnings(spec))
+        assert self._hits(_base(economic={"mode": "nominal", "inflation_rate": 0.021})) == []
 
 
 def _det(pvs):
