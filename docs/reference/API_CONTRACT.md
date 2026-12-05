@@ -873,8 +873,9 @@ Everything the CLI uses is exported from `hde`
 `verdict_to_dict`, `assumptions_to_dict`, `anchors_to_dict`, `read_back_lines`
 (`short=True` for the gist shape's block);
 `all_warnings`.
-(The MCP server that once wrapped these was removed 2026-09-01: the CLI plus
-the repo-local skill is the only surface.)
+(The MCP server that once wrapped these was removed 2026-09-01. The connector,
+`hde.connector`, is a second door onto the same run: it renders from `hde.run`
+and wraps none of these on its own.)
 
 ## The `tax:` block (2026-09-05)
 

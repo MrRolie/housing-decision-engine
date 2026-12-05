@@ -6,9 +6,11 @@ Canonical operational rules for this repo. Claude reads this first.
 
 Present value comparison engine for housing decisions: rent vs condo vs house.
 Extends to employment cash flow modeling and real estate market scenario analysis.
-Only surface: the `hde` CLI plus the repo-local skill `.claude/skills/hde/` — `--json`
-for agents, `--print-schema` for the input contract, `--print-anchors` for provenance
-(surface doctrine, `CLAUDE.md`). The MCP server was removed 2026-09-01 (superseded).
+Two doors onto one run (`hde.run`): the `hde` CLI plus the repo-local skill
+`.claude/skills/hde/`, for Claude Code with a shell — `--json` for agents,
+`--print-schema` for the input contract, `--print-anchors` for provenance — and the
+connector (`hde-connector`, a remote MCP server behind the `connector` extra), for a
+person in Claude or ChatGPT with no shell (surface doctrine, `CLAUDE.md`).
 
 ## Scope
 
@@ -25,7 +27,7 @@ and they bind every change.
 1. **Every load-bearing contract lives in this repo's own bytes** — `--print-schema` for
    input, `--print-anchors` for provenance, `--json` for agents, the read-back block for
    the answer, `docs/reference/` for the contract, and the skill at `.claude/skills/hde/`
-   for the flow. Nothing a correct answer depends on may live in a maintainer's memory,
+   for the flow (`src/hde/answer_flow.md` for the connector's, which has no skill). Nothing a correct answer depends on may live in a maintainer's memory,
    notes or habits: none of that exists at use time.
 2. **Stability outranks velocity at the shipped edge.** Users take a tagged release; the
    development tree moves underneath them.
@@ -64,6 +66,10 @@ src/hde/            # Core engine (Python package)
   run.py            # The run pipeline: config mapping → the --json document (run_document);
                     #   RunRefused carries the CLI's exact refusal lines
   cli.py            # CLI entry point (hde)
+  connector.py      # The remote MCP server (hde-connector, `connector` extra): three
+                    #   read-only tools rendering from run.py, the hosted guards
+  connector_work.py # What one connector call runs, in a worker process (no mcp)
+  answer_flow.md    # The answer rules the connector serves (packaged)
 tests/              # pytest suite (fixtures/ holds the golden ScenarioPrior and the
                     #   uncertainty surface: a config wiring every stochastic channel
                     #   at once, with its Monte Carlo block pinned)
@@ -87,7 +93,8 @@ This repo serves TWO consumer layers, and every output surface is designed for b
 2. **A person using Claude as the interface** — anyone deciding their own rent/buy/house
    question in conversation, with their own Claude and their own numbers. The CLI, the
    YAML scenario and the read-back block ARE that surface; the skill is how Claude drives
-   them.
+   them. With no shell (Claude or ChatGPT on the web or a phone), the connector serves
+   the same run, read-back and document.
 
 Binding design constraint: anything emitted by this engine must be **person-readable** —
 a number that cannot be explained to the layer-2 consumer in one paragraph does not ship.
@@ -102,6 +109,9 @@ uv run hde --print-schema                                   # input contract
 uv run hde --print-anchors                                  # provenance registry
 uv run hde --refresh-plan                                   # what expires, what to re-read, where (exit 3 if lapsed)
 uv run hde <config.yaml> [--no-monte-carlo] [--quiet] [--json] [--story DIR]
+
+# The connector (remote MCP, settings from HDE_CONNECTOR_* environment variables)
+uv run --extra connector hde-connector                      # 127.0.0.1:8000/mcp
 
 # Tests
 uv run --extra dev python -m pytest -q
@@ -140,7 +150,7 @@ full-suite invocation.
 
 ## Design history
 
-Design docs and their amendments are in `docs/specs/`. The MCP server was removed 2026-09-01 (superseded by the CLI plus the repo-local skill).
+Design docs and their amendments are in `docs/specs/`. The MCP server was removed 2026-09-01 (superseded by the CLI plus the repo-local skill); a remote one returned 2026-12-05 as the connector, for a consumer with no shell, rendering from `hde.run` rather than assembling a run of its own (`docs/specs/2026-12-05-connector.md`).
 
 ## Do not
 

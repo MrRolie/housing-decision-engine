@@ -36,7 +36,7 @@ check that passes.
 - The input contract: `src/hde/input_schema.py` (`--print-schema`), pinned by
   `tests/test_input_schema.py` (drop-one round trip over every required key).
 - Agent-facing output: `src/hde/serialization.py` — the only serializer; the
-  CLI `--json` renders from it (the MCP server was removed 2026-09-01).
+  CLI `--json` and the connector (`hde.connector`) render from it.
 - The verdict: `models.compute_verdict` — one computation for the story
   headline, the text report and `--json`.
 - The skill: `.claude/skills/hde/SKILL.md` is the hot path (order of

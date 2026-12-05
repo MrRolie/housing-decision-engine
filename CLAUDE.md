@@ -24,11 +24,13 @@ is not a failure of the answer: it tells the user which figure to go check
 themselves, and which number the verdict would move on if they find a better
 one.
 
-## Surface doctrine (2026-08-26; MCP server removed 2026-09-01)
+## Surface doctrine (2026-08-26; MCP server removed 2026-09-01; connector 2026-12-05)
 
-The `hde` CLI plus that skill is the only surface. Agent output: `--json`;
-input contract: `--print-schema` (never describe the schema from memory);
-provenance: `--print-anchors`.
+Two doors, one run (`hde.run`): the `hde` CLI plus that skill, for Claude
+Code with a shell; and the connector (`hde-connector`, a remote MCP server,
+`docs/specs/2026-12-05-connector.md`), for a person in Claude or ChatGPT
+with no shell. Agent output: `--json`; input contract: `--print-schema`
+(never describe the schema from memory); provenance: `--print-anchors`.
 
 ## Verification (engineers — run before declaring done)
 
