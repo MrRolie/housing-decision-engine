@@ -110,8 +110,9 @@ Every setting is an `HDE_CONNECTOR_*` environment variable; the full list is `Se
 variable names beside it in [src/hde/connector.py](src/hde/connector.py). By default it listens on 127.0.0.1 and accepts
 localhost Host and Origin headers only. To serve beyond the machine, set `HDE_CONNECTOR_HOST`
 (`0.0.0.0` above) and `HDE_CONNECTOR_ALLOWED_HOSTS` / `HDE_CONNECTOR_ALLOWED_ORIGINS`:
-comma-separated lists that replace the localhost defaults, where `name` matches a Host header
-with no port and `name:*` one with any port. A request whose Host or Origin header is not
+comma-separated lists that replace the localhost defaults. A Host entry `name` matches a Host
+header with no port and `name:*` one with any port; an Origin entry carries its scheme,
+`https://name`, with `:*` for any port. A request whose Host or Origin header is not
 listed is refused; that is a header check, not a control on who can connect. It speaks plain HTTP; TLS is whatever fronts it.
 
 Limits (defaults, each its own setting): per call 10,000 Monte Carlo paths, 40 years, 3 sweep
