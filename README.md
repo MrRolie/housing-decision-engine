@@ -37,9 +37,9 @@ not built yet. Until it is, this page says so,
 rather than letting the tool look like it fits.
 
 You run it with your own Claude, on your own numbers: in Claude Code from this folder (the
-test drive below), or from a chat client with no shell through the connector. Nothing here
-reports anywhere, and
-no part of an answer depends on the people who built it being around: every assumption,
+test drive below), or from a chat client with no shell through the connector, once someone
+hosts it. Anyone can run the connector (below); this repo serves no public address. Nothing
+here reports anywhere, and no part of an answer depends on the people who built it being around: every assumption,
 source and caveat an answer needs is printed by the engine itself. Take a tagged release
 if you want a stable engine — `main` is the development tree.
 
@@ -79,7 +79,7 @@ engine never carries a figure forward silently and never estimates the next one.
 ## The connector: no shell needed
 
 `hde-connector` serves the same run as `hde --json` (`hde.run`) as a remote MCP server, so a
-person whose AI client has no shell can reach it from a chat. Streamable HTTP, stateless, no
+person whose AI client has no shell can reach it from a chat once it is hosted. Streamable HTTP, stateless, no
 sign-in, three read-only tools:
 
 - `housing_compare` — a comparison: the scenario as a JSON object (the mapping a scenario YAML
