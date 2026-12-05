@@ -1566,14 +1566,25 @@ def best_guess_lines(spec: ComparisonSpec,
         key = f"{name}.price_shock.annual_hazard"
         priced = crash_hazard(shock, 1.0)
         drawn = ""
+        certain_years = 0
         if prior is not None:
             rows = prior.rows_for_dwelling(name)
-            rates = [crash_hazard(shock, crash_tilt(rows, scenario, year))
-                     for year in range(1, years + 1) for scenario in SCENARIOS]
+            by_year = [[crash_hazard(shock, crash_tilt(rows, scenario, year))
+                        for scenario in SCENARIOS] for year in range(1, years + 1)]
+            rates = [rate for year in by_year for rate in year]
             low, high = min(rates), max(rates)
             if low != priced or high != priced:
                 rate = _share(low) if low == high else f"{_share(low)} to {_share(high)}"
                 drawn = f"; the futures draw the crash at {rate} a year ({key} × the prior's drawdown_weight_tilt)"
+                # Each future draws one scenario, so a year drawn at 100% in every
+                # scenario has a crash in every future, and "not a crash in any year"
+                # would be false of them (the same rule as a stated chance of 1).
+                certain_years = sum(1 for year in by_year if min(year) >= 1)
+                if certain_years == years:
+                    drawn += ", so every future has a crash every year"
+                elif certain_years:
+                    drawn += (f", so every future has a crash in at least {certain_years} "
+                              f"of the {years} years")
         place = "the sale value and maintenance" if name == "house" else "the sale value"
         reaches = f"it reaches {place}, not affordability or year-1 cash"
         loss = _loss_share(1.0 - expected_crash_step(shock))
@@ -1588,10 +1599,11 @@ def best_guess_lines(spec: ComparisonSpec,
                          f"{key}), and only its size is an average, an expected severity of "
                          f"{severity}; {reaches}")
         else:
+            average = ("that is an average" if certain_years
+                       else "that is an average, not a crash in any year")
             lines.append(f"best guess: the {name}'s value carries an expected crash loss of "
                          f"{loss} a year, from a crash chance of {_share(priced)} a year ({key}) "
-                         f"at an expected severity of {severity}; that is an average, not a crash "
-                         f"in any year; {reaches}{drawn}")
+                         f"at an expected severity of {severity}; {average}; {reaches}{drawn}")
     return lines
 
 
