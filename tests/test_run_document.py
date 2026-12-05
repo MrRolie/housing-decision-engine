@@ -35,6 +35,21 @@ def test_the_document_is_what_the_cli_prints():
     assert _dumps(doc) == out
 
 
+def test_no_deterministic_reaches_the_pipeline(tmp_path):
+    """`deterministic=False` is the CLI's --no-deterministic: the document
+    carries no deterministic block and is the bytes the CLI prints."""
+    raw = _raw(MORTGAGE)
+    raw.setdefault("simulation", {})["num_sims"] = 200
+    doc = run_document(raw, today=PIN_DATE, deterministic=False)
+    assert doc["deterministic"] is None
+    assert doc["monte_carlo"] is not None
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    code, out, _ = run_cli([str(path), "--json", "--no-deterministic"])
+    assert code == 0
+    assert _dumps(doc) == out
+
+
 def test_a_block_rides_the_document_because_it_was_asked_for():
     doc = run_document(_raw(MORTGAGE), today=PIN_DATE, monte_carlo=False)
     assert not {"sweeps", "break_evens", "decomposition", "crash_panel"} & set(doc)

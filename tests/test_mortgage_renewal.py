@@ -803,11 +803,11 @@ class TestWarnings:
         any single-rate mortgage, and calling it the year-1 payment implies a
         step this run never took (2026-09-21)."""
         stepping = next(w for w in self._warns(self._real_income_cfg(20))
-                        if "affordability: the ratios use" in w)
+                        if w.startswith("house: ") and "affordability: the ratios use" in w)
         assert "the year-1 payment" in stepping
         assert "fixed in dollars for each term" in stepping
         level = next(w for w in self._warns(self._real_income_cfg(5))
-                     if "affordability: the ratios use" in w)
+                     if w.startswith("house: ") and "affordability: the ratios use" in w)
         assert "the level payment" in level
         assert "fixed in dollars," in level
 
