@@ -379,8 +379,12 @@ def build_app(settings: Settings) -> Any:
 
 
 def __getattr__(name: str) -> Any:
-    # `hde.connector:app`, built from the environment when a server asks for it.
+    # `hde.connector:app`, built from the environment when a server asks for
+    # it. The log filter goes on the root logger here too, which covers the
+    # SDK's records; a server that gives its own loggers their own handlers
+    # (uvicorn's default config does) keeps those, access log included.
     if name == "app":
+        configure_logging()
         return build_app(Settings.from_env())
     raise AttributeError(name)
 

@@ -300,3 +300,12 @@ def test_no_connector_text_tells_anyone_what_to_do():
     lowered = text.lower().replace("never a recommendation", "")
     assert "you should" not in lowered
     assert "recommend" not in lowered
+
+
+@pytest.mark.parametrize("rel", sorted(
+    str(p.relative_to(REPO)) for p in (REPO / "examples").glob("*.yaml")))
+def test_every_example_is_the_same_mapping_as_json(rel):
+    """The connector takes the mapping a YAML config parses to, as a JSON
+    object: a YAML date or a non-string key would not survive the trip."""
+    raw = _raw(rel)
+    assert json.loads(json.dumps(raw)) == raw

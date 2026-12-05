@@ -290,7 +290,10 @@ def _worker_children():
 
 
 def _heavy_config():
-    raw = _raw()
+    """Inside every cap and far past any test's limit: the mortgage example
+    has uncertainty on, so each of the 25 sweep points prices the full Monte
+    Carlo at 20,000 paths over 40 years (about a minute in process)."""
+    raw = _raw("examples/mortgage_house_vs_rent.yaml")
     raw["years"] = 40
     raw.setdefault("simulation", {})["num_sims"] = 20000
     return raw, ["house.value_growth_rate=0:0.04:25"]
