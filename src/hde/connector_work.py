@@ -40,9 +40,8 @@ class Limits:
     read after defaults: the base config, every sweep point, both ends of a
     break-even bracket.
 
-    Set so a call at every cap at once finishes well inside the 30 s run
-    limit: built from the shipped examples, the slowest such call measured
-    took 15.2 s (2026-12-05). The paths cap is the engine's default, 10,000,
+    They bound the work one call can ask for; a call that still overruns the
+    run limit is stopped and refused (Gate.compare). The paths cap is the engine's default, 10,000,
     so a config that omits num_sims is never refused."""
     num_sims: int = 10_000
     years: int = 40

@@ -71,9 +71,7 @@ A public endpoint takes its config from a stranger's model.
   config carrying either key, before the run, with its own message. No demographic prior ships in v0.
 - **Bounded work.** Caps, each refused with a message naming the cap: `simulation.num_sims` ≤ 10,000
   (the engine's default); `years` ≤ 40; sweep points ≤ 3 in total; at most 3 break-even keys; crash-panel cells ≤ 1
-  (set 2026-12-05 so a call at every cap at once finishes inside the run limit: built from the shipped examples, the
-  slowest such call measured took 15.2 s). The caps bind EVERY
-  run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
+  (set 2026-12-05; a call that still overruns the run limit is stopped and refused). The caps bind EVERY run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
   point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. The caps are stated before a call,
   from the settings the server runs with: in the instructions and the contract's intake (the answer flow's `{caps}`)
   and in the compare description. A refusal at a cap that adds up across calls (sweep points, break-even keys,
