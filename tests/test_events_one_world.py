@@ -950,7 +950,10 @@ def test_the_contract_lists_the_best_guess_lines_after_decisiveness():
             "an expected crash loss a year, with the crash chance it prices, the expected "
             "severity, what it does not reach, and, last, what the futures draw when a "
             "prior's `drawdown_weight_tilt` makes that differ (a range when it varies); at a "
-            "chance of 1 the line says the event is certain instead of an average; each "
+            "chance of 1 the line says the event is certain instead of an average (unless a "
+            "prior's tilt lowers what the futures draw), and where the futures draw the crash "
+            "at 100% in every scenario of a year it drops `not a crash in any year` and says "
+            "every future has a crash every year, or in at least k of the N years; each "
             "`<option> financing:` line") in contract
 
 
