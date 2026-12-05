@@ -97,7 +97,8 @@ block asked for by `section`) and of every comparison it returns. Every tool res
 
 > This tool compares housing costs under the numbers given; it does not give financial advice.
 
-Run it yourself:
+Run it yourself, from a checkout of `main`, which carries the connector while no tagged
+release does:
 
 ```bash
 uv run --extra connector hde-connector   # http://127.0.0.1:8000/mcp
