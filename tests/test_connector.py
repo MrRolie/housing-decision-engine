@@ -25,7 +25,7 @@ from mcp import Client
 
 from hde import connector
 from hde.input_schema import input_schema
-from hde.run import run_document
+from hde.run import run_document, run_pipeline
 from hde.serialization import anchors_to_dict
 
 REPO = Path(__file__).resolve().parent.parent
@@ -57,6 +57,13 @@ def _text(result):
 
 
 # --- the tool listing ----------------------------------------------------------------
+
+def _tools(server):
+    async def go():
+        async with Client(server) as client:
+            return {t.name: t for t in (await client.list_tools()).tools}
+    return asyncio.run(go())
+
 
 def test_three_tools_each_with_the_four_annotations():
     async def go():
@@ -170,6 +177,21 @@ def test_an_engine_refusal_is_the_engines_exact_message():
 
 
 # --- one core ------------------------------------------------------------------------
+
+def test_the_default_result_carries_the_full_read_back():
+    """The defaults applied, with their sources, arrive in the first call."""
+    result = _call(connector.build_server(_settings()), "housing_compare", {"config": _raw()})
+    run = run_pipeline(_raw(), today=datetime.date.today())
+    assert "\n".join(run.read_back) in _text(result)
+    assert any(l.startswith("defaults applied: ") for l in run.read_back)
+
+
+def test_the_compare_description_names_the_drop_list():
+    from hde.connector_work import DROP
+    tools = _tools(connector.build_server(_settings()))
+    described = tools["housing_compare"].description
+    assert all(f'"{key}"' in described for key in DROP)
+
 
 def test_an_unknown_anchor_says_where_the_applied_ones_are_named():
     """A run names its anchors in the full document's assumptions block, not in

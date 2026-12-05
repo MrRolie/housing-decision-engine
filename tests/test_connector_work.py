@@ -246,67 +246,59 @@ def heavy_config(num_sims=2000):
     return raw
 
 
-def _top_level_blocks(body):
-    """Each top-level key's lines of an indent-2 document, as printed."""
-    blocks, key = {}, None
-    for line in body.splitlines()[1:-1]:
-        if line.startswith('  "') and not line.startswith("   "):
-            key = line[3:line.index('"', 3)]
-            blocks[key] = []
-        blocks[key].append(line.rstrip(","))
-    return {k: "\n".join(v) for k, v in blocks.items()}
+# The ruled drop list (2026-12-05, E2): the default document is the whole
+# document less exactly these keys, wherever they sit.
+RULED_DROP = ("assumptions", "warnings", "annual_incomes", "ratios", "years_exceeding")
 
 
-def _is_within(part, whole):
-    """`part` is `whole` with some dict keys left out, in whole's order;
-    every value that is kept is equal, lists keep every item."""
-    if isinstance(part, dict):
-        return (isinstance(whole, dict) and set(part) <= set(whole)
-                and list(part) == [k for k in whole if k in part]
-                and all(_is_within(part[k], whole[k]) for k in part))
-    if isinstance(part, list):
-        return (isinstance(whole, list) and len(part) == len(whole)
-                and all(_is_within(a, b) for a, b in zip(part, whole)))
-    return part == whole and type(part) is type(whole)
+def _less_the_ruled_drop(body):
+    """run_document's document with exactly the ruled keys removed, read
+    from its printed form, independently of the connector's own cut."""
+    return json.loads(body, object_pairs_hook=lambda pairs: {
+        k: v for k, v in pairs if k not in RULED_DROP})
 
 
-def test_the_default_document_is_run_documents_own_parts():
-    """Without `assumptions` and `warnings` (the read-back carries each
-    warning), without any per-year affordability series, and with each sweep
-    and break-even point cut to what its read-back line quotes; every part it
-    keeps is run_document's own, and every block it keeps whole is printed
-    byte for byte as run_document prints it."""
-    is_error, text = work.compare(heavy_config(), today=TODAY, **HEAVY_ARGS)
+def test_the_drop_list_is_the_ruled_one():
+    assert tuple(work.DROP) == RULED_DROP
+
+
+# Shapes that carry what a keep-list cut lost: a refused sweep point's error,
+# break-even rows with no crossing, and the heaviest call the caps admit.
+DOCUMENT_SHAPES = {
+    "a refused sweep point": (MORTGAGE, dict(sweeps=["years=0,10"])),
+    "no crossing, across a sweep": (MORTGAGE, dict(sweeps=["years=5,10"],
+                                                    break_evens=["rent.monthly_rent=100:200"])),
+    "the heaviest call": (None, HEAVY_ARGS),
+}
+CARRIED = {
+    "a refused sweep point": ['"error": "years must be >= 1, got 0"'],
+    "no crossing, across a sweep": ['"no_crossing"', '"cheaper_throughout"'],
+    "the heaviest call": ['"no_crossing"', '"tie_band"', '"monte_carlo"'],
+}
+
+
+@pytest.mark.parametrize("shape", list(DOCUMENT_SHAPES))
+def test_the_default_document_is_the_whole_one_less_the_drop_list(shape):
+    """Equality, not a subset: every key run_document prints is kept, in its
+    order and with its value, except the drop list's."""
+    rel, kw = DOCUMENT_SHAPES[shape]
+    raw = heavy_config if rel is None else (lambda: _raw(rel))
+    is_error, text = work.compare(raw(), today=TODAY, **kw)
     assert not is_error
-    full_body = _dumps(run_document(heavy_config(), today=TODAY, **HEAVY_ARGS))
-    short, full = json.loads(_document_of(text)), json.loads(full_body)
-    assert set(short) == set(full) - {"assumptions", "warnings"}
-    assert _is_within(short, full)
-    head = text[:text.index("\n{\n")]
-    for warning in full["warnings"]:  # the read-back carries every one
-        assert f"[warning] {warning}" in head
+    full_body = _dumps(run_document(raw(), today=TODAY, **kw))
     body = _document_of(text)
-    for series in ('"annual_incomes"', '"ratios"', '"years_exceeding"'):
-        assert series not in body and series in full_body
-    short_blocks, full_blocks = _top_level_blocks(_document_of(text)), _top_level_blocks(full_body)
-    for key in short:
-        if key not in ("sweeps", "break_evens", "deterministic", "crash_panel"):
-            assert short_blocks[key] == full_blocks[key], key
-    for sweep in short["sweeps"]:
-        for row in sweep["rows"]:
-            assert set(row) == {"value", "sentence", "reason"} & set(row) and "value" in row
-    for be in short["break_evens"]:
-        for across in be["across"]:
-            for row in across["rows"]:
-                assert set(row) == {"value", "break_evens"}
-                assert all(set(x) <= {"sentence", "value"} and "sentence" in x
-                           for x in row["break_evens"])
+    assert body == _dumps(_less_the_ruled_drop(full_body))
+    for field in CARRIED[shape]:  # the shape exercises what the cut must keep
+        assert field in full_body and field in body, field
+    head = text[:text.index("\n{\n")]
+    for warning in json.loads(full_body)["warnings"]:  # the read-back carries every one
+        assert f"[warning] {warning}" in head
 
 
 def test_the_default_document_says_what_it_leaves_out():
     is_error, text = work.compare(_raw(), today=TODAY, sweeps=["years=5,10"])
     note = text[:text.index("\n{\n")].splitlines()[-1]
-    assert "assumptions" in note and 'document="full"' in note
+    assert all(f'"{key}"' in note for key in RULED_DROP) and 'document="full"' in note
     is_error, text = work.compare(_raw(), today=TODAY, document="full")
     assert 'document="full"' not in text
 
@@ -316,15 +308,19 @@ def test_an_unknown_document_is_refused():
     assert is_error and "document" in text
 
 
-@pytest.mark.parametrize("which", ["short", "full"])
+@pytest.mark.parametrize("which", ["short", "full", None])
 def test_the_read_back_comes_before_the_document(which):
+    """Full by default: it carries every default applied, with its source."""
     raw = _raw(FTB)
-    is_error, text = work.compare(raw, today=TODAY, read_back=which)
+    is_error, text = work.compare(raw, today=TODAY,
+                                  **({} if which is None else {"read_back": which}))
     assert not is_error
     run = run_pipeline(_raw(FTB), today=TODAY)
     lines = run.read_back_short if which == "short" else run.read_back
     block = "\n".join([READ_BACK_HEADER, *lines])
     head = text[:text.index("\n{\n")]
+    if which != "short":
+        assert any(l.startswith("defaults applied: ") for l in lines)
     assert head.endswith(block + "\n\n" + work.SHORT_DOCUMENT_NOTE + "\n")
     # every warning rides the block
     for warning in run.warnings:
@@ -375,6 +371,8 @@ def test_handle_runs_a_compare_from_its_payload():
     out = work.handle({"op": "compare", "config": _raw(FTB), "today": TODAY.isoformat(),
                        "document": "full"})
     assert json.loads(_document_of(out["text"])) == whole
+    run = run_pipeline(_raw(FTB), today=TODAY)
+    assert "\n".join(run.read_back) in out["text"]  # the read-back is full unless asked
 
 
 def test_handle_reads_the_limits_it_is_sent():

@@ -330,63 +330,34 @@ def _as_list(value: Any) -> List[str]:
     return list(value)
 
 
-# The default result leaves out what the client's tool-result budget cannot
-# carry: the `assumptions` block; `warnings`, which the read-back block above
-# the document carries line for line; every per-year affordability series
-# (incomes, ratios, the years over the threshold) wherever it sits; and each
-# sweep or break-even point's detail beyond what its read-back line quotes.
+# The default document is run_document's whole document less exactly these
+# keys, wherever they sit (ruled 2026-12-05): `assumptions` and `warnings`,
+# which the full read-back above it carries (every default applied with its
+# source, every warning), and the per-year affordability series (incomes,
+# ratios, the years over the threshold). Nothing else is cut.
+DROP = ("assumptions", "warnings", "annual_incomes", "ratios", "years_exceeding")
 SHORT_DOCUMENT_NOTE = (
-    'The result document, without its "assumptions" and "warnings" blocks (the read-back '
-    'above carries every warning) or any per-year affordability series (incomes, ratios, the '
-    'years over the threshold), and with each sweep point cut to its value, sentence and '
-    'reason and each break-even point to its sentences: document="full" returns it whole.')
-_LEFT_OUT = ("assumptions", "warnings")
-_PER_YEAR = ("annual_incomes", "ratios", "years_exceeding")
-_SWEEP_POINT = ("value", "sentence", "reason")
-_CROSSING = ("sentence", "value")
+    "The result document without " + ", ".join(f'"{key}"' for key in DROP)
+    + ': the read-back above carries every warning, and the full read-back every default '
+    'applied with its source; document="full" returns it whole.')
 
 
-def _only(row: Dict[str, Any], keys: Sequence[str]) -> Dict[str, Any]:
-    return {k: v for k, v in row.items() if k in keys}
-
-
-def _without(row: Dict[str, Any], keys: Sequence[str]) -> Dict[str, Any]:
-    return {k: v for k, v in row.items() if k not in keys}
-
-
-def _no_series(node: Any) -> Any:
+def short_document(node: Any) -> Any:
+    """run_document's document less every key DROP names: every other key is
+    the document's own, unchanged and in its order."""
     if isinstance(node, dict):
-        return {k: _no_series(v) for k, v in node.items() if k not in _PER_YEAR}
+        return {k: short_document(v) for k, v in node.items() if k not in DROP}
     if isinstance(node, list):
-        return [_no_series(v) for v in node]
+        return [short_document(v) for v in node]
     return node
-
-
-def short_document(doc: Dict[str, Any]) -> Dict[str, Any]:
-    """run_document's document less what SHORT_DOCUMENT_NOTE names: every
-    part kept is the document's own, unchanged and in its order."""
-    out = _no_series(_without(doc, _LEFT_OUT))
-    if out.get("sweeps"):
-        out["sweeps"] = [{**sweep, "rows": [_only(r, _SWEEP_POINT) for r in sweep["rows"]]}
-                         for sweep in out["sweeps"]]
-    if out.get("break_evens"):
-        out["break_evens"] = [
-            {**be, "across": [
-                {**across, "rows": [
-                    {**_only(r, ("value", "break_evens")),
-                     "break_evens": [_only(x, _CROSSING) for x in r.get("break_evens") or []]}
-                    for r in across["rows"]]}
-                for across in be["across"]]} if be.get("across") else be
-            for be in out["break_evens"]]
-    return out
 
 
 def compare(raw: Any, *, today: datetime.date, sweeps: Sequence[str] = (),
             break_evens: Sequence[str] = (), crash_panel: Optional[str] = None,
-            read_back: str = "short", document: str = "short",
+            read_back: str = "full", document: str = "short",
             limits: Limits = Limits()) -> Tuple[bool, str]:
     """`(is_error, text)` for one comparison. The text is the answer flow's
-    lead, the read-back block (short or full) and the `--json` document (by
+    lead, the read-back block (full by default, or short) and the `--json` document (by
     default `short_document`'s cut, after the line saying what it leaves
     out), each separated by a blank line; a refusal is the refusal alone."""
     if read_back not in ("short", "full"):
@@ -429,7 +400,7 @@ def handle(payload: Dict[str, Any]) -> Dict[str, Any]:
             sweeps=_as_list(payload.get("sweep")),
             break_evens=_as_list(payload.get("break_even")),
             crash_panel=payload.get("crash_panel"),
-            read_back=payload.get("read_back") or "short",
+            read_back=payload.get("read_back") or "full",
             document=payload.get("document") or "short",
             limits=Limits.from_mapping(payload.get("limits") or {}),
         )

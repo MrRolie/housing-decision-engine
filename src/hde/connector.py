@@ -50,7 +50,7 @@ except ImportError as e:  # pragma: no cover - the message is the point
     raise ImportError("hde.connector needs the connector extra: "
                       "pip install 'housing-decision-engine[connector]'") from e
 
-from .connector_work import (REFUSED, Limits, answer_flow, answer_flow_lead, caps_text,
+from .connector_work import (DROP, REFUSED, Limits, answer_flow, answer_flow_lead, caps_text,
                              answer_flow_section, compact_contract, contract_section)
 
 NOT_ADVICE = ("This tool compares housing costs under the numbers given; "
@@ -282,9 +282,9 @@ _COMPARE = (
     "config is the scenario as a JSON object, keyed as housing_input_contract lists. "
     "sweep (KEY=v1,v2,... or KEY=start:stop:n), break_even (KEY or KEY=lo:hi) and "
     "crash_panel take the hde command line's grammar. Returns, in order: the not-advice line, "
-    "the answer flow's lead paragraph, the read-back block (short by default, full on "
-    "request), then the result document: without its assumptions block and each sweep or "
-    "break-even point's detail, unless document='full'."
+    "the answer flow's lead paragraph, the read-back block (full by default: every default "
+    "applied, with its source, and every warning; short on request), then the result "
+    "document without " + ", ".join(f'"{key}"' for key in DROP) + ", unless document='full'."
 )
 _CONTRACT = (
     "The input contract, headed by the intake rules: every config key housing_compare takes, "
@@ -366,10 +366,10 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
         crash_panel: Annotated[Optional[str], Field(
             description="drop=d1,...;year=y1,...;recovery=r1,...[;jump=j]")] = None,
         read_back: Annotated[Literal["short", "full"], Field(
-            description="which read-back block heads the result")] = "short",
+            description="which read-back block heads the result")] = "full",
         document: Annotated[Literal["short", "full"], Field(
-            description="'full' returns the whole result document, assumptions and every "
-                        "point's detail included")] = "short",
+            description="'full' returns the whole result document, assumptions and the "
+                        "per-year series included")] = "short",
     ) -> CallToolResult:
         async def work() -> Reply:
             return await gate.compare(config, sweep=sweep, break_even=break_even,
