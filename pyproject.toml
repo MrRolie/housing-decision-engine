@@ -21,14 +21,18 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The remote MCP server (hde-connector); the core never imports it.
+connector = ["mcp>=2.3,<3", "uvicorn"]
 dev = [
     "pytest>=7.0.0",
     "mypy>=1.0.0",
     "types-PyYAML>=6.0.0",
+    "housing-decision-engine[connector]",
 ]
 
 [project.scripts]
 hde = "hde.cli:main"
+hde-connector = "hde.connector:main"
 
 [project.urls]
 Repository = "https://github.com/MrRolie/housing-decision-engine"

@@ -1,0 +1,494 @@
+"""The connector (`hde.connector`): the engine as a remote MCP server for a
+person with no shell. Three read-only tools rendering from `hde.run`, a
+not-advice line heading every response, and the hosted guards (rate, time,
+concurrency, body size, Host header) that bind a public endpoint.
+
+Literals, not module constants, carry every limit and the not-advice text: a
+test that reads the value it checks cannot see the value move."""
+
+import asyncio
+import datetime
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import httpx2
+import pytest
+import uvicorn
+import yaml
+from mcp import Client
+
+from hde import connector
+from hde.input_schema import input_schema
+from hde.run import run_document
+from hde.serialization import anchors_to_dict
+
+REPO = Path(__file__).resolve().parent.parent
+FTB = "examples/first_time_buyer_montreal.yaml"
+NOT_ADVICE = ("This tool compares housing costs under the numbers given; "
+              "it does not give financial advice.")
+ANNOTATIONS = {"read_only_hint": True, "destructive_hint": False, "idempotent_hint": True,
+               "open_world_hint": False}
+
+
+def _raw(rel=FTB):
+    return yaml.safe_load((REPO / rel).read_text(encoding="utf-8"))
+
+
+def _settings(**kw):
+    return connector.Settings.from_env({}).replace(**kw)
+
+
+def _call(server, name, args):
+    async def go():
+        async with Client(server) as client:
+            return await client.call_tool(name, args)
+    return asyncio.run(go())
+
+
+def _text(result):
+    assert len(result.content) == 1
+    return result.content[0].text
+
+
+# --- the tool listing ----------------------------------------------------------------
+
+def test_three_tools_each_with_the_four_annotations():
+    async def go():
+        async with Client(connector.build_server(_settings())) as client:
+            return (await client.list_tools()).tools
+    tools = asyncio.run(go())
+    assert sorted(t.name for t in tools) == ["housing_compare", "housing_input_contract",
+                                             "housing_source"]
+    for tool in tools:
+        ann = tool.annotations
+        assert ann is not None, tool.name
+        assert {k: getattr(ann, k) for k in ANNOTATIONS} == ANNOTATIONS, tool.name
+
+
+def test_the_instructions_are_the_answer_flow():
+    server = connector.build_server(_settings())
+    flow = (REPO / "src" / "hde" / "answer_flow.md").read_text(encoding="utf-8")
+    assert server.instructions == flow
+
+
+def test_the_compare_description_carries_the_intake_gate_and_the_notice():
+    async def go():
+        async with Client(connector.build_server(_settings())) as client:
+            return {t.name: t for t in (await client.list_tools()).tools}
+    tools = asyncio.run(go())
+    desc = tools["housing_compare"].description
+    assert "ONE message" in desc and "never invent" in desc
+    assert "no name, address, email or account number" in desc
+    assert "keeps no copy" in desc
+
+
+def test_the_notice_pointer_comes_from_the_environment_and_is_silent_unset():
+    unset = connector.Settings.from_env({})
+    assert unset.notice == ""
+    assert connector.notice_text(unset).count("\n") == 0
+    with_notice = connector.Settings.from_env({"HDE_CONNECTOR_NOTICE": "Hosted at X; see Y."})
+    assert connector.notice_text(with_notice).endswith("Hosted at X; see Y.")
+
+
+# --- the not-advice line heads every response ----------------------------------------
+
+def test_the_not_advice_line_heads_a_comparison():
+    result = _call(connector.build_server(_settings()), "housing_compare",
+                   {"config": _raw()})
+    assert result.is_error is False
+    assert _text(result).startswith(NOT_ADVICE + "\n")
+
+
+@pytest.mark.parametrize("name,args", [
+    ("housing_compare", {"config": {"years": 10, "rent": {"monthly_rent": 2000,
+                                                          "monthly_rnet": 1}}}),
+    ("housing_compare", {"config": {"years": 10, "market_scenario": {"path": "x"}}}),
+    ("housing_compare", {"config": "not a mapping"}),
+    ("housing_source", {"key": "no.such.anchor"}),
+    ("no_such_tool", {}),
+], ids=["engine-refusal", "path-refusal", "argument-validation", "unknown-anchor",
+        "unknown-tool"])
+def test_the_not_advice_line_heads_a_refusal(name, args):
+    result = _call(connector.build_server(_settings()), name, args)
+    assert result.is_error is True
+    assert _text(result).startswith(NOT_ADVICE + "\n")
+
+
+def test_the_not_advice_line_heads_the_contract_and_a_source():
+    server = connector.build_server(_settings())
+    assert _text(_call(server, "housing_input_contract", {})).startswith(NOT_ADVICE + "\n")
+    assert _text(_call(server, "housing_source", {"key": "rent.investment_return_rate"})
+                 ).startswith(NOT_ADVICE + "\n")
+
+
+def test_an_engine_refusal_is_the_engines_exact_message():
+    result = _call(connector.build_server(_settings()), "housing_compare",
+                   {"config": {"years": 10, "rent": {"monthly_rent": 2000, "monthly_rnet": 1}}})
+    assert _text(result) == (NOT_ADVICE + "\n\n" + "Configuration error: unknown key "
+                             "'rent.monthly_rnet' — did you mean 'monthly_rent'?")
+
+
+# --- one core ------------------------------------------------------------------------
+
+def test_the_compare_document_is_run_document(monkeypatch):
+    today = datetime.date.today()
+    result = _call(connector.build_server(_settings()), "housing_compare",
+                   {"config": _raw(), "sweep": ["years=5,10"], "break_even": ["rent.monthly_rent"]})
+    assert result.is_error is False
+    text = _text(result)
+    doc = text[text.index("\n{\n") + 1:]
+    expected = run_document(_raw(), today=today, sweeps=["years=5,10"],
+                            break_evens=["rent.monthly_rent"])
+    assert doc == json.dumps(expected, indent=2, ensure_ascii=False)
+
+
+def test_what_the_client_receives_is_text_only():
+    """The SDK emits structured content only for a typed return; the tools
+    return text, so the not-advice line and the read-back are in everything
+    the client receives."""
+    result = _call(connector.build_server(_settings()), "housing_compare", {"config": _raw()})
+    assert result.structured_content is None
+    text = _text(result)
+    assert text.startswith(NOT_ADVICE)
+    assert "READ-BACK — carry these lines into any answer, verbatim:" in text
+
+
+def test_a_single_sweep_string_is_one_sweep():
+    result = _call(connector.build_server(_settings()), "housing_compare",
+                   {"config": _raw(), "sweep": "years=5,10"})
+    assert result.is_error is False
+    text = _text(result)
+    assert len(json.loads(text[text.index("\n{\n") + 1:])["sweeps"]) == 1
+
+
+def test_the_input_contract_is_print_schema_headed_by_the_intake_rules():
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    schema = text[text.index("\n{\n") + 1:]
+    assert schema == json.dumps(input_schema(), indent=2)
+    head = text[:text.index("\n{\n")]
+    assert "ONE message" in head and "never invent" in head
+    assert "no name, address, email or account number" in head
+
+
+def test_a_source_is_the_print_anchors_record():
+    text = _text(_call(connector.build_server(_settings()), "housing_source",
+                       {"key": "rent.investment_return_rate"}))
+    record = text[text.index("\n{\n") + 1:]
+    assert json.loads(record) == anchors_to_dict()["rent.investment_return_rate"]
+
+
+def test_an_unknown_source_names_close_matches():
+    result = _call(connector.build_server(_settings()), "housing_source",
+                   {"key": "rent.investment_return"})
+    assert result.is_error is True
+    assert "rent.investment_return_rate" in _text(result)
+
+
+# --- settings ------------------------------------------------------------------------
+
+def test_the_defaults():
+    s = connector.Settings.from_env({})
+    assert (s.host, s.port) == ("127.0.0.1", 8000)
+    assert s.timeout_seconds == 30
+    assert s.max_concurrent == 2
+    assert s.calls_per_minute == 60
+    assert s.max_body_bytes == 65536
+    assert s.allowed_hosts == ("127.0.0.1:*", "localhost:*", "[::1]:*")
+    assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
+            s.limits.break_evens, s.limits.crash_cells) == (20000, 40, 25, 3, 24)
+
+
+def test_every_setting_comes_from_the_environment():
+    s = connector.Settings.from_env({
+        "HDE_CONNECTOR_HOST": "0.0.0.0", "HDE_CONNECTOR_PORT": "9000",
+        "HDE_CONNECTOR_TIMEOUT_SECONDS": "5", "HDE_CONNECTOR_MAX_CONCURRENT": "3",
+        "HDE_CONNECTOR_CALLS_PER_MINUTE": "10", "HDE_CONNECTOR_MAX_BODY_BYTES": "1000",
+        "HDE_CONNECTOR_ALLOWED_HOSTS": "a.example, b.example:*",
+        "HDE_CONNECTOR_ALLOWED_ORIGINS": "https://a.example",
+        "HDE_CONNECTOR_MAX_SIMS": "100", "HDE_CONNECTOR_MAX_YEARS": "20",
+        "HDE_CONNECTOR_MAX_SWEEP_POINTS": "5", "HDE_CONNECTOR_MAX_BREAK_EVENS": "1",
+        "HDE_CONNECTOR_MAX_CRASH_CELLS": "4"})
+    assert (s.host, s.port, s.timeout_seconds, s.max_concurrent, s.calls_per_minute,
+            s.max_body_bytes) == ("0.0.0.0", 9000, 5, 3, 10, 1000)
+    assert s.allowed_hosts == ("a.example", "b.example:*")
+    assert s.allowed_origins == ("https://a.example",)
+    assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
+            s.limits.break_evens, s.limits.crash_cells) == (100, 20, 5, 1, 4)
+
+
+def test_a_bad_setting_names_its_variable():
+    with pytest.raises(ValueError, match="HDE_CONNECTOR_PORT"):
+        connector.Settings.from_env({"HDE_CONNECTOR_PORT": "eighty"})
+
+
+def test_a_cap_from_the_environment_reaches_the_run():
+    raw = _raw()
+    raw["years"] = 21
+    result = _call(connector.build_server(_settings().replace_limits(years=20)),
+                   "housing_compare", {"config": raw})
+    assert result.is_error is True and "20" in _text(result)
+
+
+# --- rate, concurrency, time ---------------------------------------------------------
+
+class _Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+def test_the_rate_limit_is_global_and_refused_with_the_line():
+    clock = _Clock()
+    server = connector.build_server(_settings(calls_per_minute=3), clock=clock)
+
+    async def go():
+        async with Client(server) as client:
+            out = []
+            for _ in range(4):
+                out.append(await client.call_tool("housing_source",
+                                                  {"key": "rent.investment_return_rate"}))
+            clock.now += 60.5
+            out.append(await client.call_tool("housing_source",
+                                              {"key": "rent.investment_return_rate"}))
+            return out
+    results = asyncio.run(go())
+    assert [r.is_error for r in results] == [False, False, False, True, False]
+    assert _text(results[3]).startswith(NOT_ADVICE + "\n")
+    assert "3 calls a minute" in _text(results[3])
+
+
+def test_the_default_rate_limit_is_sixty_a_minute():
+    limiter = connector.RateLimit(60, clock=_Clock())
+    assert all(limiter.allow() for _ in range(60))
+    assert not limiter.allow()
+
+
+def _worker_children():
+    """The worker processes this test process has running now: pid -> argv."""
+    me = os.getpid()
+    found = {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text()
+            cmd = (entry / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        ppid = int(stat.rsplit(")", 1)[1].split()[1])
+        if ppid == me and b"hde.connector_work" in cmd:
+            found[int(entry.name)] = cmd
+    return found
+
+
+def _heavy_config():
+    raw = _raw()
+    raw["years"] = 40
+    raw.setdefault("simulation", {})["num_sims"] = 20000
+    return raw, ["house.value_growth_rate=0:0.04:25"]
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
+def test_a_run_past_the_time_limit_is_stopped_and_refused():
+    raw, sweeps = _heavy_config()
+    server = connector.build_server(_settings(timeout_seconds=1.5))
+    seen = {}
+
+    async def go():
+        async def watch():
+            while True:
+                seen.update(_worker_children())
+                await asyncio.sleep(0.05)
+        watcher = asyncio.create_task(watch())
+        try:
+            t0 = time.monotonic()
+            async with Client(server) as client:
+                result = await client.call_tool("housing_compare",
+                                                {"config": raw, "sweep": sweeps})
+            return result, time.monotonic() - t0
+        finally:
+            watcher.cancel()
+    result, elapsed = asyncio.run(go())
+    assert result.is_error is True
+    text = _text(result)
+    assert text.startswith(NOT_ADVICE + "\n")
+    assert "1.5 s" in text and "stopped" in text
+    assert elapsed < 5
+    assert seen, "no worker process was ever seen running"
+    for pid in seen:
+        assert not Path(f"/proc/{pid}").exists(), f"worker {pid} still exists"
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
+def test_a_cancelled_call_stops_its_worker():
+    raw, sweeps = _heavy_config()
+    settings = _settings(timeout_seconds=30)
+    gate = connector.Gate(settings)
+    seen = {}
+
+    async def go():
+        task = asyncio.create_task(gate.compare(raw, sweep=sweeps, break_even=None,
+                                                crash_panel=None, read_back="short"))
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            seen.update(_worker_children())
+            if seen:
+                break
+        await asyncio.sleep(0.3)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return gate.running
+    running = asyncio.run(go())
+    assert seen
+    assert running == 0
+    for pid in seen:
+        assert not Path(f"/proc/{pid}").exists(), f"worker {pid} still exists"
+
+
+@pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
+def test_at_most_the_concurrent_cap_of_runs_at_once():
+    settings = _settings(max_concurrent=2, timeout_seconds=30)
+    gate = connector.Gate(settings)
+    raw = _raw()
+    peak = 0
+
+    async def go():
+        nonlocal peak
+        tasks = [asyncio.create_task(gate.compare(raw, sweep=["years=5,10,15,20"],
+                                                  break_even=None, crash_panel=None,
+                                                  read_back="short")) for _ in range(5)]
+        while not all(t.done() for t in tasks):
+            peak = max(peak, len(_worker_children()))
+            await asyncio.sleep(0.02)
+        return [t.result() for t in tasks]
+    results = asyncio.run(go())
+    assert all(not is_error for is_error, _ in results)
+    assert 1 <= peak <= 2
+
+
+def test_a_call_that_waits_past_its_limit_for_a_slot_is_refused():
+    settings = _settings(max_concurrent=1, timeout_seconds=1.0)
+    gate = connector.Gate(settings)
+    raw, sweeps = _heavy_config()
+
+    async def go():
+        first = asyncio.create_task(gate.compare(raw, sweep=sweeps, break_even=None,
+                                                 crash_panel=None, read_back="short"))
+        await asyncio.sleep(0.1)
+        second = await gate.compare(_raw(), sweep=None, break_even=None, crash_panel=None,
+                                    read_back="short")
+        await first
+        return second
+    is_error, text = asyncio.run(go())
+    assert is_error
+    assert "1 s" in text or "1.0 s" in text
+
+
+def test_a_worker_that_dies_is_an_error_without_its_output(monkeypatch):
+    sentinel = "SENTINEL-crash-4b2e"
+    monkeypatch.setattr(connector, "WORKER_ARGV", (
+        sys.executable, "-c",
+        f"import sys; sys.stdin.read(); sys.stderr.write('{sentinel}'); "
+        f"sys.stdout.write('{sentinel}'); sys.exit(3)"))
+    gate = connector.Gate(_settings())
+    is_error, text = asyncio.run(gate.compare(_raw(), sweep=None, break_even=None,
+                                              crash_panel=None, read_back="short"))
+    assert is_error
+    assert sentinel not in text
+
+
+# --- HTTP: body size and Host header -------------------------------------------------
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture
+def http_server():
+    started = []
+
+    def start(settings):
+        port = _free_port()
+        app = connector.build_app(settings)
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
+                                               log_config=None, access_log=False))
+        thread = threading.Thread(target=server.run, daemon=True)
+        thread.start()
+        for _ in range(200):
+            if server.started:
+                break
+            time.sleep(0.025)
+        started.append((server, thread))
+        return f"http://127.0.0.1:{port}/mcp"
+
+    yield start
+    for server, thread in started:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+def _rpc(name, args):
+    return {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": args}}
+
+
+HEADERS = {"accept": "application/json, text/event-stream"}
+
+
+def test_a_body_over_the_cap_is_refused(http_server):
+    url = http_server(_settings())
+    small = _rpc("housing_source", {"key": "rent.investment_return_rate"})
+    padding = 65536 - len(json.dumps(small)) + 1
+    big = _rpc("housing_source", {"key": "rent.investment_return_rate" + " " * padding})
+    with httpx2.Client() as h:
+        assert h.post(url, json=small, headers=HEADERS).status_code == 200
+        assert h.post(url, json=big, headers=HEADERS).status_code == 413
+
+
+def test_a_foreign_host_header_is_refused(http_server):
+    url = http_server(_settings())
+    body = _rpc("housing_source", {"key": "rent.investment_return_rate"})
+    with httpx2.Client() as h:
+        assert h.post(url, json=body, headers=HEADERS).status_code == 200
+        foreign = h.post(url, json=body, headers={**HEADERS, "host": "evil.example"})
+        assert foreign.status_code == 421
+
+
+def test_the_allowed_hosts_come_from_the_environment(http_server):
+    url = http_server(_settings(allowed_hosts=("hde.example",)))
+    body = _rpc("housing_source", {"key": "rent.investment_return_rate"})
+    with httpx2.Client() as h:
+        assert h.post(url, json=body, headers={**HEADERS, "host": "hde.example"}).status_code == 200
+        assert h.post(url, json=body, headers=HEADERS).status_code == 421
+
+
+def test_the_server_is_stateless(http_server):
+    """No initialize, no session id: a bare tools/call is answered, and the
+    response carries no session header."""
+    url = http_server(_settings())
+    with httpx2.Client() as h:
+        r = h.post(url, json=_rpc("housing_source", {"key": "rent.investment_return_rate"}),
+                   headers=HEADERS)
+    assert r.status_code == 200
+    assert "mcp-session-id" not in {k.lower() for k in r.headers}
+    assert r.json()["result"]["content"][0]["text"].startswith(NOT_ADVICE)
+
+
+def test_the_entry_point_is_registered():
+    out = subprocess.run([sys.executable, "-c",
+                          "from importlib.metadata import entry_points;"
+                          "print([e.value for e in entry_points(group='console_scripts')"
+                          " if e.name == 'hde-connector'])"],
+                         capture_output=True, text=True, check=True)
+    assert "hde.connector:main" in out.stdout
