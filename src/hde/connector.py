@@ -76,6 +76,7 @@ _ENV = {
     "host": "HDE_CONNECTOR_HOST",
     "port": "HDE_CONNECTOR_PORT",
     "timeout_seconds": "HDE_CONNECTOR_TIMEOUT_SECONDS",
+    "queue_seconds": "HDE_CONNECTOR_QUEUE_SECONDS",
     "max_concurrent": "HDE_CONNECTOR_MAX_CONCURRENT",
     "calls_per_minute": "HDE_CONNECTOR_CALLS_PER_MINUTE",
     "max_body_bytes": "HDE_CONNECTOR_MAX_BODY_BYTES",
@@ -98,6 +99,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8000
     timeout_seconds: float = 30.0
+    queue_seconds: float = 30.0
     max_concurrent: int = 2
     calls_per_minute: int = 60
     max_body_bytes: int = 65536
@@ -174,9 +176,10 @@ class Reply:
 
 
 class Gate:
-    """At most `max_concurrent` comparisons at once, each in a worker process
-    stopped at the per-call limit. The limit is the call's whole wall clock:
-    the wait for a slot counts against it."""
+    """At most `max_concurrent` comparisons at once, each in a worker process.
+    Two budgets, each refused for its own cause: the wait for a slot
+    (`queue_seconds`, refused as busy), then the run itself
+    (`timeout_seconds`, whole, refused as an overrun and stopped)."""
 
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -190,16 +193,14 @@ class Gate:
 
     async def compare(self, config: Any, *, sweep: Any, break_even: Any,
                       crash_panel: Optional[str], read_back: str) -> Reply:
-        limit = self.settings.timeout_seconds
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + limit
+        wait = self.settings.queue_seconds
         slots = self._semaphore()
         try:
-            await asyncio.wait_for(slots.acquire(), timeout=limit)
+            await asyncio.wait_for(slots.acquire(), timeout=wait)
         except (asyncio.TimeoutError, TimeoutError):
             return Reply(True, f"{REFUSED} the server is busy: it runs "
                                f"{self.settings.max_concurrent} comparisons at once, and no "
-                               f"slot opened within the {limit:g} s limit. Try again shortly.",
+                               f"slot opened within {wait:g} s. Try again shortly.",
                          "busy")
         self.running += 1
         try:
@@ -207,23 +208,23 @@ class Gate:
                        "break_even": break_even, "crash_panel": crash_panel,
                        "read_back": read_back, "today": datetime.date.today().isoformat(),
                        "limits": dataclasses.asdict(self.settings.limits)}
-            return await self._run(payload, max(deadline - loop.time(), 0.001))
+            return await self._run(payload)
         finally:
             self.running -= 1
             slots.release()
 
-    async def _run(self, payload: Dict[str, Any], budget: float) -> Reply:
+    async def _run(self, payload: Dict[str, Any]) -> Reply:
         limit = self.settings.timeout_seconds
         proc = await asyncio.create_subprocess_exec(
             *WORKER_ARGV, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL)
         try:
             out, _ = await asyncio.wait_for(
-                proc.communicate(json.dumps(payload).encode("utf-8")), timeout=budget)
+                proc.communicate(json.dumps(payload).encode("utf-8")), timeout=limit)
         except (asyncio.TimeoutError, TimeoutError):
-            return Reply(True, f"{REFUSED} the run passed the {limit:g} s limit and was "
-                               f"stopped; nothing was computed. Fewer sweep points or fewer "
-                               f"Monte Carlo paths make a smaller run.", "timeout")
+            return Reply(True, f"{REFUSED} the run passed the {limit:g} s run limit and was "
+                               f"stopped; nothing was computed. A smaller run fits: fewer "
+                               f"sweep points or fewer Monte Carlo paths.", "timeout")
         finally:
             # A timeout, a cancelled call (the client went away) or any other
             # exit: the worker is stopped and reaped before the slot frees.

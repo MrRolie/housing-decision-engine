@@ -196,6 +196,7 @@ def test_the_defaults():
     s = connector.Settings.from_env({})
     assert (s.host, s.port) == ("127.0.0.1", 8000)
     assert s.timeout_seconds == 30
+    assert s.queue_seconds == 30
     assert s.max_concurrent == 2
     assert s.calls_per_minute == 60
     assert s.max_body_bytes == 65536
@@ -208,6 +209,7 @@ def test_every_setting_comes_from_the_environment():
     s = connector.Settings.from_env({
         "HDE_CONNECTOR_HOST": "0.0.0.0", "HDE_CONNECTOR_PORT": "9000",
         "HDE_CONNECTOR_TIMEOUT_SECONDS": "5", "HDE_CONNECTOR_MAX_CONCURRENT": "3",
+        "HDE_CONNECTOR_QUEUE_SECONDS": "7",
         "HDE_CONNECTOR_CALLS_PER_MINUTE": "10", "HDE_CONNECTOR_MAX_BODY_BYTES": "1000",
         "HDE_CONNECTOR_ALLOWED_HOSTS": "a.example, b.example:*",
         "HDE_CONNECTOR_ALLOWED_ORIGINS": "https://a.example",
@@ -215,7 +217,7 @@ def test_every_setting_comes_from_the_environment():
         "HDE_CONNECTOR_MAX_SWEEP_POINTS": "5", "HDE_CONNECTOR_MAX_BREAK_EVENS": "1",
         "HDE_CONNECTOR_MAX_CRASH_CELLS": "4"})
     assert (s.host, s.port, s.timeout_seconds, s.max_concurrent, s.calls_per_minute,
-            s.max_body_bytes) == ("0.0.0.0", 9000, 5, 3, 10, 1000)
+            s.max_body_bytes, s.queue_seconds) == ("0.0.0.0", 9000, 5, 3, 10, 1000, 7)
     assert s.allowed_hosts == ("a.example", "b.example:*")
     assert s.allowed_origins == ("https://a.example",)
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
@@ -323,7 +325,7 @@ def test_a_run_past_the_time_limit_is_stopped_and_refused():
     assert result.is_error is True
     text = _text(result)
     assert text.startswith(NOT_ADVICE + "\n")
-    assert "1.5 s" in text and "stopped" in text
+    assert "1.5 s run limit" in text and "stopped" in text
     assert elapsed < 5
     assert seen, "no worker process was ever seen running"
     for pid in seen:
@@ -378,23 +380,57 @@ def test_at_most_the_concurrent_cap_of_runs_at_once():
     assert 1 <= peak <= 2
 
 
-def test_a_call_that_waits_past_its_limit_for_a_slot_is_refused():
-    settings = _settings(max_concurrent=1, timeout_seconds=1.0)
+def test_a_call_that_waits_past_the_queue_limit_is_refused_as_busy():
+    """The wait for a slot has its own limit, and its refusal names its cause:
+    the server is busy. It never claims the run overran."""
+    settings = _settings(max_concurrent=1, queue_seconds=0.5, timeout_seconds=30)
     gate = connector.Gate(settings)
     raw, sweeps = _heavy_config()
 
     async def go():
         first = asyncio.create_task(gate.compare(raw, sweep=sweeps, break_even=None,
                                                  crash_panel=None, read_back="short"))
-        await asyncio.sleep(0.1)
+        await asyncio.sleep(0.2)
         second = await gate.compare(_raw(), sweep=None, break_even=None, crash_panel=None,
                                     read_back="short")
-        await first
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
         return second
     reply = asyncio.run(go())
-    assert reply.is_error
-    assert reply.outcome in ("busy", "timeout")
-    assert "1 s limit" in reply.text
+    assert reply.is_error and reply.outcome == "busy"
+    assert "busy" in reply.text and "Try again shortly" in reply.text
+    assert "0.5 s" in reply.text
+    assert "passed the" not in reply.text and "sweep points" not in reply.text
+
+
+def test_a_run_that_overruns_is_refused_as_an_overrun():
+    settings = _settings(queue_seconds=30, timeout_seconds=1.5)
+    raw, sweeps = _heavy_config()
+    reply = asyncio.run(connector.Gate(settings).compare(
+        raw, sweep=sweeps, break_even=None, crash_panel=None, read_back="short"))
+    assert reply.is_error and reply.outcome == "timeout"
+    assert "passed the 1.5 s run limit" in reply.text
+    assert "fewer sweep points or fewer Monte Carlo paths" in reply.text
+    assert "busy" not in reply.text
+
+
+def test_the_run_gets_the_full_run_limit_after_waiting(monkeypatch):
+    """Two one-second runs through one slot: the second waits about a second,
+    then runs its second inside a 1.6 s run limit. A shared budget would
+    leave it about half a second and stop it."""
+    monkeypatch.setattr(connector, "WORKER_ARGV", (
+        sys.executable, "-c",
+        "import sys, time; sys.stdin.read(); time.sleep(1.0); "
+        "sys.stdout.write('{\"is_error\": false, \"outcome\": \"ok\", \"text\": \"x\"}')"))
+    gate = connector.Gate(_settings(max_concurrent=1, queue_seconds=10, timeout_seconds=1.6))
+
+    async def go():
+        calls = [gate.compare(_raw(), sweep=None, break_even=None, crash_panel=None,
+                              read_back="short") for _ in range(2)]
+        return await asyncio.gather(*calls)
+    replies = asyncio.run(go())
+    assert [r.outcome for r in replies] == ["ok", "ok"]
 
 
 def test_a_worker_that_dies_is_an_error_without_its_output(monkeypatch):
