@@ -13,8 +13,8 @@ A remote MCP server, streamable HTTP, stateless and authless, shipped in this pa
   the extra never imports `mcp`. (mcp 2.x renamed FastMCP to `MCPServer`, `mcp.server.mcpserver`; checked
   2026-12-05 against mcp 2.3.0 on Python 3.11.)
 - `housing_compare` renders from `hde.run.run_pipeline`, and its document is `hde.run.document` of that run: the
-  function `--json` prints, so with `document="full"` the bytes equal `run_document`'s (by default, a subset of
-  them). The other two tools serve the functions
+  function `--json` prints, so with `document="full"` the bytes equal `run_document`'s (by default, the same
+  document less a named drop list). The other two tools serve the functions
   `--print-schema` and `--print-anchors` print (`input_schema()`, the anchor registry). No tool assembles a run of
   its own; the old server drifted exactly that way.
 
@@ -25,26 +25,29 @@ All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=Tru
 1. `housing_input_contract(section=None)`: the input contract headed by the answer flow's intake rules. By default
    a compact contract, every accepted key on one line: whether it is required, and the sentences of its
    `--print-schema` note about a default, a unit or the accepted values, quoted whole (keys condo and house share
-   word for word are listed once). It states no default, unit or value of its own, and stays under 20 KB as
-   received: the whole `--print-schema` document (about 50 KB) was over a chat client's tool-result budget in the
-   first trial. `section="house"` (any block) returns that block as `--print-schema` prints it; the two blocks
+   word for word are listed once). It states no default, unit or value of its own; it measured 21 KB as received
+   (2026-12-05): the whole `--print-schema` document (about 50 KB) was over a chat client's tool-result budget in
+   the first trial. `section="house"` (any block) returns that block as `--print-schema` prints it; the two blocks
    that read a file add a line that their path is refused here. The blocks that read a file are named once as not
    accepted. A client that reads nothing else still meets the missing-information gate here.
-2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="short", document="short")`:
+2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="full", document="short")`:
    - `config` is the mapping a scenario YAML parses to, as a JSON object. The engine validates it exactly as the
      CLI does (unknown keys, missing figures and unsupported provinces are refused with the engine's own message).
    - The response, in this order: the not-financial-advice line; the answer flow's lead paragraph; the read-back
-     (`short` by default, `full` on request; both carry every `[warning]` line); then the `--json` document. By
-     default the document leaves out `assumptions`, `warnings` (the read-back carries every one), every per-year
-     affordability series, each sweep point's detail beyond its value, sentence and reason, and each break-even
-     point's beyond its crossings' sentence and value; a line before it says so, and what it keeps is `run_document`'s
-     own, unchanged. The whole document (85-97 KB on the heaviest calls measured at the caps) was over a chat client's tool-result budget in the second trial; the default stays under 25 KB as
-     received for every shipped example and for the heaviest call measured at the caps. `document="full"` returns it whole.
+     (`full` by default: every default applied with its source, and every `[warning]` line; `short` on request,
+     which carries the warnings); then the `--json` document. By default the document is `run_document`'s less
+     exactly the keys `connector_work.DROP` names, wherever they sit: `assumptions`, `warnings` and the per-year
+     affordability series (`annual_incomes`, `ratios`, `years_exceeding`). Every other key is kept, in its order
+     and with its value; a line before the document names what is left out, as does the tool's description.
+     `document="full"` returns it whole. Measured as received on 2026-12-05: each shipped example that runs 4.9-10.6 KB;
+     the heaviest calls found at the caps 40.9-43.6 KB, over the 30 KB target for one result and under the 49.5 KB
+     a chat client was measured delivering whole; with `document="full"` those calls measured 103-105 KB.
    - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged.
    - Not exposed: `--story`, `--plots` (they write files), `--decompose` (an interpretation-bound block that
      needs the skill's reading rules; a later version may add it).
 3. `housing_source(key)`: one anchor record from the provenance registry, by name (`--print-anchors` is about
-   233 KB, over a tool result's budget; the run's `assumptions` block already carries the records it applied).
+   233 KB, over a tool result's budget; the full read-back cites each default a run applied, and the `assumptions`
+   block of a `document="full"` run names each anchor).
 
 ## The answer flow travels with the server
 
@@ -109,7 +112,8 @@ does not give financial advice. The engine's own strings already avoid "you shou
 
 - Tool listing: three tools, each with the four annotations above.
 - `housing_compare`'s document with `document="full"` equals `run_document` on the same input, byte for byte once
-  serialized (one core); the default document is a subset of it, every kept block printed byte for byte.
+  serialized (one core); the default document equals it less exactly the drop list's keys, printed byte for
+  byte.
 - The not-advice line opens every response, a refusal included; deleting it turns a test red.
 - Each path key refused, at the top level and nested; widening the refusal to an unrelated key turns a test red.
 - Each cap refused at cap + 1 and accepted at the cap.
