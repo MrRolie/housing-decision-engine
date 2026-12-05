@@ -86,3 +86,17 @@ def test_all_cash_real_mode_is_silent(tmp_path):
 def test_nominal_mode_mortgage_is_silent(tmp_path):
     out, _ = _run(tmp_path, _cfg(mode="nominal"), "--json", "--no-monte-carlo")
     assert _hits(json.loads(out)["warnings"]) == []
+
+
+def test_at_zero_inflation_the_remedy_also_names_inflation_rate(tmp_path):
+    """Measured 2026-12-05: at `inflation_rate: 0` the same config prices the
+    same margin in real and in nominal mode, so "run mode: nominal" alone
+    moves nothing there; the line must also ask for an inflation rate."""
+    cfg = _cfg()
+    cfg["economic"]["inflation_rate"] = 0.0
+    out, _ = _run(tmp_path, cfg, "--json", "--no-monte-carlo")
+    hit = _hits(json.loads(out)["warnings"])
+    assert len(hit) == 1
+    assert "inflation_rate is 0.0%" in hit[0]
+    out, _ = _run(tmp_path, _cfg(), "--json", "--no-monte-carlo")
+    assert "inflation_rate is 0.0%" not in _hits(json.loads(out)["warnings"])[0]

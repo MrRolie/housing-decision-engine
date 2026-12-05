@@ -463,6 +463,11 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 f"the payment as if it rose with inflation, so the mortgage cost is overstated, "
                 f"which biases the verdict toward renting; run mode: nominal with the quoted rate"
             )
+            # At zero inflation the two modes price the same margin (measured
+            # 2026-12-05), so the mode alone moves nothing: ask for the rate.
+            if econ.inflation_rate == 0:
+                line += (" and an inflation_rate — inflation_rate is 0.0% here, so neither "
+                         "mode prices the payment's fall in real terms")
             if spec.income is not None:
                 pay = mortgage_payment(loan, opt.mortgage_rate, opt.mortgage_term_years)
                 quoted_payment = "the year-1 payment" if steps else "the level payment"
