@@ -62,7 +62,7 @@ Measured against 4,000,000 draws of the same expression:
 | 0.95 | 0.8 | 0.67134 | 0.67118 |
 | 1.0 | 0.5 | 0.80259 | 0.80254 |
 
-This is an expected loss, not a crash in any year. Every sentence the engine prints stays true of that.
+Below a hazard of 1 this is an expected loss, not a crash in any year, and every sentence the engine prints stays true of that; at 1, §1.7 says what is printed.
 
 ### 1.1 Why the product is the mean
 
@@ -150,9 +150,13 @@ line prints the chance M prices and ends, separately, `the futures draw the cras
 the prior's drawdown_weight_tilt)`. One figure is never stated as both. Shipped tilts are all 1.0.
 
 At a chance of 1, with no tilt lowering what the futures draw, every path has a crash, so `an average, not a crash
-in any year` would be false. With σ = 0 the line says `takes a crash of {S} every year, since a crash is certain`.
-With σ > 0 the size still varies, so it says the crash is certain and only its size is an average. A reset at a
-chance of 1 is `priced at the market rent … from year 1, since a reset is certain`.
+in any year` would be false. With σ = 0 or m = 0 the line says `takes a crash of {S} every year, since a crash is
+certain`. With σ > 0 and m > 0 the size still varies, so it says the crash is certain and only its size is an
+average. A reset at a chance of 1 is `priced at the market rent … from year 1, since a reset is certain`.
+
+The same holds of the futures: each draws one scenario, so a year a prior's tilt draws at 100% in every scenario has
+a crash in every future. Then the line says `that is an average` alone and ends the futures clause with `so every
+future has a crash every year`, or `in at least k of the N years`.
 
 ## 2. The measured table
 
@@ -253,8 +257,8 @@ P1 at severity 0.2 prints `tie` through hazard 0.05 (P(rent) 0.643) and `option`
 prints `tie` at 0.10 and `option` at 0.20. A `tie` here is a true statement: rent is the best guess and the
 majority, and neither clears the floor.
 
-**A jump process's mean is not its median.** At a low hazard most futures have no crash, so the expected
-loss moves the mean more than the typical path. One cell of the 48 stays `disagreement`: P1b at hazard 0.01,
+**A jump process's mean is not its median.** When (1 − h)^N is above one half, most futures have no crash
+(at P1's 10 years, a hazard of 6.6% or less), so the expected loss moves the mean more than the typical path. One cell of the 48 stays `disagreement`: P1b at hazard 0.01,
 severity 0.2, where the central line has the condo by $221, the mean agrees at −$1,606, and the median is
 +$4,680 with rent cheapest in 52.4%. It is the one cell whose mean and median have opposite signs, and the
 printed disagreement is true of it.
@@ -263,8 +267,8 @@ The same thing can happen between two owned options. `examples/rent_vs_condo_vs_
 `simulation.value_growth_vol: 0.04`, 2,000 paths, and `house.price_shock` at hazard 0.05, severity 0.2, today
 prints house as best at 51%, with the mean favouring the condo ($364,044 against $369,046). With M the best
 guess becomes the condo by $7,057 while most futures say house (51%). The central line now sits with the
-mean and the majority with the median: **this change creates a `disagreement` there, and it is the true
-reading of a skewed distribution.**
+mean. The majority is not the median: the condo's median ($368,068) is below the house's ($370,343) too. **This change creates a `disagreement` there, and it is the
+true reading of a skewed distribution.**
 
 The mean and median are far apart in the tails of the grid too: P1 at hazard 0.05, severity 0.4 has a mean
 of +$49,495 and a median of +$35,345, and P1 at hazard 0.20, severity 0.4 has +$172,512 and +$190,727.
@@ -439,16 +443,16 @@ Each must be true after the change, and each is read in rendered output:
 | `serialization.py:1484` | `value × … growth` | §1.5 |
 | `config.py:1186`, rendered in `docs/story/STORY.md:8` | `the deterministic line alone says …`, inside a warning that names the hazard as an unstated input | That input now moves that line, so with a positive hazard: `the best-guess line, which itself carries the expected loss from {keys}, says …`. Without one, the same bytes as today |
 | `config.py:736` | `no appreciation modelled (neutral)` | with a positive hazard on that option, adds that the best guess still carries the expected crash loss. Without one, the same bytes |
-| `models.py:680`, `docs/reference/ARCHITECTURE.md:388` | `a jump process such as price_shock moves the mean without moving the deterministic line` | The central line prices the mean's loss, so a crash alone does not split them (200,000 paths: $384,215 against $384,111, about 0.5 s.e.). The sentence names what was measured: rent-escalation convexity (+$134, about 8 s.e., at `rent_escalation_vol` 0.23 alone), a prior's drift, and noise near a tie. A jump separates mean from median, which is `mc_best`. `reason` stays as it is |
+| `models.py:680`, `docs/reference/ARCHITECTURE.md:388` | `a jump process such as price_shock moves the mean without moving the deterministic line` | The central line prices the mean's loss, so a crash alone does not split them (`examples/rent_vs_condo_vs_house.yaml` with `value_growth_vol` 0.04, 200,000 paths and hazard 0.15, severity 0.6, `severity_vol` 0.6 on both owned options: each mean within 0.4 s.e. of its central line). The sentence names what was measured: rent-escalation convexity (the same example with `rent_escalation_vol` 0.23 and 200,000 paths: rent's mean $1,404 above its central line, 18.5 s.e.), a prior's drift, and noise near a tie. `reason` stays as it is |
 | `docs/reference/API_CONTRACT.md:88-93` and its test pins, `tests/test_events_one_world.py:639, :866` | `no price crash` | §1.7, for the crash; the reset's half stays |
 | `docs/reference/ARCHITECTURE.md:391`, `models.py:562`, `.claude/skills/hde/references/gates.md:184`, `SKILL.md:157` | `initial_value × g_eff` | §1.5. `SKILL.md` has one word of room against its 2,600 cap, so any addition there comes with a cut |
 | `docs/reference/ARCHITECTURE.md:460` | the channel's futures | Adds one sentence on what the central line prices |
-| `break_even.py:1381` | `compute_deterministic` reads no dispersion input, so a curve over a hazard is a flat line | False of a hazard, a severity and `severity_vol` now, which reaches the line through S's clip (`--no-monte-carlo --sweep condo.price_shock.severity_vol` at h 0.15, m 0.6: $394,728 at 0, $362,642 at 1.0). True of the other `*_vol` keys and correlations. `REVERSAL_LEAVES` stays exactly these two keys. Measured through `reversal_gate` on the uncertainty-surface fixture at 200 paths: from its stated hazard, moving `condo.price_shock.annual_hazard` to 0.20 is 3.24 s.d. off one constant, `house`'s 3.68, and `condo.price_shock.severity_mean` to 0.5 is 1.22, against a tolerance of 1e-9, the other options bit-identical. From a hazard of 0 it also moves the other options, because the crash channel starts drawing. So the comment names hazard and severity as moving the central line and being left out by the licence's own test |
+| `break_even.py:1381` | `compute_deterministic` reads no dispersion input, so a curve over a hazard is a flat line | False of a hazard, a severity and `severity_vol` now, which reaches the line through S's clip (`examples/rent_vs_condo_vs_house.yaml` with `condo.price_shock` at h 0.15, m 0.6, `--no-monte-carlo --sweep condo.price_shock.severity_vol=0,1.0`: the condo $586,874 at 0, $557,267 at 1.0). True of the other `*_vol` keys and correlations. `REVERSAL_LEAVES` stays exactly these two keys. Measured through `reversal_gate` on the uncertainty-surface fixture at 200 paths: from its stated hazard, moving `condo.price_shock.annual_hazard` to 0.20 is 3.24 s.d. off one constant, `house`'s 3.68, and `condo.price_shock.severity_mean` to 0.5 is 1.22, against a tolerance of 1e-9, the other options bit-identical. From a hazard of 0 it also moves the other options, because the crash channel starts drawing. So the comment names hazard and severity as moving the central line and being left out by the licence's own test |
 | `docs/reference/ARCHITECTURE.md:359` | `A price-shock block likewise affects only the Monte Carlo` | The expected loss reaches the deterministic engine |
 | `config.py:1143` | the tie band `reads no uncertainty input` | it reads a hazard and a severity, and of the dispersion inputs only `severity_vol`, through S's clip |
 | `crash_panel.py:8` | `drop_path` is the one home of the multiplier | §1.3 |
 | `input_schema.py:298, :492` | `{annual_hazard, severity_mean, severity_vol}` | Adds what the central line does with them |
-| `.claude/skills/hde/references/gates.md:125-126, :135-138, :157` | hazard advice | Says the best guess moves with the hazard, so a verdict that rests on an assistant-typed hazard now rests on it twice. `:274` (`never answer from the hazard channel`) stays |
+| `.claude/skills/hde/references/gates.md:125-126, :135-138, :157` | hazard advice | Says the best guess moves with the hazard, so a verdict that rests on an assistant-typed hazard now rests on it twice. §11's `never answer from the hazard channel` is gone: one rule routes a stated drop of a stated size to the panel and a stated annual chance to `price_shock` |
 | `monte_carlo.py:902-903, :1461` | channel 1's freeze | Says it applies x |
 
 **Old winner and figures.** `$4,135` appears in `docs/story/STORY.md`, `docs/story/report.txt` and
@@ -520,8 +524,9 @@ say otherwise.
 | - | `test_a_tiny_loss_never_prints_as_zero` | a loss under the printed decimals says `under 0.01%`, and one just under the whole value says `over 99.99%` | a bare `{:.2%}`; either guard dropped |
 | - | `test_act_four_says_its_line_is_before_the_expected_loss` | act 4's legend with a hazard, and without one at hazard 0 and no block | the clause always on; never on |
 | - | `test_a_hazard_you_typed_is_named_when_no_futures_run` | §5.2's warning under `--no-monte-carlo`: fires on a typed crash hazard and reset hazard, decisive; silent on a stated one, on hazard 0 and on a vol the line does not read | the gate left at `mc_floor`; the filter dropped |
-| - | `test_the_skill_routes_a_crash_by_what_is_stated` | a stated drop to the panel, a stated chance to `price_shock`, the low-hazard split | the old sentence restored; the new one removed |
-| - | `tests/test_events_one_world.py::test_a_chance_of_one_prints_as_certain_and_not_as_an_average`, `::test_a_chance_of_one_the_tilt_lowers_stays_an_average` | the §1.7 wording at a chance of 1, and an average when the tilt lowers what the futures draw | the average's wording at h = 1; certain beside a lower drawn chance |
+| - | `test_the_skill_routes_a_crash_by_what_is_stated` | a stated drop to the panel, a stated chance to `price_shock`, the no-crash majority stated with its condition | the old sentence restored; the new one removed; the split stated as holding at any low hazard |
+| - | `tests/test_events_one_world.py::test_a_chance_of_one_prints_as_certain_and_not_as_an_average`, `::test_a_chance_of_one_the_tilt_lowers_stays_an_average` | the §1.7 wording at a chance of 1, at h 1 and m 0 with σ > 0 a fixed size, and an average when the tilt lowers what the futures draw | the average's wording at h = 1; the `severity_mean <= 0` arm of the fixed-size test dropped; certain beside a lower drawn chance |
+| - | `tests/test_events_one_world.py::test_a_drawn_chance_of_one_is_certain_in_the_futures`, `::test_a_crash_rate_that_varies_by_year_prints_as_its_range` | a drawn 100% in every scenario of every year, of 10 years, of 6 years: `that is an average` and the count; 100% in two scenarios of three: the clause stays; a drawn `over 99.9%`: the clause stays | the clause kept at a drawn 100%; every scenario relaxed to any one; the bound moved off 1; the count's two forms merged |
 
 The rent reset's, in `tests/test_central_expected_rent.py`:
 

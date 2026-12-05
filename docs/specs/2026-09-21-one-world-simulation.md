@@ -60,7 +60,7 @@ not a spread.
 Stated precisely, because the loose version is wrong: in the shipped showcase's condo
 breakdown the largest term by magnitude is `downpayment_pv` at $480,000, and that figure is
 CERTAIN — it is the price the household pays at year 0. Terminal equity, −$218,959 of the
-$518,779 total, is second in magnitude and FIRST among the terms that depend on something
+$518,779 total (at 08a017b), is second in magnitude and FIRST among the terms that depend on something
 nobody knows. So the engine put a spread on every cost and left the largest unknown without
 one.
 

@@ -123,9 +123,13 @@ on, "expected cost" is the Monte Carlo MEAN: read `verdict.mc_mean_best` (the
 report's `mean` per option) and when it disagrees with `best` say so with
 both means (the `reason` line carries the clause); "too close to call"
 survives, the sign does not go unmentioned. Near a tie the mean clause can be
-sampling noise. When the best guess or the mean disagrees with the majority, at a
-low hazard most futures have no crash, so the two can side against the majority:
-that is a true reading of a skewed distribution, so quote both. If an uncertainty
+sampling noise. When the best guess or the mean disagrees with the majority under
+a crash hazard, the share of futures with no crash in the run is
+(1 − hazard)^years with no prior tilt. When that is above one half (a hazard of
+2.7% a year or less over 25 years, 6.6% or less over 10), most futures have no
+crash, so the two, which carry its expected loss, can side against the majority:
+that is a true reading of a skewed distribution, so quote both. At 3% over 25
+years it is 46.7%: most futures there have a crash. If an uncertainty
 input YOU chose (a crash hazard, a vol) is behind it, say that the input is yours
 and sweep it (`--sweep condo.price_shock.annual_hazard=…`) so the user sees where
 their fear starts to matter. A hazard moves the best guess

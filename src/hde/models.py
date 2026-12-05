@@ -688,8 +688,7 @@ class Verdict:
         differs from `best` — measured causes: rent-escalation convexity, a
         prior's drift, and sampling noise near a tie — `reason` says so with both
         means; "lowest expected cost" is then the mean, not `best`. A crash hazard
-        alone is not a cause: the central line prices its mean. A jump separates
-        the mean from the median, which is `mc_best`.
+        alone is not a cause: the central line prices its mean.
     """
     best: str
     runner_up: Optional[str]

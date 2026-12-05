@@ -196,7 +196,7 @@ point will reasonably conclude the price dimension has been handled. It has not,
 number makes that conclusion MORE likely, not less. A computable number standing where an
 uncomputable one belongs is worse than silence.
 
-So this line refuses its direction and says what is absent:
+So this line refuses its direction and says what is absent (its figures are the showcase's at 08a017b):
 
 ```
 [warning] condo: unpriced — every cost in this run varies across the 5,000 futures and the
@@ -250,7 +250,7 @@ cost input carried a volatility — `condo_fee_vol`, `house_maintenance_vol`,
 home's value carried none; `severity_vol` was the crash channel and `magnitude_vol` events. So
 the engine modelled dispersion on every cost and none on the asset, while the asset drives the
 largest UNCERTAIN term in an owned option's total: in the shipped showcase the condo's terminal
-equity is -$218,959 against a $518,779 total, second in magnitude only to the $480,000 paid at
+equity is -$218,959 against a $518,779 total (at 08a017b), second in magnitude only to the $480,000 paid at
 year 0 — which is certain, and therefore not where dispersion belongs.
 
 **Amended 2026-09-21, and the amendment sharpens the case rather than closing it.**

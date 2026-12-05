@@ -723,7 +723,7 @@ def expected_crash_step(shock: PriceShockParams) -> float:
 def expected_crash_path(shock: Optional[PriceShockParams],
                         years: int) -> Optional[Tuple[float, ...]]:
     """M(t) = x^t, t = 1..years, what the central line multiplies a home's value
-    by: an expected loss, not a crash in any year. None with no block or at a
+    by: an expected loss, a crash in no year below a hazard of 1. None with no block or at a
     hazard of 0, which is the call the central line always made."""
     if shock is None or shock.annual_hazard <= 0:
         return None

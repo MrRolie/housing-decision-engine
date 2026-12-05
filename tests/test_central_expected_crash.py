@@ -514,6 +514,26 @@ def test_a_hazard_you_typed_is_named_when_no_futures_run(tmp_path):
     assert _no_futures_warnings(tmp_path, _household(10, 0.04, hazard=0.0)) == []
 
 
+def test_the_contract_says_the_warning_fires_with_no_futures():
+    """The warning fires under `margin_band` on the hazards the best-guess line reads
+    (the test above), so the contract may not say it fires only under `mc_floor`, nor
+    that it closes on the deterministic line alone when a hazard moves that line.
+    *Kills it:* `fires only under the mc_floor verdict rule` restored in the API
+    contract; the architecture's `margin_band` sentence or its best-guess close dropped."""
+    def flat(path):
+        return " ".join((ROOT / path).read_text(encoding="utf-8").split())
+    contract = flat("docs/reference/API_CONTRACT.md")
+    assert "fires only under the `mc_floor`" not in contract
+    assert ("and under `margin_band` (`--no-monte-carlo` among them) only on what the "
+            "best-guess line reads") in contract
+    assert "`the best-guess line, which itself carries the expected loss from" in contract
+    architecture = flat("docs/reference/ARCHITECTURE.md")
+    assert ("Under `margin_band` (`--no-monte-carlo` among them) only the inputs the "
+            "best-guess line reads are named") in architecture
+    assert ("the warning closes with what the best-guess line says, naming the hazard it "
+            "carries when one is positive") in architecture
+
+
 def test_neutral_growth_warning_names_the_expected_loss():
     """T21. Only on the option with the hazard. *Kills it:* the clause applied to
     the option with no hazard."""
@@ -544,12 +564,16 @@ def test_annual_vol_note_states_the_root_h_consequence():
 def test_the_skill_routes_a_crash_by_what_is_stated():
     """A stated drop goes to the panel, a stated chance to `price_shock`, and the
     low-hazard split is named where the assistant reads a disagreement. *Kills it:*
-    `never answer from the hazard channel` restored; the sentence removed."""
+    `never answer from the hazard channel` restored; the sentence removed; the split
+    stated as holding at any low hazard, which 3% over 25 years is not."""
     gates = " ".join((ROOT / ".claude/skills/hde/references/gates.md").read_text().split())
     assert "never answer from the hazard channel" not in gates
     assert "a stated drop of a stated size" in gates
     assert 'annual chance ("a 5% chance a year") → `price_shock`' in gates
-    assert "at a low hazard most futures have no crash" in gates
+    assert "at a low hazard most futures have no crash" not in gates
+    assert ("the share of futures with no crash in the run is (1 − hazard)^years with no "
+            "prior tilt. When that is above one half") in gates
+    assert "At 3% over 25 years it is 46.7%: most futures there have a crash." in gates
     assert "the mean disagrees only because" not in gates
 
 

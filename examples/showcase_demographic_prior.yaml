@@ -117,7 +117,7 @@ simulation:
 
 # WHO stated each value (2026-09-03). No effect on any computation: it splits
 # the assumption echo into user-stated / assistant-typed / anchor-sourced lines
-# and lets the engine say when Monte Carlo decisiveness rests on numbers the
+# and lets the engine say when the verdict's decisiveness rests on numbers the
 # household never gave. Here "user" = this scenario's household (their horizon,
 # their listings, their rent, their capital), "assistant" = a calibration this
 # file chose for them (every line marked "illustrative" above), and "anchor:" =

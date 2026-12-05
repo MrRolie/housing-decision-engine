@@ -1178,9 +1178,11 @@ def uncertainty_source_warnings(
     verdict: Optional[Any] = None,
 ) -> List[str]:
     """
-    The decisiveness-provenance warning (2026-09-03): when Monte Carlo DECIDES
-    the verdict and the inputs that widen the distribution are not the user's,
-    say so — and price the alternative.
+    The decisiveness-provenance warning (2026-09-03): when the verdict's
+    decisiveness rests on inputs that are not the user's, say so — and price the
+    alternative. Under `mc_floor` those are the inputs that widen the
+    distribution; under `margin_band` (`--no-monte-carlo` among them), the
+    hazards the best-guess line reads.
 
     Fires under the `mc_floor` rule on every uncertainty input (the same set
     `single_path_run` reads) that is assistant-typed or unattributed, each named
@@ -1188,7 +1190,8 @@ def uncertainty_source_warnings(
     tie band reads: a positive crash hazard's three keys and a positive reset
     hazard's two, since the best-guess line carries them. Of the dispersion inputs
     that band reads only `severity_vol`, through the clip on the expected severity.
-    The closing clause states what the deterministic line alone says: in three of five evaluation answers the
+    The closing clause states what the best-guess line says, naming the hazard
+    it carries when one is positive: in three of five evaluation answers the
     decision was called "too close to call" on volatility the user never
     stated, while the deterministic margin was decisive.
 

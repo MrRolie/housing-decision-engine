@@ -364,7 +364,12 @@ Monte Carlo (below). A price-shock block with a positive hazard reaches the
 deterministic engine as an expected loss only: the home's value is multiplied by
 `M(t) = (1 − h·S)^t`, `h` the annual hazard with no tilt and `S` the expected
 severity of one crash, on the sale value and a house's maintenance. Affordability
-and year-1 cash stay crash-free. This is an average, not a crash in any year.
+and year-1 cash stay crash-free. Below a hazard of 1 this is an average, not a
+crash in any year; at a hazard of 1 it is a crash of the expected size every
+year. The read-back drops `not a crash in any year` at a hazard of 1 unless a
+prior's tilt lowers what the futures draw, and wherever a prior's tilt draws
+100% in every scenario of a year, since every future then has a crash that
+year.
 
 ### Rent — `breakdown`
 
@@ -391,7 +396,7 @@ text report ("Cheapest … / decisiveness:") and `--json`.
 | `prob_best` | Monte Carlo probability the deterministic winner is cheapest | `prob_<best>_cheapest` from the MC run; `null` without MC or on a single-path run |
 | `mc_best` / `mc_prob_best` | the Monte Carlo majority — the option cheapest most often, and how often | argmax of `prob_<option>_cheapest` over the priced options, an exact tie siding with `best`, and that option's probability; both `null` without MC or on a single-path run. `best` stays the deterministic winner in every state; on a disagreement `mc_prob_best` is the second figure every surface prints beside the margin |
 | `state` | which of the three things the verdict is | `option`: `best` wins, decisive under the rule (`decisive` ⇔ `state == "option"`); `tie`: not decisive, and the majority (when there is one) is `best` itself — too close to call; `disagreement`: `mc_best ≠ best` — the deterministic central case and the Monte Carlo majority favour different options, both named with their figures, never decisive (ruled 2026-09-04: served answers showed a table reading "rent, not decisive" beside a 66% house column). Nothing changes when the two agree, and a single-path run has no majority |
-| `mc_mean_best` | the option with the lowest Monte Carlo MEAN total PV | argmin of the per-option MC `mean`; `null` without MC or on a single-path run. When it differs from `best` `reason` says so with both means. Measured causes: rent-escalation convexity (`rent_escalation_vol` 0.23 alone moves the mean by $134, about 8 s.e.), a prior's drift, and sampling noise near a tie. A crash hazard alone is not one: on 200,000 paths the condo's mean is $384,215 against a central $384,111, about 0.5 s.e. A jump separates the mean from the median, which is `mc_best`. Whatever the cause, "lowest expected cost" is then the mean, not `best` |
+| `mc_mean_best` | the option with the lowest Monte Carlo MEAN total PV | argmin of the per-option MC `mean`; `null` without MC or on a single-path run. When it differs from `best` `reason` says so with both means. Measured causes: rent-escalation convexity (`examples/rent_vs_condo_vs_house.yaml` with `simulation.rent_escalation_vol: 0.23` and `num_sims: 200000`: rent's mean is $1,404 above its central $590,246, 18.5 s.e.), a prior's drift, and sampling noise near a tie. A crash hazard alone is not one: the same example with `simulation.value_growth_vol: 0.04`, `num_sims: 200000` and `price_shock` at hazard 0.15, severity 0.6, `severity_vol` 0.6 on both owned options has each mean within 0.4 s.e. of its central line (condo $577,594 against $577,549, house $568,918 against $568,841). Whatever the cause, "lowest expected cost" is then the mean, not `best` |
 | `cash_year1` | undiscounted year-1 cash outlay per option | the affordability numerator's first year: fees/maintenance + other recurring costs + year-1 events + the full mortgage payment (owned); rent × 12 (rent). Not a PV — the PV totals credit equity at sale |
 | `principal_year1` | principal repaid in year 1 | `mortgage_payment(loan, r, N) − loan × r` with `loan = initial_value − down_payment + financed_purchase_costs`; 0 without a mortgage. `cash_year1 − principal_year1` is the owner's year-1 unrecoverable cash before amortised purchase/selling costs |
 | `appreciation_year1` | expected year-1 appreciation of an owned option (not cash) | `initial_value × g_eff`, `g_eff` = `value_growth_rate` composed with inflation in nominal mode; with a positive `price_shock.annual_hazard`, `initial_value × ((1 + g_eff) · M(1) − 1)`, which can be negative; 0 for rent. The owner's year-1 economic cost ≈ `cash_year1 − principal_year1 − appreciation_year1` (+ amortised purchase/selling costs) — the term a cash-only sanity line omits |
@@ -754,8 +759,12 @@ refuse at load.
 
 Its one consequence is the decisiveness-provenance `[warning]`: when the
 `mc_floor` rule decides the verdict, every uncertainty input that is
-`assistant`-typed or unattributed is named with its value, followed by what the
-deterministic line alone says and whether that margin clears the tie band.
+`assistant`-typed or unattributed is named with its value. Under `margin_band`
+(`--no-monte-carlo` among them) only the inputs the best-guess line reads are
+named: a positive crash hazard's three `price_shock` keys and a positive reset
+hazard's `rent.reset_hazard` and `rent.reset_to_monthly_rent`. Either way the
+warning closes with what the best-guess line says, naming the hazard it carries
+when one is positive, and whether that margin clears the tie band.
 `sources.uncertainty_inputs` mirrors `config.single_path_run` — one definition
 of "widens the distribution", pinned by a test — so the warning cannot miss an
 input the engine treats as uncertainty.
