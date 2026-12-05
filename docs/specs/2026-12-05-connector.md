@@ -40,8 +40,10 @@ All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=Tru
      affordability series (`annual_incomes`, `ratios`, `years_exceeding`). Every other key is kept, in its order
      and with its value; a line before the document names what is left out, as does the tool's description.
      `document="full"` returns it whole. Measured as received on 2026-12-05: each shipped example that runs 4.9-10.6 KB;
-     the heaviest calls found at the caps 40.9-43.6 KB, over the 30 KB target for one result and under the 49.5 KB
-     a chat client was measured delivering whole; with `document="full"` those calls measured 103-105 KB.
+     calls at every cap on configs with the shipped examples' list lengths 40.9-43.6 KB, over the 30 KB target for
+     one result and under the 49.5 KB a chat client was measured delivering whole; with `document="full"` those
+     calls measured 103-105 KB. The caps do not bound a config's list lengths: with 60 and 100 condo recurring
+     costs the same call measured 50.7 and 52.7 KB.
    - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged.
    - Not exposed: `--story`, `--plots` (they write files), `--decompose` (an interpretation-bound block that
      needs the skill's reading rules; a later version may add it).

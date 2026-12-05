@@ -228,7 +228,7 @@ def test_the_full_document_is_run_document_byte_for_byte():
     assert _document_of(text) == _dumps(expected)
 
 
-# The heaviest call the default caps admit, from a shipped example: a financed
+# A heavy call at the default caps, from a shipped example: a financed
 # option, uncertainty on, 40 years, three one-point sweeps on three keys,
 # three break-evens (one bracketed) crossed with them, one crash cell.
 HEAVY_ARGS = dict(sweeps=["condo.value_growth_rate=0.03", "condo.monthly_fee=450",
@@ -263,17 +263,17 @@ def test_the_drop_list_is_the_ruled_one():
 
 
 # Shapes that carry what a keep-list cut lost: a refused sweep point's error,
-# break-even rows with no crossing, and the heaviest call the caps admit.
+# break-even rows with no crossing, and a heavy call at the caps.
 DOCUMENT_SHAPES = {
     "a refused sweep point": (MORTGAGE, dict(sweeps=["years=0,10"])),
     "no crossing, across a sweep": (MORTGAGE, dict(sweeps=["years=5,10"],
                                                     break_evens=["rent.monthly_rent=100:200"])),
-    "the heaviest call": (None, HEAVY_ARGS),
+    "a heavy call at the caps": (None, HEAVY_ARGS),
 }
 CARRIED = {
     "a refused sweep point": ['"error": "years must be >= 1, got 0"'],
     "no crossing, across a sweep": ['"no_crossing"', '"cheaper_throughout"'],
-    "the heaviest call": ['"no_crossing"', '"tie_band"', '"monte_carlo"'],
+    "a heavy call at the caps": ['"no_crossing"', '"tie_band"', '"monte_carlo"'],
 }
 
 

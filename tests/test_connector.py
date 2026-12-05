@@ -238,8 +238,9 @@ def test_a_single_sweep_string_is_one_sweep():
 
 RESULT_BUDGET = 30_000  # the target for one tool result, in bytes as the client receives it
 # The largest result Claude Code was measured delivering whole (49.5 KB; one of
-# 50.8 KB was cut to a 2 KB preview). The heaviest calls the caps admit pass the
-# target and are held to this instead.
+# 50.8 KB was cut to a 2 KB preview). Heavy calls at the caps pass the target and
+# are held to this instead; the caps do not bound list lengths, and a config with
+# 60 recurring costs measured past it (2026-12-05).
 CLIENT_CEILING = 49_500
 
 
@@ -250,7 +251,7 @@ def test_a_comparison_of_any_example_fits_the_result_budget(example):
     assert len(_text(result).encode("utf-8")) < RESULT_BUDGET
 
 
-def test_the_heaviest_call_the_caps_admit_is_delivered_whole():
+def test_a_heavy_call_at_the_caps_is_delivered_whole():
     """At the default caps, a financed option with uncertainty on, three
     sweeps, three break-evens crossed with them and a crash cell: over the
     per-result target (about 43 KB, 2026-12-05), under the measured ceiling."""
