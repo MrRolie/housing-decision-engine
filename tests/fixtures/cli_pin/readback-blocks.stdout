@@ -1,0 +1,24 @@
+READ-BACK — carry these lines into any answer, verbatim:
+[warning] rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately
+[warning] rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)
+[warning] house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)
+[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.rent_escalation_vol=1.0% (unattributed) — the deterministic line alone says house by $102,702 (29.4% of its PV — decisive under the 5% band)
+sources: none declared — the read-back cannot tell the user's numbers from the assistant's
+defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], house.selling_cost_rate=5.0% [WOWA 2026]
+rates: as quoted · house.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 3.1% as quoted = 3.1% nominal = 1.0% real · rent.investment_return_rate 5.1% as quoted = 5.1% nominal = 2.9% real · house.mortgage_rate 4.40% effective annual, as typed
+mode: nominal terms · discount_rate 3.0% real default → 5.2% nominal (incl. 2.1% inflation) (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is used as entered)
+decisiveness: P(house cheapest) = 100% ≥ 65% floor [hde verdict rule]
+house financing: down payment $110,000 = 20.00% of price, $0 above the 20% mortgage-insurance line ($110,000) · loan-to-value 80.00% · year-0 cash $118,200 (down payment + purchase_costs)
+crash panel: drops 15%; years 3; recovery permanent; stated on the command line, not a forecast and not a probability
+Year-1 cash (undiscounted; PV totals above credit equity at sale)
+House: $    40,769/yr ($3,397/mo) — of which $10,009 principal repaid; the rest is unrecoverable; expected appreciation $17,050 (value × nominal growth = real growth composed with inflation; not cash)
+Rent: $    27,600/yr ($2,300/mo)
+house other costs: property_tax $4,700/yr = 0.855% of price [no anchor match — hde --print-anchors] · home_insurance $1,200/yr [no anchor match — hde --print-anchors]
+break-even rent.monthly_rent (bracket 575–9,200; band = 5% of the cheaper option's PV)
+break-even rent.monthly_rent: rent is cheaper below 1,692; too close to call between 1,692 and 1,866; house is cheaper above 1,866 (crossing 1,777)
+break-even rent.monthly_rent at years=5: rent is cheaper below 2,071; too close to call between 2,071 and 2,284; house is cheaper above 2,284 (crossing 2,175)
+break-even rent.monthly_rent at years=10: rent is cheaper below 1,804; too close to call between 1,804 and 1,989; house is cheaper above 1,989 (crossing 1,894)
+sweep years (2 points)
+years=5: best house by $7,092 (5.8% of house PV), P(best) 97%
+years=10: best house by $43,751 (21.4% of house PV), P(best) 100%
+no flip along years: the same option is cheapest across the whole sweep

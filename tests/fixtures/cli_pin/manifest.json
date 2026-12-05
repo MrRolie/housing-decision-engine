@@ -1,0 +1,281 @@
+{
+  "json-advanced_config": {
+    "argv": [
+      "examples/advanced_config.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-basic_config": {
+    "argv": [
+      "examples/basic_config.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-first_time_buyer_montreal": {
+    "argv": [
+      "examples/first_time_buyer_montreal.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-income_shock": {
+    "argv": [
+      "examples/income_shock.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-mortgage_house_vs_rent": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-rent_vs_condo_vs_house": {
+    "argv": [
+      "examples/rent_vs_condo_vs_house.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-showcase_demographic_prior": {
+    "argv": [
+      "examples/showcase_demographic_prior.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-uncertainty_surface": {
+    "argv": [
+      "tests/fixtures/uncertainty_surface.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-sweep": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--sweep",
+      "years=5,10,15"
+    ],
+    "exit": 0
+  },
+  "json-break_even": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--break-even",
+      "rent.monthly_rent"
+    ],
+    "exit": 0
+  },
+  "json-sweep_break_even_det": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--no-monte-carlo",
+      "--sweep",
+      "house.value_growth_rate=0:0.02:3",
+      "--break-even",
+      "rent.monthly_rent"
+    ],
+    "exit": 0
+  },
+  "json-decompose": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--decompose",
+      "300"
+    ],
+    "exit": 0
+  },
+  "json-crash_panel": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--crash-panel",
+      "drop=0.10,0.20;year=1,5;recovery=permanent,full:5"
+    ],
+    "exit": 0
+  },
+  "json-crash_panel_refused": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--crash-panel",
+      "drop=0.10;year=99;recovery=permanent"
+    ],
+    "exit": 0
+  },
+  "json-crash_grid_refused": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--crash-panel",
+      "drop=5;year=1;recovery=permanent"
+    ],
+    "exit": 0
+  },
+  "json-mc_only": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--no-deterministic"
+    ],
+    "exit": 0
+  },
+  "json-det_only": {
+    "argv": [
+      "examples/rent_vs_condo_vs_house.yaml",
+      "--json",
+      "--no-monte-carlo"
+    ],
+    "exit": 0
+  },
+  "text-ftb": {
+    "argv": [
+      "examples/first_time_buyer_montreal.yaml"
+    ],
+    "exit": 0
+  },
+  "readback-ftb": {
+    "argv": [
+      "examples/first_time_buyer_montreal.yaml",
+      "--read-back"
+    ],
+    "exit": 0
+  },
+  "readback_short-ftb": {
+    "argv": [
+      "examples/first_time_buyer_montreal.yaml",
+      "--read-back",
+      "short"
+    ],
+    "exit": 0
+  },
+  "text-three": {
+    "argv": [
+      "examples/rent_vs_condo_vs_house.yaml"
+    ],
+    "exit": 0
+  },
+  "readback-three": {
+    "argv": [
+      "examples/rent_vs_condo_vs_house.yaml",
+      "--read-back"
+    ],
+    "exit": 0
+  },
+  "readback_short-three": {
+    "argv": [
+      "examples/rent_vs_condo_vs_house.yaml",
+      "--read-back",
+      "short"
+    ],
+    "exit": 0
+  },
+  "quiet-three": {
+    "argv": [
+      "examples/rent_vs_condo_vs_house.yaml",
+      "--quiet"
+    ],
+    "exit": 0
+  },
+  "text-blocks": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--sweep",
+      "years=5,10",
+      "--break-even",
+      "rent.monthly_rent",
+      "--decompose",
+      "200",
+      "--crash-panel",
+      "drop=0.15;year=3;recovery=permanent"
+    ],
+    "exit": 0
+  },
+  "readback-blocks": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--read-back",
+      "--sweep",
+      "years=5,10",
+      "--break-even",
+      "rent.monthly_rent",
+      "--crash-panel",
+      "drop=0.15;year=3;recovery=permanent"
+    ],
+    "exit": 0
+  },
+  "refuse-config": {
+    "argv": [
+      "tests/fixtures/cli_pin/unknown_key.yaml",
+      "--json"
+    ],
+    "exit": 1
+  },
+  "refuse-missing": {
+    "argv": [
+      "examples/does_not_exist.yaml",
+      "--json"
+    ],
+    "exit": 1
+  },
+  "refuse-sweep_arg": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--sweep",
+      "years"
+    ],
+    "exit": 1
+  },
+  "refuse-break_even_arg": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--break-even",
+      "no.such_key"
+    ],
+    "exit": 1
+  },
+  "refuse-decompose_no_det": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--decompose",
+      "--no-deterministic"
+    ],
+    "exit": 1
+  },
+  "refuse-decompose_zero": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--decompose",
+      "0"
+    ],
+    "exit": 1
+  },
+  "refuse-decompose_readback": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--decompose",
+      "--read-back"
+    ],
+    "exit": 1
+  },
+  "refuse-crash_grid": {
+    "argv": [
+      "examples/mortgage_house_vs_rent.yaml",
+      "--json",
+      "--crash-panel",
+      "drop=0.1"
+    ],
+    "exit": 1
+  }
+}

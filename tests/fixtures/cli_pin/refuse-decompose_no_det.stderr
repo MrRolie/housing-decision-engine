@@ -1,0 +1,1 @@
+Error: --decompose needs the deterministic run — the block is priced against the central case; re-run without --no-deterministic

@@ -1,0 +1,5 @@
+# A config the loader refuses (an unknown key), for the CLI pin's refusal case.
+years: 10
+rent:
+  monthly_rent: 2000
+  monthly_rnet: 2100
