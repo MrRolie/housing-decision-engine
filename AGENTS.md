@@ -67,9 +67,10 @@ src/hde/            # Core engine (Python package)
                     #   RunRefused carries the CLI's exact refusal lines
   cli.py            # CLI entry point (hde)
   connector.py      # The remote MCP server (hde-connector, `connector` extra): three
-                    #   read-only tools (the comparison renders from run.py, the
-                    #   contract and the source serve what --print-schema and
-                    #   --print-anchors print), the hosted guards
+                    #   read-only tools (the comparison renders from run.py; the
+                    #   contract quotes --print-schema's notes in a compact form,
+                    #   or serves one block whole; the source serves one
+                    #   --print-anchors record), the hosted guards
   connector_work.py # What one connector call runs, in a worker process (no mcp)
   answer_flow.md    # The answer rules the connector serves (packaged)
 tests/              # pytest suite (fixtures/ holds the golden ScenarioPrior and the
@@ -96,7 +97,8 @@ This repo serves TWO consumer layers, and every output surface is designed for b
    question in conversation, with their own Claude and their own numbers. The CLI, the
    YAML scenario and the read-back block ARE that surface; the skill is how Claude drives
    them. With no shell (Claude or ChatGPT on the web or a phone), the connector serves
-   the same run, read-back and document.
+   the same run and read-back, and the document cut to fit a chat client (whole on
+   request).
 
 Binding design constraint: anything emitted by this engine must be **person-readable** —
 a number that cannot be explained to the layer-2 consumer in one paragraph does not ship.

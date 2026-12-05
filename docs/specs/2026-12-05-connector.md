@@ -38,8 +38,8 @@ All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=Tru
      default the document leaves out `assumptions`, `warnings` (the read-back carries every one), every per-year
      affordability series, each sweep point's detail beyond its value, sentence and reason, and each break-even
      point's beyond its crossings' sentence and value; a line before it says so, and what it keeps is `run_document`'s
-     own, unchanged. The whole document (85-97 KB measured on the heaviest calls the caps admit) was over a chat client's tool-result budget in the second trial; the default stays under 25 KB as
-     received for every example and the heaviest call the caps admit. `document="full"` returns it whole.
+     own, unchanged. The whole document (85-97 KB on the heaviest calls measured at the caps) was over a chat client's tool-result budget in the second trial; the default stays under 25 KB as
+     received for every shipped example and for the heaviest call measured at the caps. `document="full"` returns it whole.
    - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged.
    - Not exposed: `--story`, `--plots` (they write files), `--decompose` (an interpretation-bound block that
      needs the skill's reading rules; a later version may add it).
@@ -71,8 +71,8 @@ A public endpoint takes its config from a stranger's model.
   config carrying either key, before the run, with its own message. No demographic prior ships in v0.
 - **Bounded work.** Caps, each refused with a message naming the cap: `simulation.num_sims` ≤ 10,000
   (the engine's default); `years` ≤ 40; sweep points ≤ 3 in total; at most 3 break-even keys; crash-panel cells ≤ 1
-  (set 2026-12-05 so a call at every cap at once finishes inside the run limit: the heaviest example shapes measured
-  13.3-13.7 s with three options and 8.8-9.0 s with two, one call or two at once, against 24.6 s and 16.2 s at 5 points and 4 cells). The caps bind EVERY
+  (set 2026-12-05 so a call at every cap at once finishes inside the run limit: built from the shipped examples, the
+  slowest such call measured took 15.2 s). The caps bind EVERY
   run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
   point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. The caps are stated before a call,
   from the settings the server runs with: in the instructions and the contract's intake (the answer flow's `{caps}`)

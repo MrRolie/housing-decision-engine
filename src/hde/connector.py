@@ -4,8 +4,9 @@ client with no shell (docs/specs/2026-12-05-connector.md).
 
 Streamable HTTP, stateless, authless. Three read-only tools render from the
 same functions the CLI prints: `housing_compare` (the run, `hde.run`),
-`housing_input_contract` (`--print-schema`) and `housing_source` (one record
-of `--print-anchors`). Installed with the `connector` extra; the core never
+`housing_input_contract` (a compact form quoting `--print-schema`'s notes,
+or one block of it whole) and `housing_source` (one record of
+`--print-anchors`). Installed with the `connector` extra; the core never
 imports this module.
 
 A public endpoint takes its config from a stranger's model, so:
@@ -303,8 +304,8 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
 
     # Two budgets, so lookups (the contract, a source) cannot spend the
     # comparisons' and the reverse.
-    budgets = {"compare": (RateLimit(settings.calls_per_minute, clock=clock), "comparisons"),
-               "lookup": (RateLimit(settings.cheap_calls_per_minute, clock=clock), "lookups")}
+    budgets = {"compare": (RateLimit(settings.calls_per_minute, clock=clock), "comparison"),
+               "lookup": (RateLimit(settings.cheap_calls_per_minute, clock=clock), "lookup")}
     gate = Gate(settings)
     server = MCPServer(name="housing-decision-engine", instructions=answer_flow(settings.limits),
                        version=engine_version(), middleware=[_head_every_tool_result])
@@ -315,7 +316,8 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
         limiter, noun = budgets[budget]
         try:
             if not limiter.allow():
-                reply = Reply(True, f"{REFUSED} the server takes {limiter.per_minute} {noun} "
+                plural = "" if limiter.per_minute == 1 else "s"
+                reply = Reply(True, f"{REFUSED} the server takes {limiter.per_minute} {noun}{plural} "
                                     f"a minute in all, and that many came in the last minute. "
                                     f"Try again shortly.", "rate_limited")
             else:

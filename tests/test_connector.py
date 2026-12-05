@@ -551,7 +551,7 @@ def test_the_comparison_budget_is_its_own():
             return first, second, source
     first, second, source = asyncio.run(go())
     assert (first.is_error, second.is_error, source.is_error) == (False, True, False)
-    assert "1 comparisons a minute" in _text(second)
+    assert "1 comparison a minute" in _text(second)
 
 
 def test_the_rate_window_is_a_full_minute():
