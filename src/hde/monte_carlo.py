@@ -587,8 +587,9 @@ def expected_rent_series(
 ) -> List[float]:
     """Year t's expected rent, t = 1..n_years, on the two tracks of
     `_pv_reset_series`: rent(t) = (1 − q(t))·own(t) + q(t)·market(t), with
-    q(t) = 1 − (1 − hazard)^t the chance the tenancy has reset by year t. An
-    average, not a reset in any year. The one home of the mix: the central line,
+    q(t) = 1 − (1 − hazard)^t the chance the tenancy has reset by year t. Below a
+    hazard of 1 an average, not a reset in any year; at 1, the market track from
+    year 1. The one home of the mix: the central line,
     the frozen shelter channel and the story curve all read it
     (docs/specs/2026-11-04-central-expected-crash.md §4)."""
     series: List[float] = []

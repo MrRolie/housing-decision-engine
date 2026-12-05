@@ -1518,8 +1518,9 @@ def best_guess_lines(spec: ComparisonSpec,
     """Where the best guess and the model's schedule place a risk differently
     (2026-09-27): the best guess charges each event once, in the year the
     config places it, and prices the lease reset and the price crash as averages
-    rather than as firing in any year, unless the chance is 1 and every path has
-    the event, which the line then says.
+    rather than as firing in any year, unless every path has the event — a
+    chance of 1, or a year the futures draw the crash at 100% in every scenario —
+    which the line then says.
     Every hazard-timed event gets the year it is charged, and from
     `EventConfig.hazard_fire_facts` the chance it fires within the horizon and
     the year that chance reaches one half; the reset gets the mix priced, the chance

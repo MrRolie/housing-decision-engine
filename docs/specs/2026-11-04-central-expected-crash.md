@@ -267,7 +267,8 @@ The same thing can happen between two owned options. `examples/rent_vs_condo_vs_
 `simulation.value_growth_vol: 0.04`, 2,000 paths, and `house.price_shock` at hazard 0.05, severity 0.2, today
 prints house as best at 51%, with the mean favouring the condo ($364,044 against $369,046). With M the best
 guess becomes the condo by $7,057 while most futures say house (51%). The central line now sits with the
-mean. The majority is not the median: the condo's median ($368,068) is below the house's ($370,343) too. **This change creates a `disagreement` there, and it is the
+mean. The option cheapest most often is not the one with the lowest median: the condo's median ($368,068) is below
+the house's ($370,343) too. **This change creates a `disagreement` there, and it is the
 true reading of a skewed distribution.**
 
 The mean and median are far apart in the tails of the grid too: P1 at hazard 0.05, severity 0.4 has a mean

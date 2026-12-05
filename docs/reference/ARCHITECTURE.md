@@ -473,7 +473,7 @@ path, which the report stamps "not a forecast"):
   row, 1 without a prior — the value drops by `severity = min(severity_mean · exp(σ_s z − σ_s²/2), 1)`.
   For a house the drop hits both the maintenance base and the terminal value; for a
   condo the terminal value. More than one drawdown can occur on a path.
-  The central line prices this channel's expected loss and no crash in any year (above).
+  The central line prices this channel's expected loss, a crash in no year below a hazard of 1 (above).
   The uniform and `z` are the PATH's, shared by every owned option: one housing market. Each
   option still applies its OWN hazard, tilt, `severity_mean` and `severity_vol` to them, so
   options with the same EFFECTIVE hazard (`annual_hazard × tilt`) crash in the same years, and
@@ -492,7 +492,8 @@ path, which the report stamps "not a forecast"):
   tracks grow at DIFFERENT rates by design: a protected tenant renews near 0.0% real while the
   market runs at the shelter projection, and one shared rate would freeze the market alongside
   the lease. The central line prices the expected rent, `(1 − q(t))·own(t) + q(t)·market(t)`,
-  `q(t) = 1 − (1 − h)^t`, on `rent_pv` only; no reset in any year, and affordability and
+  `q(t) = 1 − (1 − h)^t`, on `rent_pv` only; below a hazard of 1 no reset in any year, at 1 the
+  market track from year 1, and affordability and
   year-1 cash stay on the sitting tenancy. Drawn once per path in `run_monte_carlo` — not in
   the world, because a tenancy
   ending is a household event rather than a market one, but not inside the rent simulator

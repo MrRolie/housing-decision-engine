@@ -1179,8 +1179,8 @@ def uncertainty_source_warnings(
 ) -> List[str]:
     """
     The decisiveness-provenance warning (2026-09-03): when the verdict's
-    decisiveness rests on inputs that are not the user's, say so — and price the
-    alternative. Under `mc_floor` those are the inputs that widen the
+    decisiveness rests on inputs that are not the user's, say so — and state the
+    best-guess line's own margin against the tie band. Under `mc_floor` those are the inputs that widen the
     distribution; under `margin_band` (`--no-monte-carlo` among them), the
     hazards the best-guess line reads.
 
