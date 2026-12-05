@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 from hde.config import coherence_warnings, load_config_dict
+from hde.deterministic import compute_deterministic
 from hde.run import run_document
 from tests.cli_pin import run_cli
 
@@ -208,12 +209,46 @@ def test_the_zero_inflation_remedy_follows_the_rates_convention():
     assert "as if prices never rise" in line and "declare rates: real" not in line
 
 
-def test_at_zero_inflation_the_affordability_clause_rides_without_a_bias():
-    cfg = _owned(inflation=0.0)
-    cfg["income"] = {"annual_income": 150_000}
+def _ratios(cfg, mode):
+    run = dict(cfg, economic=dict(cfg["economic"], mode=mode))
+    return compute_deterministic(load_config_dict(run)).income_report.condo_ratios
+
+
+def _with_income(inflation):
+    cfg = _owned(inflation=inflation)
+    cfg["income"] = {"annual_income": 120_000, "income_growth_rate": 0.0}
+    return cfg
+
+
+def test_at_zero_inflation_the_affordability_clause_names_the_payment_only():
+    """At 0% a real rate IS the quoted rate, and the two modes print the same
+    ratio every year (25.10% here): neither "a real rate understates the
+    payment" nor "mode: nominal gives the cash ratio" would be true news."""
+    cfg = _with_income(0.0)
+    assert _ratios(cfg, "real") == pytest.approx(_ratios(cfg, "nominal"))
     line = _lines(cfg)["condo"]
     assert "affordability: the ratios use the level payment" in line
-    assert "overstated" not in line and "biases" not in line
+    for claim in ("overstate", "understate", "biases", "GDS/TDS", "breach"):
+        assert claim not in line, claim
+
+
+def test_below_zero_inflation_a_real_rate_overstates_the_payment():
+    """At -1% a real rate is (1.0429 / 0.99) - 1 = 5.34%, above the 4.29%
+    quote, so it overstates the lender's payment; the modes' ratios part
+    (year 10: 22.93% real, 24.84% nominal), so nominal mode still moves them."""
+    cfg = _with_income(-0.01)
+    assert _ratios(cfg, "real")[-1] < _ratios(cfg, "nominal")[-1] - 0.01
+    clause = _lines(cfg)["condo"].split("affordability:", 1)[1]
+    assert "a rate entered as a real rate overstates the payment the lender collects" in clause
+    assert "understates" not in clause
+    assert "mode: nominal gives the cash GDS/TDS ratio" in clause
+
+
+def test_above_zero_inflation_a_real_rate_understates_the_payment():
+    clause = _lines(_with_income(0.021))["condo"].split("affordability:", 1)[1]
+    assert "a rate entered as a real rate understates the payment the lender collects" in clause
+    assert "can hide a breach of the threshold" in clause
+    assert "mode: nominal gives the cash GDS/TDS ratio" in clause
 
 
 def test_below_zero_inflation_the_cost_is_understated_and_leans_toward_the_option():

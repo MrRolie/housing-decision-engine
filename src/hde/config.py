@@ -492,12 +492,20 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             if spec.income is not None:
                 pay = mortgage_payment(loan, opt.mortgage_rate, opt.mortgage_term_years)
                 quoted_payment = "the year-1 payment" if steps else "the level payment"
-                line += (
-                    f" · affordability: the ratios use {quoted_payment} (${pay:,.0f}/yr) at "
-                    f"that rate, and a rate entered as a real rate understates the payment the "
-                    f"lender collects and can hide a breach of the threshold; mode: nominal "
-                    f"gives the cash GDS/TDS ratio"
-                )
+                line += (f" · affordability: the ratios use {quoted_payment} "
+                         f"(${pay:,.0f}/yr) at that rate")
+                # A real rate sits below the quote above 0% inflation, above it
+                # below 0%, and IS the quote at 0%, where the two modes also
+                # print the same ratios (measured 2026-12-05): there the clause
+                # names the payment and the remedy is the main clause's.
+                if econ.inflation_rate > 0:
+                    line += (", and a rate entered as a real rate understates the payment the "
+                             "lender collects and can hide a breach of the threshold; mode: "
+                             "nominal gives the cash GDS/TDS ratio")
+                elif econ.inflation_rate < 0:
+                    line += (", and a rate entered as a real rate overstates the payment the "
+                             "lender collects and can show a breach the lender's payment does "
+                             "not; mode: nominal gives the cash GDS/TDS ratio")
             warns.append(line)
 
     if spec.rent is not None and "rent.rent_escalation_rate" in spec.defaults_applied:
