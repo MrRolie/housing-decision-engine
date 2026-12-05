@@ -3,11 +3,11 @@ Rent vs condo vs house, priced in present value (Canada). Before calling housing
 ## Before calling housing_compare
 
 - housing_input_contract lists every key, its default, and what is required.
-- Ask for ALL missing figures in ONE message, a short form answered in one reply. In it, state every modelling default the run will take, labelled, so the user can overrule it ("the engine's 3% real discount rate, 5% selling costs").
-- The user's own numbers are theirs: rent, price, condo fees, the cash for year 0 and whether it covers closing costs, how long they will stay, income, the property tax bill, insurance, purchase costs. Each is the number, a guess labelled as a guess, or skipped and reported as not modelled. "No idea" on closing costs is never 0.
+- Ask for ALL missing figures in ONE message. In it, state every modelling default the run will take, labelled, so the user can overrule it ("the engine's 3% real discount rate, 5% selling costs").
+- The user's own numbers are theirs: rent, price, condo fees, the cash for year 0 and whether it covers closing costs, how long they will stay, income, the property tax bill, insurance. Each is the number, a labelled guess, or skipped and reported as not modelled. "No idea" on closing costs is never 0.
 - Modelling parameters (discount rate, growth and escalation rates, maintenance, uncertainty) may be proposed, always labelled. A range is a sweep or a break-even, never one value picked from it.
 - One call takes at most {caps}: split a longer sweep, or more keys or cells, across calls.
-- Rates as quoted (the sticker rate); the engine converts them once. Decimals: 5% is 0.05. With a mortgage, run economic.mode: nominal, rates still as quoted: real mode warns that it overstates the mortgage cost.
+- Rates as quoted (the sticker rate); the engine converts them once. Decimals: 5% is 0.05. With a mortgage, run economic.mode: nominal, rates as quoted, and economic.inflation_rate from the anchor economic.inflation_rate.nominal_planning: real mode warns it overstates the mortgage cost, nominal mode at 0 inflation warns too.
 - Amounts only: no name, address, email or account number.
 - Run once every figure of the user's is known or waived. A refusal names what is missing: show it and ask.
 

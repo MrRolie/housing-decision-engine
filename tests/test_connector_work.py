@@ -477,3 +477,19 @@ def test_a_countable_cap_refusal_says_to_split_the_call(kw, split):
     refusal = _caps(raw, **kw)
     assert refusal is not None
     assert ("Split it across calls" in refusal) is split
+
+
+def test_the_intake_names_the_inflation_anchor_a_nominal_run_needs():
+    """In nominal mode at 0 inflation the engine warns and names the planning
+    figure; the intake points at its anchor (never a figure of its own), and
+    the anchor's value is the one the warning suggests."""
+    from hde.serialization import anchors_to_dict
+    intake = work.answer_flow_section("Before calling housing_compare")
+    line = next(l for l in intake.splitlines() if "economic.mode: nominal" in l)
+    assert "economic.inflation_rate.nominal_planning" in line
+    anchor = anchors_to_dict()["economic.inflation_rate.nominal_planning"]["value"]
+    raw = _raw()
+    raw["economic"] = {"mode": "nominal", "inflation_rate": 0.0}
+    said = [w for w in run_pipeline(raw, today=TODAY).warnings
+            if w.startswith("nominal mode with inflation_rate=0")]
+    assert said and f"{anchor:.1%}" in said[0]
