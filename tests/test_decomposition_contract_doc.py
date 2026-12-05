@@ -469,8 +469,8 @@ def test_presence(runs, monkeypatch):
 
     def no_pricing(*args, **kwargs):
         raise AssertionError("priced before refusing")
-    monkeypatch.setattr("hde.cli.run_monte_carlo", no_pricing, raising=False)
-    monkeypatch.setattr("hde.cli.compute_deterministic", no_pricing, raising=False)
+    monkeypatch.setattr("hde.run.run_monte_carlo", no_pricing)
+    monkeypatch.setattr("hde.run.compute_deterministic", no_pricing)
     code, out, err = _cli(run.path, "--decompose", "--read-back")
     assert code == 1 and out == "" and "--read-back" in err
 

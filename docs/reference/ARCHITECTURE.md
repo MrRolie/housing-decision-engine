@@ -33,6 +33,8 @@ src/hde/
 ├── reporting.py        # Text report (+ legacy matplotlib figures)
 ├── story_plots.py      # The six-act decision story (figures + sentences)
 ├── story_page.py       # STORY.md + report.txt package (--story)
+├── run.py              # The run pipeline: parsed config mapping → the --json document
+│                       #   (run_document); run_pipeline keeps the intermediates the CLI renders
 └── cli.py              # `hde` entry point
 ```
 

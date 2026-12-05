@@ -1403,13 +1403,13 @@ class TestTheFlag:
         says why, and names the two routes that do print the block.
         *Kills it:* deleting the refusal (the seam is called and nothing
         prints), or moving it after the Monte Carlo run."""
-        import hde.cli as cli_module
+        import hde.run as run_module  # where the run prices (2026-12-05)
 
         def priced(*a, **k):
             raise AssertionError("the run was priced before the refusal")
 
-        monkeypatch.setattr(cli_module, "run_monte_carlo", priced)
-        monkeypatch.setattr(cli_module, "compute_deterministic", priced)
+        monkeypatch.setattr(run_module, "run_monte_carlo", priced)
+        monkeypatch.setattr(run_module, "compute_deterministic", priced)
         for flags in (["--decompose", "--read-back"], ["--decompose=500", "--read-back",
                                                        "short"]):
             monkeypatch.setattr(sys, "argv", ["hde", _config(tmp_path)] + flags)

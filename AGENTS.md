@@ -61,6 +61,8 @@ src/hde/            # Core engine (Python package)
   reporting.py      # Text report + legacy matplotlib figures
   story_plots.py    # The six-act decision story (plots)
   story_page.py     # STORY.md one-pager + report.txt package (--story)
+  run.py            # The run pipeline: config mapping → the --json document (run_document);
+                    #   RunRefused carries the CLI's exact refusal lines
   cli.py            # CLI entry point (hde)
 tests/              # pytest suite (fixtures/ holds the golden ScenarioPrior and the
                     #   uncertainty surface: a config wiring every stochastic channel
