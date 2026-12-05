@@ -308,12 +308,15 @@ def _is_whole_sentences(quote, note):
 
 
 def _entries_with_notes(text, schema):
-    """Each compact entry with the schema note it quotes."""
+    """Each compact entry with the schema note it quotes; an entry listed once
+    for condo and house is held to both blocks' notes."""
     for heading, lines in _blocks(text).items():
-        section = {"top level": "top_level", "condo and house": "condo"}.get(heading, heading)
+        sections = {"top level": ["top_level"],
+                    "condo and house": ["condo", "house"]}.get(heading, [heading])
         for line in lines:
             key = line[2:line.index(":")]
-            yield line, schema[section][key]["note"]
+            for section in sections:
+                yield line, schema[section][key]["note"]
 
 
 def test_every_entry_quotes_its_note_verbatim_and_keeps_every_default():
