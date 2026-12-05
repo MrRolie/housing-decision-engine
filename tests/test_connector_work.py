@@ -330,3 +330,19 @@ def test_every_example_is_the_same_mapping_as_json(rel):
     object: a YAML date or a non-string key would not survive the trip."""
     raw = _raw(rel)
     assert json.loads(json.dumps(raw)) == raw
+
+
+def test_the_answer_flow_states_no_default_the_engine_lacks():
+    """mortgage_term_years has no default (a mortgage requires it), so no
+    amortization is offered as one."""
+    assert "25-year" not in work.answer_flow()
+
+
+def test_every_flag_an_engine_line_names_maps_to_a_tool():
+    flow = work.answer_flow()
+    mapping = flow[flow.index("Where an engine line names"):].split("\n\n", 1)[0]
+    for flag, tool in (("--read-back full", 'read_back="full"'), ("--sweep", "sweep"),
+                       ("--break-even", "break_even"), ("--crash-panel", "crash_panel"),
+                       ("--print-anchors", "housing_source"),
+                       ("--print-schema", "housing_input_contract")):
+        assert flag in mapping and tool in mapping, flag

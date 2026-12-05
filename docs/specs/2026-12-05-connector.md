@@ -21,13 +21,17 @@ A remote MCP server, streamable HTTP, stateless and authless, shipped in this pa
 
 All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=True`, `open_world_hint=False`.
 
-1. `housing_input_contract()`: the input contract (`--print-schema`'s document, about 48 KB) headed by the answer
-   flow's intake rules. A client that reads nothing else still meets the missing-information gate here.
+1. `housing_input_contract(section=None)`: the input contract headed by the answer flow's intake rules. By default
+   a compact contract, every accepted key on one line (type, unit, required, the default the schema states, the
+   note's first clause), about 12 KB: the whole `--print-schema` document (about 50 KB as received) was over a chat
+   client's tool-result budget in the first trial. `section="house"` (any block) returns that block as
+   `--print-schema` prints it. The path keys are named once as not accepted. A client that reads nothing else
+   still meets the missing-information gate here.
 2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="short")`:
    - `config` is the mapping a scenario YAML parses to, as a JSON object. The engine validates it exactly as the
      CLI does (unknown keys, missing figures and unsupported provinces are refused with the engine's own message).
-   - The response, in this order: the not-financial-advice line; the read-back (`short` by default, `full` on
-     request; both carry every `[warning]` line); then the `--json` document.
+   - The response, in this order: the not-financial-advice line; the answer flow's lead paragraph; the read-back
+     (`short` by default, `full` on request; both carry every `[warning]` line); then the `--json` document.
    - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged.
    - Not exposed: `--story`, `--plots` (they write files), `--decompose` (an interpretation-bound block that
      needs the skill's reading rules; a later version may add it).
@@ -61,13 +65,15 @@ A public endpoint takes its config from a stranger's model.
   (the engine's default); `years` ≤ 40; sweep points ≤ 5 in total; at most 3 break-even keys; crash-panel cells ≤ 4
   (set 2026-12-05 so a call at every cap at once finishes inside the run limit: measured 13.1-13.4 s). The caps bind EVERY
   run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
-  point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. A per-call
-  wall-clock limit (30 s) and at most 2 runs at once; a run over its limit is stopped and refused.
+  point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. At most 2 runs at
+  once, with two budgets each refused for its own cause: the wait for a slot (30 s, refused as busy) and the run
+  itself (30 s, whole; a run over it is stopped and refused as an overrun). A client that disconnects stops its run.
 - **No file writes.** Nothing the connector exposes writes a file.
 - **No retained inputs.** Stateless: no session store, no cache keyed on inputs, no request bodies or tool
   arguments in any log line. The server logs a tool name, a duration and an outcome class, nothing else.
-- **Request size and rate.** Request bodies over 64 KB are refused. A GLOBAL rate limit (default 60 calls a minute)
-  behind the global cap of 2 concurrent runs. Not per address: a hosted client (Claude.ai) may reach the server from
+- **Request size and rate.** Request bodies over 64 KB are refused. GLOBAL rate limits, one for comparisons and one
+  for the cheap lookups (default 60 calls a minute each, so lookups cannot lock out comparisons), behind the global
+  cap of 2 concurrent runs. GET on the endpoint is 405: stateless JSON mode needs no server-to-client stream. Not per address: a hosted client (Claude.ai) may reach the server from
   its vendor's addresses, so one address can be every user; which address the host sees is checked on the first test.
 - **Host-neutral.** One ASGI app (`hde.connector:app`) plus a container file; every setting (port, caps, limits,
   allowed Host headers if the SDK validates them) comes from the environment; no path, host name or network name of

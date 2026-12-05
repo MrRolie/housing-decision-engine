@@ -277,8 +277,9 @@ _COMPARE = (
     "Compare renting, a condo and a house in present value under the user's own numbers. "
     "config is the scenario as a JSON object, keyed as housing_input_contract lists. "
     "sweep (KEY=v1,v2,... or KEY=start:stop:n), break_even (KEY or KEY=lo:hi) and "
-    "crash_panel take the hde command line's grammar. Returns the read-back block (short by "
-    "default, full on request), then the full result document."
+    "crash_panel take the hde command line's grammar. Returns, in order: the not-advice line, "
+    "the answer flow's lead paragraph, the read-back block (short by default, full on "
+    "request), then the full result document."
 )
 _CONTRACT = (
     "The input contract, headed by the intake rules: every config key housing_compare takes, "

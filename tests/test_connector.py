@@ -88,6 +88,18 @@ def test_the_compare_description_carries_the_intake_gate_and_the_notice():
     assert "keeps no copy" in desc
 
 
+def test_the_compare_description_names_the_response_order():
+    """The response opens with the not-advice line and the answer flow's lead
+    paragraph, then the read-back, then the document: the description says so."""
+    async def go():
+        async with Client(connector.build_server(_settings())) as client:
+            return {t.name: t for t in (await client.list_tools()).tools}
+    desc = asyncio.run(go())["housing_compare"].description
+    order = [desc.index(p) for p in ("not-advice line", "lead paragraph", "read-back block",
+                                     "result document")]
+    assert order == sorted(order)
+
+
 def test_the_notice_pointer_comes_from_the_environment_and_is_silent_unset():
     unset = connector.Settings.from_env({})
     assert unset.notice == ""

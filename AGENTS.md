@@ -67,7 +67,9 @@ src/hde/            # Core engine (Python package)
                     #   RunRefused carries the CLI's exact refusal lines
   cli.py            # CLI entry point (hde)
   connector.py      # The remote MCP server (hde-connector, `connector` extra): three
-                    #   read-only tools rendering from run.py, the hosted guards
+                    #   read-only tools (the comparison renders from run.py, the
+                    #   contract and the source serve what --print-schema and
+                    #   --print-anchors print), the hosted guards
   connector_work.py # What one connector call runs, in a worker process (no mcp)
   answer_flow.md    # The answer rules the connector serves (packaged)
 tests/              # pytest suite (fixtures/ holds the golden ScenarioPrior and the

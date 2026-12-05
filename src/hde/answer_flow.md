@@ -3,7 +3,7 @@ Rent vs condo vs house, priced in present value (Canada). Before calling housing
 ## Before calling housing_compare
 
 - housing_input_contract lists every key, its default, and what is required.
-- Ask for ALL missing figures in ONE message, as a short form answered in one reply. In the same message, state every modelling default the run will take, labelled, so the user can overrule it ("the engine's 3% real discount rate, a 25-year amortization").
+- Ask for ALL missing figures in ONE message, as a short form answered in one reply. In the same message, state every modelling default the run will take, labelled, so the user can overrule it ("the engine's 3% real discount rate, 5% selling costs").
 - The user's own numbers are theirs: rent, price, condo fees, the cash for year 0 and whether it covers closing costs, how long they will stay, income, the property tax bill, insurance, purchase costs. Each is the number, a guess labelled as a guess, or skipped and reported as not modelled. "No idea" on closing costs is never 0.
 - Modelling parameters (discount rate, growth and escalation rates, maintenance, uncertainty) may be proposed, always labelled. A range is a sweep or a break-even, never one value picked from it.
 - Rates as quoted (the sticker rate); the engine converts them once. Decimals: 5% is 0.05.
@@ -25,7 +25,7 @@ Each number in the answer is one of three: the user's own figure; an engine anch
 
 Under 500 words of prose; the read-back block is outside the cap. Every engine warning reaches the user.
 
-Where an engine line names a command-line flag, the housing_compare argument of the same name does the same: --read-back full is read_back="full", --sweep is sweep, --break-even is break_even, --crash-panel is crash_panel.
+Where an engine line names a command-line flag, the housing_compare argument of the same name does the same: --read-back full is read_back="full", --sweep is sweep, --break-even is break_even, --crash-panel is crash_panel. Where it names hde --print-anchors, housing_source returns the record; where it names hde --print-schema, housing_input_contract returns the contract.
 
 ## Where it applies
 

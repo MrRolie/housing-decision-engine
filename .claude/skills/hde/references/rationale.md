@@ -3,10 +3,12 @@
 Anchors for the hot path's rules, so the rules can be re-earned or culled
 when the engine changes.
 
-- **Why only the CLI.** hde holds no session state, needs no protocol gating,
-  and every consumer has a shell — an MCP layer would be pure context tax. The
-  MCP server that existed until 2026-09-01 was removed as superseded; this
-  skill plus the CLI is the whole surface.
+- **Why the CLI here.** hde holds no session state and needs no protocol
+  gating; for a consumer with a shell an MCP layer is pure context tax. That
+  is why the MCP server that existed until 2026-09-01 was removed, when every
+  consumer was taken to have a shell. Since 2026-12-05 a consumer with no
+  shell has its own door, the connector (`hde-connector`), which renders from
+  the same run; in Claude Code this skill plus the CLI stays the surface.
 - **Invent no values.** A plausible invented growth rate produces a
   confident-looking wrong verdict, the exact failure this engine exists to
   prevent. Every number you do not ask for becomes a default the engine

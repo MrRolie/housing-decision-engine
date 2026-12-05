@@ -874,8 +874,9 @@ Everything the CLI uses is exported from `hde`
 (`short=True` for the gist shape's block);
 `all_warnings`.
 (The MCP server that once wrapped these was removed 2026-09-01. The connector,
-`hde.connector`, is a second door onto the same run: it renders from `hde.run`
-and wraps none of these on its own.)
+`hde.connector`, is a second door onto the same run: its comparison renders from
+`hde.run`, and its source lookup serves `anchors_to_dict`, the function
+`--print-anchors` prints.)
 
 ## The `tax:` block (2026-09-05)
 
