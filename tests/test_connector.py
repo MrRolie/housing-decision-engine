@@ -268,10 +268,11 @@ def _blocks(text):
 
 def test_the_compact_contract_fits_a_tool_result_budget():
     """A client may keep only part of a large tool result (Claude Code showed a
-    2 KB preview of the 50 KB schema): the default contract stays under 20 KB
-    as the client receives it."""
+    2 KB preview of the 50 KB schema): the default contract stays inside the
+    per-result target as the client receives it. (The 20 KB aim gave way to
+    each note's unit sentence: about 21 KB, 2026-12-05.)"""
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
-    assert len(text.encode("utf-8")) < 20_000
+    assert len(text.encode("utf-8")) < RESULT_BUDGET
 
 
 def test_the_compact_contract_lists_every_accepted_key_once():
@@ -335,6 +336,25 @@ def test_every_entry_quotes_its_note_verbatim_and_keeps_every_default():
                     == len(re.findall(said, note, re.I))), (said, line)
         seen += 1
     assert seen > 60
+
+
+def test_an_entry_keeps_its_notes_unit_sentence():
+    """A note that opens by stating a unit keeps that sentence beside its
+    defaults: mortgage_renewal_years is a length in years, not the amortization."""
+    import re
+    unit = re.compile(r"\$|%|\bdecimal|\bfraction|\byears?\b|\bmonths?\b|DOLLARS|\bannual\b"
+                      r"|\bvol\b|\bpaths\b", re.I)
+    schema = input_schema()
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    seen = 0
+    for line, note in _entries_with_notes(text, schema):
+        first = re.split(r"(?<=[.!?])\s+(?=[A-Z`'\"(])", note)[0]
+        if unit.search(first):
+            assert _quote(line).startswith(first), line
+            seen += 1
+    assert seen > 30
+    renewal = next(l for l in text.splitlines() if l.startswith("- mortgage_renewal_years:"))
+    assert "the RATE contract's length in years" in renewal
 
 
 def test_the_compact_moves_with_the_schema():

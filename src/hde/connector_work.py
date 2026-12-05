@@ -113,15 +113,14 @@ _ABOUT_UNIT = re.compile(r"\$|decimal|fraction|\byears?\b|\bmonths?\b|%|DOLLARS|
 
 
 def _quote(note: str) -> str:
-    """The note's sentences about a default (by that word, or what an omitted
-    or absent key means) or the accepted values, whole and in order. A note
-    with neither gives its first sentence when that states a unit. What is
-    left out is in the key's section."""
+    """The note's first sentence when it states a unit, and its sentences
+    about a default (by that word, or what an omitted or absent key means) or
+    the accepted values, whole and in order. What is left out is in the key's
+    section."""
     sentences = _SENTENCE.split(note)
-    kept = [x for x in sentences if _ABOUT_DEFAULT.search(x) or _ABOUT_VALUES.search(x)]
-    if not kept and _ABOUT_UNIT.search(sentences[0]):
-        kept = sentences[:1]
-    return " ".join(kept)
+    return " ".join(x for i, x in enumerate(sentences)
+                    if (i == 0 and _ABOUT_UNIT.search(x))
+                    or _ABOUT_DEFAULT.search(x) or _ABOUT_VALUES.search(x))
 
 
 def _entry(key: str, entry: Dict[str, Any]) -> str:
