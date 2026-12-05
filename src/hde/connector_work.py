@@ -24,6 +24,7 @@ from dataclasses import dataclass, fields
 from importlib.resources import files
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import config as _engine
 from .config import load_config_dict
 from .run import RunRefused, document, run_pipeline
 from .serialization import READ_BACK_HEADER
@@ -166,6 +167,15 @@ COMPACT_KEYS: Dict[str, Tuple[str, str, Optional[str]]] = {
 # Read files, so not accepted here: named once, never listed as keys.
 _FILE_BLOCKS = ("market_scenario", "renewal_rates")
 _MEANING_CHARS = 90
+# One level down, the keys the engine validates against; a note that elides
+# some ("...") has them filled in from here.
+_NESTED = {
+    "price_shock": _engine._PRICE_SHOCK_KEYS, "renter_capital": _engine._RENTER_CAPITAL_KEYS,
+    "fhsa": _engine._FHSA_KEYS, "events": _engine._EVENT_KEYS,
+    "other_recurring_costs": _engine._RECURRING_COST_KEYS,
+    "pay_drop_events": _engine._PAY_DROP_EVENT_KEYS,
+    "maintenance_curve": _engine._MAINTENANCE_CURVE_KEYS,
+}
 
 
 def _first_clause(note: str) -> str:
@@ -179,6 +189,16 @@ def _first_clause(note: str) -> str:
         clause = note
     if len(clause) > _MEANING_CHARS:
         clause = clause[:_MEANING_CHARS].rsplit(" ", 1)[0] + "…"
+    return clause
+
+
+def _meaning(key: str, note: str) -> str:
+    """The note's first clause, with any nested field it elides named."""
+    clause = _first_clause(note)
+    missing = sorted(f for f in _NESTED.get(key, ()) if not re.search(rf"\b{f}\b", clause))
+    if missing:
+        named = ", ".join(missing)
+        clause = clause.replace("...", named) if "..." in clause else f"{clause} (fields also: {named})"
     return clause
 
 
@@ -206,7 +226,7 @@ def compact_contract() -> str:
                 need = "optional"
             head = f"{kind}, {unit}" if unit else kind
             tail = f"; default {default}" if default is not None else ""
-            lines.append(f"- {key}: {head}; {need}{tail}. {_first_clause(entry['note'])}")
+            lines.append(f"- {key}: {head}; {need}{tail}. {_meaning(key, entry['note'])}")
     lines.append("Not accepted here (they read local files): market_scenario.path, with its "
                  "geography (the demographic prior), and renewal_rates.path.")
     lines.append('The full entry for one block, with every rule: housing_input_contract with '

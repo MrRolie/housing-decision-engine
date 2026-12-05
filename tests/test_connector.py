@@ -213,6 +213,25 @@ def test_the_compact_contract_lists_every_accepted_key_once():
         assert len(entries) == 1, (section, key)
 
 
+@pytest.mark.parametrize("parent,fields", [
+    ("price_shock", "_PRICE_SHOCK_KEYS"), ("renter_capital", "_RENTER_CAPITAL_KEYS"),
+    ("fhsa", "_FHSA_KEYS"), ("events", "_EVENT_KEYS"),
+    ("other_recurring_costs", "_RECURRING_COST_KEYS"),
+    ("pay_drop_events", "_PAY_DROP_EVENT_KEYS"), ("maintenance_curve", "_MAINTENANCE_CURVE_KEYS"),
+])
+def test_a_nested_keys_line_names_every_field_the_engine_accepts(parent, fields):
+    """One level down, the keys come from the sets the engine validates
+    against, not from the notes (which elide some with '...')."""
+    import re
+    from hde import config as engine_config
+    text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
+    entries = [l for l in text.splitlines() if l.startswith(f"- {parent}:")]
+    assert entries
+    for line in entries:
+        for field in getattr(engine_config, fields):
+            assert re.search(rf"\b{field}\b", line), (parent, field, line)
+
+
 def test_the_path_keys_are_named_once_as_refused():
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
     assert not any(l.startswith("- path:") for l in text.splitlines())
