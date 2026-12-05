@@ -439,3 +439,19 @@ def test_every_flag_an_engine_line_names_maps_to_a_tool():
                        ("--print-anchors", "housing_source"),
                        ("--print-schema", "housing_input_contract")):
         assert flag in mapping and tool in mapping, flag
+
+
+def test_the_intake_runs_a_mortgage_in_nominal_mode():
+    """The skill's gate 3 (2026-09-02): a mortgage means economic.mode: nominal,
+    rates as quoted; the intake says so, and why, before the first run."""
+    intake = work.answer_flow_section("Before calling housing_compare")
+    line = next(l for l in intake.splitlines() if "economic.mode: nominal" in l)
+    assert "mortgage" in line and "as quoted" in line and "overstate" in line
+
+
+def test_the_reason_given_for_nominal_is_the_engines_own_warning():
+    raw = _raw()
+    raw.setdefault("economic", {})["mode"] = "real"
+    run = run_pipeline(raw, today=TODAY)
+    said = [w for w in run.warnings if "mode: nominal" in w]
+    assert said and all("overstated" in w for w in said)
