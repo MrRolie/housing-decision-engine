@@ -121,9 +121,10 @@ bodies up to 64 KiB. A config key that opens a local file (`market_scenario.path
 `renewal_rates.path`) is refused, so the demographic prior and renewal-rate path files are not
 available here.
 
-It keeps nothing: no session, no cache, no copy of a request. `hde-connector` logs one line per
-call (tool name, outcome class, duration) and nothing a request carries; other libraries'
-records are withheld, a warning reduced to its level and logger name. Served as `hde.connector:app` under another ASGI server, that server's
+It keeps nothing: no session, no cache, no copy of a request. `hde-connector` logs at most one
+line per call (tool name, outcome class, duration) and nothing a request carries; a record
+another library logs at WARNING or above becomes a line saying it was withheld, naming its
+level and source. Served as `hde.connector:app` under another ASGI server, that server's
 access log is its own. Design: [docs/specs/2026-12-05-connector.md](docs/specs/2026-12-05-connector.md).
 
 ## What you get
