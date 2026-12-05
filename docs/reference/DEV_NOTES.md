@@ -66,8 +66,8 @@ cost component must obey them:
   payment is fixed in dollars, so the run overstates that option's mortgage
   cost at a positive `inflation_rate`, understates it below 0, and matches
   nominal mode at 0. `coherence_warnings` flags every real-mode run with a
-  loan, one line per financed option naming only that option's error, income
-  block or not; with one, the same line carries the affordability clause
+  loan, one line per financed option, income block or not, naming only that
+  option's own error (at 0% there is none: the line asks for the inflation); with one, the same line carries the affordability clause
   (round-three evaluation 2026-09-02; every run since 2026-12-04, the bias
   forked by the sign of inflation since 2026-12-05).
 - Two escalation-start conventions coexist by design: condo fees, rent and

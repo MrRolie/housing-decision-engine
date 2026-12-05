@@ -6,10 +6,11 @@ reviewers converged on the same engine gaps:
    a nominal rate, so an omitted discount_rate silently priced the future at
    ~0.9% real and mis-fired the capital-spread warning. The default now
    composes with inflation_rate like every other real input in nominal mode.
-2. In real mode the affordability ratio uses the level payment at the REAL
-   mortgage rate; the lender collects the payment at the quoted NOMINAL rate,
-   which is higher (the two trial runs: 27.9% vs 33.2%, 30.2% vs 35.8%
-   against a 32% threshold). The engine now warns instead of staying silent
+2. In real mode the affordability ratio divides the level payment held in
+   REAL dollars; the engine never deflates mortgage_rate, and the lender's
+   payment is fixed in dollars, so off 0% inflation the ratio is not the
+   lender's (the two trial runs: 27.9% vs 33.2%, 30.2% vs 35.8% against a 32%
+   threshold). The engine now warns instead of staying silent
    (since 2026-12-04 as a clause of the real-mode mortgage line, which fires
    with or without an income).
 3. When a price shock makes the Monte Carlo MEAN favour the other option, the

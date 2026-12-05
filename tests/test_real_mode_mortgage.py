@@ -220,35 +220,44 @@ def _with_income(inflation):
     return cfg
 
 
+# Any word that says which way the affordability ratio errs. Its sign moves
+# with income growth and the year (recheck of 6464527, 2026-12-05: at +2.1%
+# the real run's year-10 ratio read 32.58% against the lender's 27.69%, the
+# opposite of the "can hide a breach" the clause then printed), so the clause
+# makes no direction claim at all.
+DIRECTION_WORDS = ("understate", "overstate", "hide", "show a breach", "breach",
+                   "higher", "lower")
+
+
 def test_at_zero_inflation_the_affordability_clause_names_the_payment_only():
-    """At 0% a real rate IS the quoted rate, and the two modes print the same
-    ratio every year (25.10% here): neither "a real rate understates the
-    payment" nor "mode: nominal gives the cash ratio" would be true news."""
+    """At 0% the two modes print the same ratio every year (25.10% here), so
+    the clause names the payment and claims no error."""
     cfg = _with_income(0.0)
     assert _ratios(cfg, "real") == pytest.approx(_ratios(cfg, "nominal"))
     line = _lines(cfg)["condo"]
     assert "affordability: the ratios use the level payment" in line
-    for claim in ("overstate", "understate", "biases", "GDS/TDS", "breach"):
+    assert "not the lender's dollar payment" not in line
+    for claim in DIRECTION_WORDS + ("biases", "GDS/TDS"):
         assert claim not in line, claim
 
 
-def test_below_zero_inflation_a_real_rate_overstates_the_payment():
-    """At -1% a real rate is (1.0429 / 0.99) - 1 = 5.34%, above the 4.29%
-    quote, so it overstates the lender's payment; the modes' ratios part
-    (year 10: 22.93% real, 24.84% nominal), so nominal mode still moves them."""
-    cfg = _with_income(-0.01)
-    assert _ratios(cfg, "real")[-1] < _ratios(cfg, "nominal")[-1] - 0.01
+@pytest.mark.parametrize("inflation", [0.021, -0.01])
+def test_off_zero_the_affordability_clause_says_whose_payment_and_no_direction(inflation):
+    """Off 0% the real run's ratios are not the lender's (they part by year
+    10 at either sign), and which way they err is not the clause's to say."""
+    cfg = _with_income(inflation)
+    assert abs(_ratios(cfg, "real")[-1] - _ratios(cfg, "nominal")[-1]) > 0.01
     clause = _lines(cfg)["condo"].split("affordability:", 1)[1]
-    assert "a rate entered as a real rate overstates the payment the lender collects" in clause
-    assert "understates" not in clause
-    assert "mode: nominal gives the cash GDS/TDS ratio" in clause
+    assert "in real mode they divide a payment that is not the lender's dollar payment" in clause
+    assert "for the lender's GDS/TDS ratio run mode: nominal with the quoted rate" in clause
+    for word in DIRECTION_WORDS:
+        assert word not in clause, word
 
 
-def test_above_zero_inflation_a_real_rate_understates_the_payment():
-    clause = _lines(_with_income(0.021))["condo"].split("affordability:", 1)[1]
-    assert "a rate entered as a real rate understates the payment the lender collects" in clause
-    assert "can hide a breach of the threshold" in clause
-    assert "mode: nominal gives the cash GDS/TDS ratio" in clause
+def test_a_tiny_negative_inflation_prints_no_negative_zero():
+    line = _lines(_owned(inflation=-0.00001))["condo"]
+    assert "the condo's mortgage cost is understated" in line
+    assert "-0.0%" not in line
 
 
 def test_below_zero_inflation_the_cost_is_understated_and_leans_toward_the_option():

@@ -481,7 +481,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 if econ.inflation_rate > 0:
                     moves, error, lean = "rose with inflation", "overstated", "against"
                 else:
-                    moves = f"fell with prices (inflation_rate {econ.inflation_rate:.1%})"
+                    moves = "fell with prices (inflation_rate below 0)"
                     error, lean = "understated", "toward"
                 line += (
                     f", but this real-mode run holds the payment level in real dollars — it "
@@ -494,18 +494,16 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 quoted_payment = "the year-1 payment" if steps else "the level payment"
                 line += (f" · affordability: the ratios use {quoted_payment} "
                          f"(${pay:,.0f}/yr) at that rate")
-                # A real rate sits below the quote above 0% inflation, above it
-                # below 0%, and IS the quote at 0%, where the two modes also
-                # print the same ratios (measured 2026-12-05): there the clause
-                # names the payment and the remedy is the main clause's.
-                if econ.inflation_rate > 0:
-                    line += (", and a rate entered as a real rate understates the payment the "
-                             "lender collects and can hide a breach of the threshold; mode: "
-                             "nominal gives the cash GDS/TDS ratio")
-                elif econ.inflation_rate < 0:
-                    line += (", and a rate entered as a real rate overstates the payment the "
-                             "lender collects and can show a breach the lender's payment does "
-                             "not; mode: nominal gives the cash GDS/TDS ratio")
+                # Off 0% the real run's ratios divide a payment held level in
+                # real dollars, not the lender's; which way they err moves with
+                # income growth and the year (recheck 2026-12-05: at +2.1% the
+                # year-10 ratio read 32.58% against the lender's 27.69%), so the
+                # clause names no direction. At 0% the modes print the same
+                # ratios and the clause claims no error.
+                if econ.inflation_rate != 0:
+                    line += ("; in real mode they divide a payment that is not the lender's "
+                             "dollar payment — for the lender's GDS/TDS ratio run mode: nominal "
+                             "with the quoted rate")
             warns.append(line)
 
     if spec.rent is not None and "rent.rent_escalation_rate" in spec.defaults_applied:
