@@ -142,7 +142,9 @@ class TestTheNeutralGrowthWarningNamesTheTypedFigure:
 
     def test_an_omitted_key_has_no_quote_to_show(self):
         warning = one(self.doc(), "no appreciation modelled")
-        assert warning.startswith("condo.value_growth_rate=0.0% — no appreciation modelled")
+        # rev-r11 L3: a nominal run grows the omitted key at inflation
+        assert warning.startswith("condo.value_growth_rate=0.0% real (2.10% nominal, just "
+                                  "inflation) — no appreciation modelled")
         assert "as quoted" not in warning
 
 

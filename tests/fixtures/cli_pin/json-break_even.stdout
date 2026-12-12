@@ -3,7 +3,7 @@
   "warnings": [
     "rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
     "rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-    "house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+    "house: renewal risk is not modelled — mortgage_rate 4.40% effective is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
     "decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.rent_escalation_vol=1.0% (unattributed) — the deterministic line alone says house by $102,702 (29.4% of its PV — decisive under the 5% band)"
   ],
   "assumptions": {
@@ -75,10 +75,7 @@
           "source": "derivation: equals rent.investment_return_rate — FP Canada 2026 PAG 60/40 balanced ≈ 3.0% real, the household's opportunity cost",
           "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
           "rationale": "A present-value comparison discounts at the return the household could otherwise earn. With the renter's alternative anchored at 3.0% real, the same figure is the coherent default: a renter earning the default return then nets exactly zero on the capital leg, and neither side is handed a spread by construction. A stronger personal time preference overrides it; the coherence tripwire warns outside [0, 15%] (units typo).",
-          "band": [
-            0.02,
-            0.06
-          ],
+          "band": [0.02, 0.06],
           "short_cite": "FP Canada 2026 PAG (60/40 real)",
           "quoted": "",
           "unit": "",
@@ -110,10 +107,7 @@
           "source": "WOWA.ca, 'Cost of Selling a House in Canada 2026'; PropertyMesh 2026 Ontario example (5% total commission)",
           "url": "https://wowa.ca/calculators/cost-selling-house",
           "rationale": "WOWA 2026: combined commission 3.5–5% in Ontario, BC graduated (3–4% on the first $100k, 1–2% above), seller legal fees $1,000–$1,600; WOWA's own Ontario worked example totals 5.9% including 13% HST on the commission. 5% is the commission-plus-notary figure before sales tax; the band (3–8%) brackets a discount brokerage at the low end and a taxed full-commission sale at the high end. One anchor serves both condo and house so the citation cannot drift between options.",
-          "band": [
-            0.03,
-            0.08
-          ],
+          "band": [0.03, 0.08],
           "short_cite": "WOWA 2026",
           "quoted": "",
           "unit": "",
@@ -276,7 +270,7 @@
     "read_back": [
       "[warning] rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
       "[warning] rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% effective is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
       "[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.rent_escalation_vol=1.0% (unattributed) — the deterministic line alone says house by $102,702 (29.4% of its PV — decisive under the 5% band)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
       "defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], house.selling_cost_rate=5.0% [WOWA 2026]",
@@ -294,7 +288,7 @@
     "read_back_short": [
       "[warning] rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
       "[warning] rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% effective is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
       "[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.rent_escalation_vol=1.0% (unattributed) — the deterministic line alone says house by $102,702 (29.4% of its PV — decisive under the 5% band)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
       "decisiveness: P(house cheapest) = 100% ≥ 65% floor [hde verdict rule]",
@@ -377,15 +371,9 @@
         "house",
         "rent"
       ],
-      "bracket": [
-        575.0,
-        9200.0
-      ],
+      "bracket": [575.0, 9200.0],
       "searched": [
-        [
-          575.0,
-          9200.0
-        ]
+        [575.0, 9200.0]
       ],
       "base_value": 2300,
       "tie_band_fraction": 0.05,
@@ -396,13 +384,152 @@
           "value": 1776.5431858671946,
           "cheaper_below": "rent",
           "cheaper_above": "house",
-          "tie_band": [
-            1691.6278265214382,
-            1865.704311587748
-          ],
+          "tie_band": [1691.6278265214382, 1865.704311587748],
           "affordability": null
         }
       ]
+    }
+  ],
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 20 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "house",
+        "label": "Buying now",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Buying now",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "rent",
+        "label": "Renting",
+        "gap": 102702,
+        "gap_frac": 0.2935,
+        "within_band": false,
+        "cells": [
+          "Renting",
+          "$102,702 more"
+        ]
+      }
+    ],
+    "lead": "Buying now is clearly the cheapest; renting costs clearly more than the cheapest.",
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "Rent",
+        "figure": "$2,300 a month",
+        "source": "no source given",
+        "if_different": "below $1,865 a month: buying now and renting come out about even; below $1,691 a month: renting is clearly the cheapest; same answer even at $9,200 a month",
+        "keys": [
+          "rent.monthly_rent"
+        ]
+      },
+      {
+        "label": "House price",
+        "figure": "$550,000",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "20 years",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "house.first_time_buyer"
+        ]
+      },
+      {
+        "label": "Mortgage rate",
+        "figure": "4.40% effective",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_rate"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 3.10% a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Rent increases",
+        "figure": "3.10% a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "rent.rent_escalation_rate"
+        ]
+      },
+      {
+        "label": "Property tax",
+        "figure": "$4,700 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "Home insurance",
+        "figure": "$1,200 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Extra closing costs",
+        "figure": "$8,200",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      }
+    ],
+    "losing_line": "Of the guesses I tested, only one could make renting clearly the cheapest: rent below $1,691.",
+    "method_line": "For each path I added up what it would cost you over the 20 years: rent, the down payment, the mortgage, upkeep, property tax, home insurance and closing costs. Then each path gets credit for what you'd own at the end: the house sold, minus selling costs and what's left on the mortgage, or, if you rented, your savings and what they earned. Everything is in today's dollars, so money from different years compares fairly.",
+    "next_call": []
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
     }
   ]
 }

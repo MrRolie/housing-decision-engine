@@ -15,7 +15,7 @@ authors = [
 keywords = ["finance", "real-estate", "housing", "cost-analysis", "monte-carlo", "present-value"]
 
 dependencies = [
-    "numpy>=1.20.0",
+    "numpy>=1.25.0",  # Generator.spawn, which the wait's savings portfolio draws from
     "pyyaml>=6.0",
     "matplotlib>=3.5.0",
 ]
@@ -51,3 +51,6 @@ disallow_incomplete_defs = true
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
+markers = [
+    "serial: asserts on wall time; scripts/test-all.sh runs it in one process after the parallel pass",
+]

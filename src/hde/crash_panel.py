@@ -44,6 +44,7 @@ REFUSAL_CODES = (
     "not_two_options",        # X8
     "too_many_rows",          # X9
     "jump_floor",             # X10
+    "beside_wait",            # X11
 )
 
 _FIELDS = ("drop", "year", "recovery", "jump")
@@ -363,9 +364,13 @@ def check_jump_floor(spec: ComparisonSpec, jump: float) -> None:
 
 
 def check_panel(spec: ComparisonSpec, grid: CrashGrid) -> None:
-    """The refusals the config decides (§7): X2 against the horizon, then
-    X5, X4, X7, X10 and X6. Each raises `CrashPanelRefusal`; X8 refuses only
-    the break-even lines, `level` and `sd`, and is taken per block."""
+    """The refusals the config decides (§7): X11, a wait (its purchase reads
+    its own value track, which a stated drop on buy-now's never reaches), then
+    X2 against the horizon, X5, X4, X7, X10 and X6. Each raises
+    `CrashPanelRefusal`; X8 refuses only the break-even lines, `level` and
+    `sd`, and is taken per block."""
+    if spec.wait is not None:
+        raise CrashPanelRefusal("beside_wait", f"wait.years is {spec.wait.years}")
     years = spec.simulation.years
     check_years(grid, years)
     owned = [name for name in _OWNED if getattr(spec, name) is not None]

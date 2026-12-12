@@ -20,7 +20,8 @@ first-home cash items a buyer plans around, and the intake cannot ask about them
   `monte_carlo._simulate_rent_pv_once` compounds the same leg per year, `(1 + r) · shock_t`.
 - `_financing_pv` credits `equity_N` with no tax — the principal-residence exemption, unnamed.
 - `config._net_down_payment` nets `purchase_costs` out of `cash_available`, then
-  `_apply_mortgage_insurance` picks the tier on the loan that remains.
+  `_apply_mortgage_insurance` picks the tier on the loan that remains. (Both now live in
+  `closing.closing_at`, which the loader calls at today's price; see `src/hde/closing.py`.)
 - `rates.CONVERTIBLE_ORDER` omits `mortgage_rate`; a tax rate joins it — a fraction of
   income, never converted. `config.coherence_warnings` computes the capital-spread residual
   itself and would print a spread the engine did not use once a drag is in play.
@@ -104,6 +105,8 @@ between `_net_down_payment` and `_apply_mortgage_insurance` on every owned optio
 `first_time_buyer: true` — the insurance solver receives the augmented pile so the tier is
 chosen on the loan that remains; `cash_available` stays as typed and the financing line
 shows the addition. `_parse_rent` receives `R` for the taxable share.
+(Since the closing figures moved to `closing.closing_at`, the addition is its `additions=`
+argument, joined after the costs are netted and before the tier is read.)
 
 Why the repayment leg and not "sheltered growth lost": that figure — `H(1 + r)^N` less the
 rebuilt RRSP — charges the buyer `r` on `H` a second time (≈ $6,500 PV on a $20,000 HBP

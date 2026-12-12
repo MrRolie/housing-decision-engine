@@ -434,7 +434,8 @@ def test_act_four_says_its_line_is_before_the_expected_loss(tmp_path, monkeypatc
 @pytest.mark.parametrize("years, vol, hazard, best, state", [
     (10, 0.04, 0.20, "rent", "option"),
     (10, 0.04, 0.03, "rent", "tie"),
-    (10, 0.068, 0.01, "condo", "disagreement"),
+    # 0.007 before Québec's first-time-buyer credit was counted; now a tie
+    (10, 0.068, 0.012, "condo", "disagreement"),
 ])
 def test_verdict_stops_disagreeing_when_the_futures_support_it(years, vol, hazard, best, state):
     """T18. *Kills it:* M = 1 fails the first two; a tie forced on every agreement
@@ -451,13 +452,14 @@ def test_hazard_sweep_and_break_even_see_the_multiplier(tmp_path):
                     "--sweep", "condo.price_shock.annual_hazard=0.01,0.05,0.2")
     rows = doc["sweeps"][0]["rows"]
     assert [row["best"] for row in rows] == ["condo", "condo", "rent"]
-    assert [round(row["margin_pv"]) for row in rows] == [55685, 20289, 64939]
+    # each $4,860.50 toward the condo (Québec's first-time-buyer credit)
+    assert [round(row["margin_pv"]) for row in rows] == [59588, 24192, 61036]
     doc = _json_run(path, "--no-monte-carlo",
                     "--break-even", "condo.price_shock.annual_hazard=0:0.5")
     (entry,) = doc["break_evens"]
     (crossing,) = entry["break_evens"]
-    assert crossing["value"] == pytest.approx(0.0770, abs=5e-5)
-    assert crossing["tie_band"] == pytest.approx([0.0490, 0.1112], abs=5e-5)
+    assert crossing["value"] == pytest.approx(0.0826, abs=5e-5)
+    assert crossing["tie_band"] == pytest.approx([0.0539, 0.1179], abs=5e-5)
 
 
 def _firing_warning(raw):

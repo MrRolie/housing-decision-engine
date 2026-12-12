@@ -13,9 +13,9 @@ One economy per path: the inflation path is drawn ONCE per iteration as a
 `prob_*_cheapest` ranks are three prices of the SAME future.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import (
-    Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Protocol,
+    Any, Callable, Dict, FrozenSet, Iterable, List, Mapping, Optional, Protocol,
     Sequence, Tuple, Union,
 )
 
@@ -41,6 +41,7 @@ from .models import (
     IncomeParams,
     PayDropEvent,
     PriceShockParams,
+    WaitPaths,
 )
 from .market_scenario import (
     LoadedScenarioPrior,
@@ -949,9 +950,15 @@ def _simulate_condo_pv_once(
     event_years_out: Optional[List[Optional[int]]] = None,
     renewal_rates: Optional[Sequence[float]] = None,
     drop_path: Optional[Sequence[float]] = None,
+    trace: Optional[Tuple[List[float], List[float]]] = None,
 ) -> float:
     """
     Run one simulation of condo PV with randomness.
+
+    `trace`, when given, is `(flows, values)`: this path's non-financing outlay
+    in years 1..H (fee, other costs, events net of the reserve) and its value
+    at the end of years 1..H, appended beside the accumulators they mirror —
+    the wait option's per-path inputs. It takes no draw.
 
     `renewal_rates` is this path's row of a renewal-rate path file, cut to the
     condo's own columns, and re-solves its payment at each renewal; None
@@ -1037,6 +1044,8 @@ def _simulate_condo_pv_once(
             crash_u, crash_z = world.crash_draw(year)
             terminal_value, = _apply_price_shock(
                 [terminal_value], shock, tilt, crash_u, crash_z)
+        if trace is not None:
+            trace[1].append(terminal_value)
 
         # Condo fee with escalation and volatility
         fee_growth = _effective_growth_rate(fee_growth_base, inflation_factor, econ)
@@ -1045,6 +1054,7 @@ def _simulate_condo_pv_once(
             z_fee = _correlated_z(z_inf, world.corr(sim.corr_inflation_condo), g)
             fee_amount *= _shock_multiplier(sim.condo_fee_vol, z_fee, sim.shock_model)
         pv += pv_single(fee_amount, r, year)
+        outlay = fee_amount
 
         # Reserves
         reserve_growth = _effective_growth_rate(reserve_growth_base, inflation_factor, econ)
@@ -1062,6 +1072,7 @@ def _simulate_condo_pv_once(
                 z_other = _correlated_z(z_inf, world.corr(sim.corr_inflation_other), g)
                 other_amounts[idx] *= _shock_multiplier(sim.other_cost_vol, z_other, sim.shock_model)
             pv += pv_single(other_amounts[idx], r, year)
+            outlay += other_amounts[idx]
 
         # Events
         for event in condo.events:
@@ -1077,6 +1088,9 @@ def _simulate_condo_pv_once(
                 reserve_balance -= covered
                 net_cost = event_cost - covered
                 pv += pv_single(net_cost, r, year)
+                outlay += net_cost
+        if trace is not None:
+            trace[0].append(outlay)
 
     # The financing leg is DETERMINISTIC on every path (spec §2): the renewal
     # ladder rides along with it, or the central case and the paths would
@@ -1090,7 +1104,8 @@ def _simulate_condo_pv_once(
     )
     # The HBP repayment leg is a constant (priced at the renter's unshocked
     # return), added on every path exactly as the deterministic engine adds it.
-    pv += dp_pv + mort_pv + term_eq_pv + condo.purchase_costs + hbp_repayment_pv
+    pv += (dp_pv + mort_pv + term_eq_pv + condo.purchase_costs - condo.purchase_credit
+           + hbp_repayment_pv)
     return pv
 
 
@@ -1106,9 +1121,14 @@ def _simulate_house_pv_once(
     event_years_out: Optional[List[Optional[int]]] = None,
     renewal_rates: Optional[Sequence[float]] = None,
     drop_path: Optional[Sequence[float]] = None,
+    trace: Optional[Tuple[List[float], List[float]]] = None,
 ) -> float:
     """
     Run one simulation of house PV with randomness.
+
+    `trace`: as the condo's — `(flows, values)`, the maintenance, other costs
+    and events of years 1..H and the sale track (`terminal_value`, never the
+    lagged `house_value`) at the end of years 1..H. It takes no draw.
 
     `renewal_rates` is this path's row of a renewal-rate path file, cut to the
     house's own columns, and re-solves its payment at each renewal; None
@@ -1191,6 +1211,8 @@ def _simulate_house_pv_once(
             crash_u, crash_z = world.crash_draw(year)
             house_value, terminal_value = _apply_price_shock(
                 [house_value, terminal_value], shock, tilt, crash_u, crash_z)
+        if trace is not None:
+            trace[1].append(terminal_value)
 
         maintenance_rate = _maintenance_rate_for_year(house, year)
         maint_t = maintenance_rate * house_value
@@ -1198,6 +1220,7 @@ def _simulate_house_pv_once(
             z_house = _correlated_z(z_inf, world.corr(sim.corr_inflation_house), g)
             maint_t *= _shock_multiplier(sim.house_maintenance_vol, z_house, sim.shock_model)
         pv += pv_single(maint_t, r, year)
+        outlay = maint_t
 
         # Other recurring costs with volatility
         for idx, rec_cost in enumerate(house.other_recurring_costs):
@@ -1207,6 +1230,7 @@ def _simulate_house_pv_once(
                 z_other = _correlated_z(z_inf, world.corr(sim.corr_inflation_other), g)
                 other_amounts[idx] *= _shock_multiplier(sim.other_cost_vol, z_other, sim.shock_model)
             pv += pv_single(other_amounts[idx], r, year)
+            outlay += other_amounts[idx]
 
         # Events
         for event in house.events:
@@ -1219,6 +1243,9 @@ def _simulate_house_pv_once(
                     z_event = _correlated_z(z_inf, world.corr(sim.corr_inflation_event_cost), g)
                     event_cost = _sample_event_cost(event, z_event)
                 pv += pv_single(event_cost, r, year)
+                outlay += event_cost
+        if trace is not None:
+            trace[0].append(outlay)
 
     from .deterministic import _financing_pv, renewal_args_for
     dp_pv, mort_pv, term_eq_pv = _financing_pv(
@@ -1227,8 +1254,21 @@ def _simulate_house_pv_once(
         terminal_value, r, sim.years, house.financed_purchase_costs,
         **renewal_args_for(house, renewal_rates),
     )
-    pv += dp_pv + mort_pv + term_eq_pv + house.purchase_costs + hbp_repayment_pv
+    pv += (dp_pv + mort_pv + term_eq_pv + house.purchase_costs - house.purchase_credit
+           + hbp_repayment_pv)
     return pv
+
+
+@dataclass
+class RentTrace:
+    """One path's renter, year by year, for the wait option: the outlay of
+    years 1..H (rent, other costs, events), the portfolio's gross growth factor
+    in each year, and the taxable share's after-tax factor (the gross factor
+    without a `tax:` block)."""
+
+    flows: List[float] = field(default_factory=list)
+    growth: List[float] = field(default_factory=list)
+    taxed: List[float] = field(default_factory=list)
 
 
 def _simulate_rent_pv_once(
@@ -1240,9 +1280,15 @@ def _simulate_rent_pv_once(
     tax: Optional[TaxParams] = None,
     reset_year: Optional[int] = None,
     event_years_out: Optional[List[Optional[int]]] = None,
+    trace: Optional[RentTrace] = None,
 ) -> float:
     """
     Run one simulation of rent PV with randomness.
+
+    `trace`, when given, is filled with this path's renter year by year (see
+    `RentTrace`). It changes no figure, and it takes one draw the plain run
+    does not: with no year-0 capital the portfolio's shocks are still drawn,
+    because the wait's savings compound on them.
 
     Mirrors the deterministic rent model (`_compute_rent_option`) but layers on:
     - Rent escalation shock (if sim.rent_escalation_vol > 0)
@@ -1283,6 +1329,10 @@ def _simulate_rent_pv_once(
     # track the whole way.
     if shelter_frozen:
         reset_year = None
+    # A household living with family moves out at a stated year, not a drawn
+    # one: its reset is Y + 1 on every path, frozen or not, and draws nothing.
+    if rent.move_out_year is not None:
+        reset_year = rent.step_year
     esc_vol = 0.0 if shelter_frozen else sim.rent_escalation_vol
     other_vol = 0.0 if shelter_frozen else sim.other_cost_vol
     inv_vol = 0.0 if portfolio_frozen else sim.investment_return_vol
@@ -1301,6 +1351,11 @@ def _simulate_rent_pv_once(
         for factor in world.inflation_factors
     ]
 
+    # At home the apartment's rent is the rent the household will pay, so the
+    # path's escalation shock moves it as it moves any rent (2026-12-08); the
+    # lease reset's market track is the market's, which this tenant's shock
+    # does not move.
+    market_shock = esc_shock if rent.move_out_year is not None else 1.0
     annual_rent = rent.monthly_rent * 12
     if shelter_frozen and rent.reset_hazard > 0:
         rent_pv = pv_series(dict(enumerate(expected_rent_series(
@@ -1317,12 +1372,16 @@ def _simulate_rent_pv_once(
         # year lifts both tracks) but carries its own real rate.
         market_rates = [
             _effective_growth_rate(rent.reset_market_escalation_rate, factor, econ)
+            * market_shock
             for factor in world.inflation_factors
         ]
         rent_pv = _pv_reset_series(
             annual_rent, rent.reset_to_monthly_rent * 12, esc_rates, market_rates,
             dr, sim.years, reset_year,
         )
+    if trace is not None:
+        trace.flows[:] = _rent_amounts(rent, econ, world, sim.years, esc_rates,
+                                       shelter_frozen, reset_year, market_shock)
 
     # Events (same pattern as condo/house: None-guarded, correlated z draw
     # against the world's z for the year the event lands in — before the world
@@ -1350,6 +1409,8 @@ def _simulate_rent_pv_once(
             )
             event_cost = _sample_event_cost(event, z_event)
         events_pv += pv_single(event_cost, dr, year)
+        if trace is not None:
+            trace.flows[year - 1] += event_cost
 
     # Other recurring costs, optionally shocked — the SAME arithmetic the condo
     # and house loops run on their own other-cost lines, line for line: one
@@ -1385,6 +1446,8 @@ def _simulate_rent_pv_once(
                 amount *= _shock_multiplier(
                     other_vol, z_other, sim.shock_model)
                 other_pv += pv_single(amount, dr, year)
+                if trace is not None:
+                    trace.flows[year - 1] += amount
         else:
             # Switched off, the channel consumes NO draw and keeps the closed
             # form: `_pv_escalating_series` collapses a flat rate to
@@ -1392,12 +1455,17 @@ def _simulate_rent_pv_once(
             # this feature stays bit-for-bit where it was.
             other_pv += _pv_escalating_series(
                 cost.annual_amount, esc_series, dr, sim.years)
+            if trace is not None:
+                amount = cost.annual_amount
+                for year in range(1, sim.years + 1):
+                    amount *= (1 + esc_series[year - 1])
+                    trace.flows[year - 1] += amount
 
     # Capital leg, mirroring the owned side (downpayment_pv + terminal equity):
     # the renter's capital is charged at year 0 and its terminal value credited.
     refunds = tax.refunds if tax is not None else 0.0
     capital = rent.invested_down_payment + refunds
-    if capital > 0:
+    if capital > 0 or trace is not None:
         # investment_return_rate is a REAL input, composed with the world's
         # inflation year by year exactly as value growth is on the owned side.
         inv_rates = [
@@ -1423,6 +1491,11 @@ def _simulate_rent_pv_once(
             # renter's capital is a portfolio, and a household can act on its
             # risk in a way it cannot act on a landlord's.
             g_portfolio = b.gen(6)
+            if capital <= 0 and isinstance(b, _OneStream):
+                # Drawn only for a wait's savings: a child of the shared
+                # stream, so the draws every other option reads stay where a
+                # run without the wait has them.
+                g_portfolio = g_portfolio.spawn(1)[0]
             for t in range(sim.years):
                 z_inv = float(g_portfolio.normal())
                 gross = (1 + inv_rates[t]) * _shock_multiplier(inv_vol, z_inv, sim.shock_model)
@@ -1430,6 +1503,8 @@ def _simulate_rent_pv_once(
                 if tax is not None:
                     taxed *= after_tax_factor(gross, econ.mode, econ.inflation_rate,
                                               tax.marginal_rate, tax.inclusion)
+                if trace is not None:
+                    _trace_return(trace, gross, tax, econ)
         elif sim.years > 0 and _is_flat(inv_rates):
             # Constant rate: the power is exact, so a flat world reproduces the
             # pre-world arithmetic bit for bit.
@@ -1437,6 +1512,9 @@ def _simulate_rent_pv_once(
             if tax is not None:
                 taxed = after_tax_factor(1 + inv_rates[0], econ.mode, econ.inflation_rate,
                                          tax.marginal_rate, tax.inclusion) ** sim.years
+            if trace is not None:
+                for _ in range(sim.years):
+                    _trace_return(trace, 1 + inv_rates[0], tax, econ)
         else:
             for t in range(sim.years):
                 gross = 1 + inv_rates[t]
@@ -1444,11 +1522,42 @@ def _simulate_rent_pv_once(
                 if tax is not None:
                     taxed *= after_tax_factor(gross, econ.mode, econ.inflation_rate,
                                               tax.marginal_rate, tax.inclusion)
-        benefit = terminal_from_growth(tax, capital, growth, taxed) / ((1 + dr) ** sim.years)
+                if trace is not None:
+                    _trace_return(trace, gross, tax, econ)
+        benefit = (terminal_from_growth(tax, capital, growth, taxed) / ((1 + dr) ** sim.years)
+                   if capital > 0 else 0.0)
     else:
         benefit = 0.0
 
     return rent_pv + events_pv + other_pv + capital - benefit
+
+
+def _trace_return(trace: RentTrace, gross: float, tax: Optional[TaxParams],
+                  econ: EconomicParams) -> None:
+    trace.growth.append(gross)
+    trace.taxed.append(gross if tax is None else after_tax_factor(
+        gross, econ.mode, econ.inflation_rate, tax.marginal_rate, tax.inclusion))
+
+
+def _rent_amounts(rent: RentParams, econ: EconomicParams, world: PathWorld, years: int,
+                  esc_rates: Sequence[float], shelter_frozen: bool,
+                  reset_year: Optional[int], market_shock: float = 1.0) -> List[float]:
+    """Year t's rent on this path, t = 1..years: the three branches the rent PV
+    is priced on, year by year — the expected mix of the two tracks when the
+    shelter channel is frozen under a hazard, the own track, or the own track
+    until the drawn reset year and the market track from it."""
+    annual = rent.monthly_rent * 12
+    market_rates = [_effective_growth_rate(rent.reset_market_escalation_rate, factor, econ)
+                    * market_shock for factor in world.inflation_factors]
+    if shelter_frozen and rent.reset_hazard > 0:
+        return expected_rent_series(annual, rent.reset_to_monthly_rent * 12, esc_rates,
+                                    market_rates, rent.reset_hazard, years)
+    own, market, out = annual, (rent.reset_to_monthly_rent or 0.0) * 12, []
+    for year in range(1, years + 1):
+        own *= (1 + esc_rates[year - 1])
+        market *= (1 + market_rates[year - 1])
+        out.append(market if reset_year is not None and year >= reset_year else own)
+    return out
 
 
 def _compute_income_affordability_once(
@@ -1459,11 +1568,13 @@ def _compute_income_affordability_once(
     house_annual_costs: List[float],
     rent_annual_costs: List[float],
     rng: Union[np.random.Generator, "_Binding"],
+    wait_annual_costs: Optional[List[float]] = None,
 ) -> dict:
     """
     For one MC path, draw a stochastic income trajectory and report, per option,
     whether the housing cost/income ratio exceeded the affordability threshold in
-    any year.
+    any year. `wait_annual_costs`, the path's wait at its own purchase year, is
+    read against the same trajectory and draws nothing.
 
     A single income trajectory is drawn per call and shared across all present
     options (pay-drop timing/magnitude are common to the household, not the
@@ -1518,6 +1629,7 @@ def _compute_income_affordability_once(
         ("condo", condo_annual_costs),
         ("house", house_annual_costs),
         ("rent", rent_annual_costs),
+        ("wait", wait_annual_costs),
     ]:
         if not costs:
             continue
@@ -1681,6 +1793,27 @@ def run_monte_carlo(
     house_hbp = hbp_repayment_pv_for(spec, "house") if spec.house is not None else 0.0
 
     n = sim.num_sims
+    # Rent N years, then buy (`spec.wait`, a `wait.WaitPlan`): priced on every
+    # path from that path's own traces of the owned option it names and of the
+    # renter, by the central line's `price_wait`, with its purchase year k its
+    # own (spec A.7). It takes no draw of its own; the one draw it adds is the
+    # renter's portfolio with no year-0 capital, so the savings compound on
+    # that path's returns. Read from the spec, the plan's one home, so the
+    # Monte Carlo can never rank a wait the central line did not price.
+    wait = spec.wait
+    # The affordability channel divides by GROSS income; a take-home figure
+    # alone (no `annual_income`) prices no ratio, here as on the central line.
+    gross_income = (spec.income if spec.income is not None
+                    and spec.income.annual_income is not None else None)
+    wait_inputs = None
+    if wait is not None:
+        from .wait import OwnedTrace, at_levels, central_inputs, price_wait
+        wait_inputs = central_inputs(spec, wait)
+        wait_pvs = np.empty(n, dtype=np.float64)
+        wait_k = np.full(n, -1, dtype=np.int64)
+        wait_cols = {key: np.full(n, np.nan)
+                     for key in ("price", "pile", "target", "rate", "level")}
+        wait_taxed = wait_inputs.purchase.capital_split is not None
     condo_pvs = np.empty(n, dtype=np.float64) if spec.condo is not None else None
     house_pvs = np.empty(n, dtype=np.float64) if spec.house is not None else None
     rent_pvs = np.empty(n, dtype=np.float64) if spec.rent is not None else None
@@ -1689,8 +1822,9 @@ def run_monte_carlo(
     afford_condo_costs: List[float] = []
     afford_house_costs: List[float] = []
     afford_rent_costs: List[float] = []
-    from .deterministic import _annual_costs_for_option, _event_year_deterministic
-    if spec.income is not None:
+    from .deterministic import (_annual_costs_for_option, _event_year_deterministic,
+                                mortgage_payments_by_year, wait_cost_series)
+    if gross_income is not None:
         if spec.condo is not None:
             afford_condo_costs = _annual_costs_for_option("condo", spec.condo, sim, econ)
         if spec.house is not None:
@@ -1699,13 +1833,16 @@ def run_monte_carlo(
             afford_rent_costs = _annual_costs_for_option("rent", spec.rent, sim, econ)
 
     afford_condo_flags = (
-        np.zeros(n, dtype=bool) if spec.condo is not None and spec.income is not None else None
+        np.zeros(n, dtype=bool) if spec.condo is not None and gross_income is not None else None
     )
     afford_house_flags = (
-        np.zeros(n, dtype=bool) if spec.house is not None and spec.income is not None else None
+        np.zeros(n, dtype=bool) if spec.house is not None and gross_income is not None else None
     )
     afford_rent_flags = (
-        np.zeros(n, dtype=bool) if spec.rent is not None and spec.income is not None else None
+        np.zeros(n, dtype=bool) if spec.rent is not None and gross_income is not None else None
+    )
+    afford_wait_flags = (
+        np.zeros(n, dtype=bool) if wait is not None and gross_income is not None else None
     )
 
     # What the world must draw per path: read once from the spec, not per path.
@@ -1746,6 +1883,19 @@ def run_monte_carlo(
                                           ("rent", spec.rent)) if opt is not None}
 
     central_row = rate_paths.central_index if rate_paths is not None else None
+
+    # Buying now's loan payments on a path's rate row, once per row: the wait's
+    # affordability takes them out of the owned option's costs.
+    own_loans: dict = {}
+
+    def _own_loan(rate_row):
+        if rate_row == central_row:
+            rate_row = None
+        if rate_row not in own_loans:
+            own_loans[rate_row] = mortgage_payments_by_year(
+                getattr(spec, wait.option), sim.years,
+                renewal_rates=_row_rates(wait.option, rate_row))
+        return own_loans[rate_row]
 
     def _path_costs(option_type, params, central, reset_year, fired, rate_row=None):
         if params is None:
@@ -1789,6 +1939,10 @@ def run_monte_carlo(
             reset_year = _sample_reset_year(
                 spec.rent.reset_hazard, sim.years, binding.gen(5))
         fired: Dict[str, List[Optional[int]]] = {"condo": [], "house": [], "rent": []}
+        owned_trace = rent_trace = None
+        if wait is not None:
+            owned_trace = ([], [getattr(spec, wait.option).initial_value])
+            rent_trace = RentTrace()
         if spec.condo is not None:
             condo_pvs[i] = _simulate_condo_pv_once(
                 spec.condo, sim, econ, world, binding,
@@ -1798,6 +1952,7 @@ def run_monte_carlo(
                 event_years_out=fired["condo"],
                 renewal_rates=_row_rates("condo", world.rate_row),
                 drop_path=drop_path,
+                trace=owned_trace if wait is not None and wait.option == "condo" else None,
             )
         if spec.house is not None:
             house_pvs[i] = _simulate_house_pv_once(
@@ -1808,20 +1963,55 @@ def run_monte_carlo(
                 event_years_out=fired["house"],
                 renewal_rates=_row_rates("house", world.rate_row),
                 drop_path=drop_path,
+                trace=owned_trace if wait is not None and wait.option == "house" else None,
             )
         if spec.rent is not None:
             rent_pvs[i] = _simulate_rent_pv_once(
                 spec.rent, sim, econ, world, binding, spec.tax, reset_year=reset_year,
-                event_years_out=fired["rent"])
-        if spec.income is not None:
+                event_years_out=fired["rent"], trace=rent_trace)
+        if wait is not None:
+            path_inputs = wait_inputs
+            levels = [1.0] * (sim.years + 1)
+            if econ.mode == "nominal":
+                # The buffer and the dollar closing costs carry this path's
+                # own inflation: one world.
+                for year, factor in enumerate(world.inflation_factors, start=1):
+                    levels[year] = levels[year - 1] * factor
+                path_inputs = at_levels(wait_inputs, wait, levels)
+            total, record = price_wait(
+                OwnedTrace(tuple(owned_trace[0]), tuple(owned_trace[1])), rent_trace.flows,
+                rent_trace.growth, path_inputs.purchase, path_inputs.closing,
+                rent_trace.taxed if wait_taxed else None)
+            wait_pvs[i] = total
+            if record.purchase_year is not None:
+                wait_k[i] = record.purchase_year
+                wait_cols["price"][i] = record.price
+                wait_cols["pile"][i] = record.pile
+                wait_cols["target"][i] = record.target
+                wait_cols["level"][i] = levels[record.purchase_year]
+                if record.opening_rate is not None:
+                    wait_cols["rate"][i] = record.opening_rate
+        if gross_income is not None:
+            path_costs = {
+                "condo": _path_costs("condo", spec.condo, afford_condo_costs, None,
+                                     fired["condo"], world.rate_row),
+                "house": _path_costs("house", spec.house, afford_house_costs, None,
+                                     fired["house"], world.rate_row),
+                "rent": _path_costs("rent", spec.rent, afford_rent_costs, reset_year,
+                                    fired["rent"]),
+            }
+            path_wait_costs = None
+            if wait is not None:
+                # This path's wait at its own purchase year: its renting and
+                # owning arrays, buying now's loan on this path's rate row
+                # taken out, the path's own loan put in.
+                path_wait_costs = wait_cost_series(
+                    path_costs["rent"], path_costs[wait.option],
+                    _own_loan(world.rate_row), record)
             flags = _compute_income_affordability_once(
-                spec.income, sim, econ,
-                _path_costs("condo", spec.condo, afford_condo_costs, None, fired["condo"],
-                            world.rate_row),
-                _path_costs("house", spec.house, afford_house_costs, None, fired["house"],
-                            world.rate_row),
-                _path_costs("rent", spec.rent, afford_rent_costs, reset_year, fired["rent"]),
-                binding,
+                gross_income, sim, econ,
+                path_costs["condo"], path_costs["house"], path_costs["rent"],
+                binding, wait_annual_costs=path_wait_costs,
             )
             if afford_condo_flags is not None:
                 afford_condo_flags[i] = flags.get("condo", False)
@@ -1829,6 +2019,8 @@ def run_monte_carlo(
                 afford_house_flags[i] = flags.get("house", False)
             if afford_rent_flags is not None:
                 afford_rent_flags[i] = flags.get("rent", False)
+            if afford_wait_flags is not None:
+                afford_wait_flags[i] = flags.get("wait", False)
 
     def _make_opt(pvs):
         if pvs is None:
@@ -1838,15 +2030,31 @@ def run_monte_carlo(
     condo_result = _make_opt(condo_pvs)
     house_result = _make_opt(house_pvs)
     rent_result = _make_opt(rent_pvs)
+    wait_result = wait_paths = None
+    if wait is not None:
+        wait_result = _make_opt(wait_pvs)
+        wait_paths = WaitPaths(planned_year=wait.years, purchase_year=wait_k,
+                               price=wait_cols["price"], pile=wait_cols["pile"],
+                               target=wait_cols["target"], opening_rate=wait_cols["rate"],
+                               level=wait_cols["level"])
 
     # Ranking probabilities — require the arrays, so computed here (not recoverable
     # from scalar summaries). Only meaningful with >= 2 present options.
+    wait_ranked = wait_pvs if wait is not None else None
+    if wait_ranked is not None and rent_pvs is not None:
+        # A wait that never buys IS the renter, up to float noise, saving or
+        # not (its saving is charged what it would earn the renter, item 3);
+        # the noise must not decide the path, so such a tie ranks as rent
+        # (listed first, argmin's tie-break).
+        wait_ranked = np.where(np.isclose(wait_pvs, rent_pvs, rtol=0.0, atol=1e-6),
+                               rent_pvs, wait_pvs)
     present = [
         (name, pvs)
-        for name, pvs in [("condo", condo_pvs), ("house", house_pvs), ("rent", rent_pvs)]
+        for name, pvs in [("condo", condo_pvs), ("house", house_pvs), ("rent", rent_pvs),
+                          ("wait", wait_ranked)]
         if pvs is not None
     ]
-    prob_condo = prob_house = prob_rent = None
+    prob_condo = prob_house = prob_rent = prob_wait = None
     if len(present) >= 2:
         stacked = np.stack([pvs for _, pvs in present], axis=0)  # (n_options, n_sims)
         winners = np.argmin(stacked, axis=0)  # index of cheapest option per sim
@@ -1857,11 +2065,13 @@ def run_monte_carlo(
             prob_house = float(np.mean(winners == idx["house"]))
         if "rent" in idx:
             prob_rent = float(np.mean(winners == idx["rent"]))
+        if "wait" in idx:
+            prob_wait = float(np.mean(winners == idx["wait"]))
 
     affordability_mc = None
-    if spec.income is not None:
+    if gross_income is not None:
         affordability_mc = AffordabilityMCReport(
-            threshold=spec.income.affordability_threshold,
+            threshold=gross_income.affordability_threshold,
             prob_condo_exceeds=(
                 float(np.mean(afford_condo_flags)) if afford_condo_flags is not None else None
             ),
@@ -1870,6 +2080,9 @@ def run_monte_carlo(
             ),
             prob_rent_exceeds=(
                 float(np.mean(afford_rent_flags)) if afford_rent_flags is not None else None
+            ),
+            prob_wait_exceeds=(
+                float(np.mean(afford_wait_flags)) if afford_wait_flags is not None else None
             ),
         )
 
@@ -1883,4 +2096,7 @@ def run_monte_carlo(
         affordability_mc=affordability_mc,
         market_scenario=provenance,
         renewal_rate_rows=rate_rows,
+        wait=wait_result,
+        prob_wait_cheapest=prob_wait,
+        wait_paths=wait_paths,
     )

@@ -30,7 +30,6 @@ brings its own server, whose access log is then the host's to switch off.
 import asyncio
 import dataclasses
 import datetime
-import difflib
 import json
 import logging
 import os
@@ -50,11 +49,9 @@ except ImportError as e:  # pragma: no cover - the message is the point
     raise ImportError("hde.connector needs the connector extra: "
                       "pip install 'housing-decision-engine[connector]'") from e
 
-from .connector_work import (DROP, REFUSED, Limits, answer_flow, answer_flow_lead, caps_text,
-                             answer_flow_section, compact_contract, contract_section)
-
-NOT_ADVICE = ("This tool compares housing costs under the numbers given; "
-              "it does not give financial advice.")
+from .connector_work import (COMPARE_ARGUMENTS, DEFAULTS, DROP, NOT_ADVICE, REFUSED, Limits, answer_flow,
+                             answer_flow_lead, answer_flow_section, caps_text, compact_contract,
+                             contract_section, headed, source_record)
 
 NOTICE = ("Send amounts only: no name, address, email or account number. This server keeps "
           "no copy of what is sent and writes none of it to its logs.")
@@ -92,6 +89,7 @@ _LIMITS_ENV = {
     "years": "HDE_CONNECTOR_MAX_YEARS",
     "sweep_points": "HDE_CONNECTOR_MAX_SWEEP_POINTS",
     "break_evens": "HDE_CONNECTOR_MAX_BREAK_EVENS",
+    "break_even_solves": "HDE_CONNECTOR_MAX_BREAK_EVEN_SOLVES",
     "crash_cells": "HDE_CONNECTOR_MAX_CRASH_CELLS",
 }
 
@@ -197,7 +195,7 @@ class Gate:
 
     async def compare(self, config: Any, *, sweep: Any, break_even: Any,
                       crash_panel: Optional[str], read_back: str,
-                      document: str = "short") -> Reply:
+                      document: str = "short", break_even_done: Any = None) -> Reply:
         wait = self.settings.queue_seconds
         slots = self._semaphore()
         try:
@@ -211,7 +209,8 @@ class Gate:
         self.running += 1
         try:
             payload = {"op": "compare", "config": config, "sweep": sweep,
-                       "break_even": break_even, "crash_panel": crash_panel,
+                       "break_even": break_even, "break_even_done": break_even_done,
+                       "crash_panel": crash_panel,
                        "read_back": read_back, "document": document,
                        "today": datetime.date.today().isoformat(),
                        "limits": dataclasses.asdict(self.settings.limits)}
@@ -260,7 +259,7 @@ def _headed(result: Any) -> Any:
     content = list(result["content"])
     for i, block in enumerate(content):
         if isinstance(block, dict) and block.get("type") == "text":
-            content[i] = {**block, "text": f"{NOT_ADVICE}\n\n{block.get('text', '')}"}
+            content[i] = {**block, "text": headed(block.get("text", ""))}
             break
     else:
         content.insert(0, {"type": "text", "text": NOT_ADVICE})
@@ -278,7 +277,8 @@ async def _head_every_tool_result(ctx: Any, call_next: Any) -> Any:
 # --- the server ----------------------------------------------------------------------
 
 _COMPARE = (
-    "Compare renting, a condo and a house in present value under the user's own numbers. "
+    "Compare renting, a condo and a house in present value under the user's own numbers; "
+    "a wait block adds renting now and buying later. "
     "config is the scenario as a JSON object, keyed as housing_input_contract lists. "
     "sweep (KEY=v1,v2,... or KEY=start:stop:n), break_even (KEY or KEY=lo:hi) and "
     "crash_panel take the hde command line's grammar. Returns, in order: the not-advice line, "
@@ -301,7 +301,7 @@ _SOURCE = (
 
 def build_server(settings: Settings, *, clock: Callable[[], float] = time.monotonic
                  ) -> MCPServer:
-    from .serialization import anchors_to_dict, engine_version
+    from .serialization import engine_version
 
     # Two budgets, so lookups (the contract, a source) cannot spend the
     # comparisons' and the reverse.
@@ -358,23 +358,24 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
                  annotations=ANNOTATIONS)
     async def housing_compare(
         config: Annotated[Dict[str, Any], Field(
-            description="the scenario: the mapping a hde YAML config parses to")],
+            description=COMPARE_ARGUMENTS["config"])],
         sweep: Annotated[Optional[List[str] | str], Field(
-            description="one or more sweeps, KEY=v1,v2,... or KEY=start:stop:n")] = None,
+            description=COMPARE_ARGUMENTS["sweep"])] = None,
         break_even: Annotated[Optional[List[str] | str], Field(
-            description="one or more thresholds, KEY or KEY=lo:hi")] = None,
+            description=COMPARE_ARGUMENTS["break_even"])] = None,
+        break_even_done: Annotated[Optional[List[str] | str], Field(
+            description=COMPARE_ARGUMENTS["break_even_done"])] = None,
         crash_panel: Annotated[Optional[str], Field(
-            description="drop=d1,...;year=y1,...;recovery=r1,...[;jump=j]")] = None,
+            description=COMPARE_ARGUMENTS["crash_panel"])] = None,
         read_back: Annotated[Literal["short", "full"], Field(
-            description="which read-back block heads the result")] = "full",
+            description=COMPARE_ARGUMENTS["read_back"])] = DEFAULTS["read_back"],
         document: Annotated[Literal["short", "full"], Field(
-            description="'full' returns the whole result document, assumptions and the "
-                        "per-year series included")] = "short",
+            description=COMPARE_ARGUMENTS["document"])] = DEFAULTS["document"],
     ) -> CallToolResult:
         async def work() -> Reply:
             return await gate.compare(config, sweep=sweep, break_even=break_even,
                                       crash_panel=crash_panel, read_back=read_back,
-                                      document=document)
+                                      document=document, break_even_done=break_even_done)
         return await guarded("housing_compare", work, "compare")
 
     @server.tool(name="housing_source", description=_SOURCE, annotations=ANNOTATIONS)
@@ -383,15 +384,8 @@ def build_server(settings: Settings, *, clock: Callable[[], float] = time.monoto
                                               "rent.investment_return_rate")],
     ) -> CallToolResult:
         async def work() -> Reply:
-            records = anchors_to_dict()
-            if key in records:
-                return Reply(False, json.dumps(records[key], indent=2, ensure_ascii=False),
-                             "ok")
-            close = difflib.get_close_matches(key, list(records), n=5, cutoff=0.6)
-            hint = f" Close names: {', '.join(close)}." if close else ""
-            return Reply(True, f"No anchor is named {key!r}.{hint} With document=\"full\", "
-                               f"a run's assumptions block names every anchor it applied.",
-                         "refused")
+            is_error, text = source_record(key)
+            return Reply(is_error, text, "refused" if is_error else "ok")
         return await guarded("housing_source", work, "lookup")
 
     return server

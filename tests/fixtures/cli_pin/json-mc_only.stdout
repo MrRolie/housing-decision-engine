@@ -3,7 +3,7 @@
   "warnings": [
     "rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
     "rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-    "house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)"
+    "house: renewal risk is not modelled — mortgage_rate 4.40% effective is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)"
   ],
   "assumptions": {
     "mode": "nominal",
@@ -74,10 +74,7 @@
           "source": "derivation: equals rent.investment_return_rate — FP Canada 2026 PAG 60/40 balanced ≈ 3.0% real, the household's opportunity cost",
           "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
           "rationale": "A present-value comparison discounts at the return the household could otherwise earn. With the renter's alternative anchored at 3.0% real, the same figure is the coherent default: a renter earning the default return then nets exactly zero on the capital leg, and neither side is handed a spread by construction. A stronger personal time preference overrides it; the coherence tripwire warns outside [0, 15%] (units typo).",
-          "band": [
-            0.02,
-            0.06
-          ],
+          "band": [0.02, 0.06],
           "short_cite": "FP Canada 2026 PAG (60/40 real)",
           "quoted": "",
           "unit": "",
@@ -109,10 +106,7 @@
           "source": "WOWA.ca, 'Cost of Selling a House in Canada 2026'; PropertyMesh 2026 Ontario example (5% total commission)",
           "url": "https://wowa.ca/calculators/cost-selling-house",
           "rationale": "WOWA 2026: combined commission 3.5–5% in Ontario, BC graduated (3–4% on the first $100k, 1–2% above), seller legal fees $1,000–$1,600; WOWA's own Ontario worked example totals 5.9% including 13% HST on the commission. 5% is the commission-plus-notary figure before sales tax; the band (3–8%) brackets a discount brokerage at the low end and a taxed full-commission sale at the high end. One anchor serves both condo and house so the citation cannot drift between options.",
-          "band": [
-            0.03,
-            0.08
-          ],
+          "band": [0.03, 0.08],
           "short_cite": "WOWA 2026",
           "quoted": "",
           "unit": "",
@@ -275,7 +269,7 @@
     "read_back": [
       "[warning] rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
       "[warning] rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% effective is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
       "defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], house.selling_cost_rate=5.0% [WOWA 2026]",
       "rates: as quoted · house.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 3.1% as quoted = 3.1% nominal = 1.0% real · rent.investment_return_rate 5.1% as quoted = 5.1% nominal = 2.9% real · house.mortgage_rate 4.40% effective annual, as typed",
@@ -286,7 +280,7 @@
     "read_back_short": [
       "[warning] rent: invested capital $110,000 earns 5.1% vs discount_rate 5.2% — net capital term $1,310 charged to the renter over 20 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
       "[warning] rent: invested capital $110,000 earns 5.1% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
-      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] house: renewal risk is not modelled — mortgage_rate 4.40% effective is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
       "full read-back: 5 more lines (defaults applied, rates, mode, financing, other costs) — rerun with --read-back full"
     ]

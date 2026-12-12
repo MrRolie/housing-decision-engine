@@ -25,7 +25,7 @@ from mcp import Client
 
 from hde import connector
 from hde.input_schema import input_schema
-from hde.run import run_document, run_pipeline
+from hde.run import dumps, run_document, run_pipeline
 from hde.serialization import anchors_to_dict
 
 REPO = Path(__file__).resolve().parent.parent
@@ -87,8 +87,11 @@ def test_the_instructions_are_the_answer_flow():
 
 
 def test_the_caps_are_stated_before_a_call_from_the_settings():
-    """The instructions, the contract's intake head and the compare
-    description state the caps this server runs with: none is a literal."""
+    """The compare description states the caps this server runs with: none
+    is a literal. The answer flow, so the instructions and the contract's
+    intake head, no longer repeats them (2026-12-07: flow text the engine
+    enforces by refusal goes first; an over-cap call is refused naming the
+    cap, and the countable ones say to split it)."""
     settings = _settings().replace_limits(num_sims=1234, years=17, sweep_points=7,
                                           break_evens=2, crash_cells=5)
     server = connector.build_server(settings)
@@ -100,11 +103,11 @@ def test_the_caps_are_stated_before_a_call_from_the_settings():
             return tools["housing_compare"].description, contract.content[0].text
     desc, contract = asyncio.run(go())
     head = contract[:contract.index("condo and house:")]
-    for text in (server.instructions, desc, head):
-        for said in ("1,234 Monte Carlo paths", "17 years", "7 sweep points",
-                     "2 break-even keys", "5 crash cells"):
-            assert said in text, said
-    assert "{caps}" in (REPO / "src" / "hde" / "answer_flow.md").read_text(encoding="utf-8")
+    for said in ("1,234 Monte Carlo paths", "17 years", "7 sweep points",
+                 "2 break-even keys", "5 crash cells"):
+        assert said in desc, said
+    assert "Monte Carlo paths" not in server.instructions
+    assert "Monte Carlo paths" not in head
 
 
 def test_the_compare_description_carries_the_intake_gate_and_the_notice():
@@ -214,7 +217,7 @@ def test_the_compare_document_is_run_document(monkeypatch):
                        {**args, "document": document})
         assert result.is_error is False
         text = _text(result)
-        assert text[text.index("\n{\n") + 1:] == json.dumps(want, indent=2, ensure_ascii=False)
+        assert text[text.index("\n{\n") + 1:] == dumps(want)
 
 
 def test_what_the_client_receives_is_text_only():
@@ -445,7 +448,8 @@ def test_the_path_keys_are_named_once_as_refused():
 def test_a_compact_entry_carries_requirement_and_the_notes_words():
     text = _text(_call(connector.build_server(_settings()), "housing_input_contract", {}))
     lines = text.splitlines()
-    assert "- monthly_rent: required. $/month" in lines
+    assert any(l.startswith("- monthly_rent: required. $/month; 0 for a household living "
+                            "with family") for l in lines)
     assert any(l.startswith("- selling_cost_rate: optional. ") and "DEFAULT 0.05" in l
                for l in lines)
 
@@ -512,7 +516,7 @@ def test_the_defaults():
     assert s.max_body_bytes == 65536
     assert s.allowed_hosts == ("127.0.0.1:*", "localhost:*", "[::1]:*")
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
-            s.limits.break_evens, s.limits.crash_cells) == (10000, 40, 3, 3, 1)
+            s.limits.break_evens, s.limits.crash_cells) == (10000, 40, 3, 5, 1)
 
 
 def test_every_setting_comes_from_the_environment():
@@ -525,14 +529,15 @@ def test_every_setting_comes_from_the_environment():
         "HDE_CONNECTOR_ALLOWED_ORIGINS": "https://a.example",
         "HDE_CONNECTOR_MAX_SIMS": "100", "HDE_CONNECTOR_MAX_YEARS": "20",
         "HDE_CONNECTOR_MAX_SWEEP_POINTS": "5", "HDE_CONNECTOR_MAX_BREAK_EVENS": "1",
-        "HDE_CONNECTOR_MAX_CRASH_CELLS": "4"})
+        "HDE_CONNECTOR_MAX_CRASH_CELLS": "4", "HDE_CONNECTOR_MAX_BREAK_EVEN_SOLVES": "9"})
     assert (s.host, s.port, s.timeout_seconds, s.max_concurrent, s.calls_per_minute,
             s.max_body_bytes, s.queue_seconds, s.cheap_calls_per_minute
             ) == ("0.0.0.0", 9000, 5, 3, 10, 1000, 7, 11)
     assert s.allowed_hosts == ("a.example", "b.example:*")
     assert s.allowed_origins == ("https://a.example",)
     assert (s.limits.num_sims, s.limits.years, s.limits.sweep_points,
-            s.limits.break_evens, s.limits.crash_cells) == (100, 20, 5, 1, 4)
+            s.limits.break_evens, s.limits.crash_cells, s.limits.break_even_solves
+            ) == (100, 20, 5, 1, 4, 9)
 
 
 def test_a_bad_setting_names_its_variable():
@@ -664,6 +669,7 @@ def _heavy_config():
 
 
 @pytest.mark.skipif(not Path("/proc").is_dir(), reason="reads /proc to see the worker")
+@pytest.mark.serial
 def test_a_run_past_the_time_limit_is_stopped_and_refused():
     raw, sweeps = _heavy_config()
     server = connector.build_server(_roomy(timeout_seconds=1.5))
@@ -778,6 +784,7 @@ def test_a_run_that_overruns_is_refused_as_an_overrun():
     assert "busy" not in reply.text
 
 
+@pytest.mark.serial
 def test_the_run_gets_the_full_run_limit_after_waiting(monkeypatch):
     """Two one-second runs through one slot: the second waits about a second,
     then runs its second inside a 1.6 s run limit. A shared budget would

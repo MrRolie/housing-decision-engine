@@ -1,6 +1,7 @@
 {
   "engine_version": "<masked>",
   "warnings": [
+    "condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
     "condo.value_growth_rate=0.0% — no appreciation modelled (neutral); the verdict is sensitive to it: state a view or bracket it (a market_scenario prior adds drift in the Monte Carlo only)",
     "decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.condo_fee_vol=5.0% (unattributed), house.events=1 entry (timing_std_years 3, cost_vol 25.0%) (unattributed) — the deterministic line alone says house by $6,315 (2.1% of its PV — not decisive under the 5% band)"
   ],
@@ -330,6 +331,7 @@
     "tax": null,
     "demographic_prior": null,
     "read_back": [
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
       "[warning] condo.value_growth_rate=0.0% — no appreciation modelled (neutral); the verdict is sensitive to it: state a view or bracket it (a market_scenario prior adds drift in the Monte Carlo only)",
       "[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.condo_fee_vol=5.0% (unattributed), house.events=1 entry (timing_std_years 3, cost_vol 25.0%) (unattributed) — the deterministic line alone says house by $6,315 (2.1% of its PV — not decisive under the 5% band)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
@@ -343,6 +345,7 @@
       "house other costs: property_tax $3,400/yr = 0.850% of price [no anchor match — hde --print-anchors] · home_insurance $1,200/yr [no anchor match — hde --print-anchors]"
     ],
     "read_back_short": [
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
       "[warning] condo.value_growth_rate=0.0% — no appreciation modelled (neutral); the verdict is sensitive to it: state a view or bracket it (a market_scenario prior adds drift in the Monte Carlo only)",
       "[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=30.0% (unattributed), simulation.condo_fee_vol=5.0% (unattributed), house.events=1 entry (timing_std_years 3, cost_vol 25.0%) (unattributed) — the deterministic line alone says house by $6,315 (2.1% of its PV — not decisive under the 5% band)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
@@ -422,5 +425,163 @@
     "prob_house_cheapest": 0.6473,
     "prob_rent_cheapest": null,
     "affordability_mc": null
-  }
+  },
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 20 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "house",
+        "label": "Buying the house now",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Buying the house now",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "condo",
+        "label": "Buying the condo now",
+        "gap": 6315,
+        "gap_frac": 0.021,
+        "within_band": true,
+        "cells": [
+          "Buying the condo now",
+          "$6,315 more: basically a tie"
+        ]
+      }
+    ],
+    "lead": null,
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "Condo price",
+        "figure": "$350,000",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.initial_value"
+        ]
+      },
+      {
+        "label": "House price",
+        "figure": "$400,000",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "20 years",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "condo.first_time_buyer"
+        ]
+      },
+      {
+        "label": "Condo prices",
+        "figure": "stay flat",
+        "source": "my guess: no source for where prices are headed",
+        "if_different": null,
+        "keys": [
+          "condo.value_growth_rate"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 1.00% a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Condo fee",
+        "figure": "$450 a month",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.monthly_fee"
+        ]
+      },
+      {
+        "label": "Condo property tax",
+        "figure": "$2,600 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House property tax",
+        "figure": "$3,400 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House home insurance",
+        "figure": "$1,200 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo extra closing costs",
+        "figure": "$5,200",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.purchase_costs"
+        ]
+      },
+      {
+        "label": "House extra closing costs",
+        "figure": "$6,000",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 20 years: the down payment, condo fees, upkeep, property tax, home insurance and closing costs. Then each path gets credit for what you'd own at the end: the home sold, minus selling costs. Everything is in today's dollars, so money from different years compares fairly.",
+    "next_call": [
+      "[next call] break even: condo.value_growth_rate"
+    ]
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "numbers"
+    },
+    {
+      "covered_by": "none"
+    }
+  ]
 }

@@ -120,9 +120,9 @@ def test_a_run_with_no_path_file_is_the_stored_document(name, config, flags):
 
 
 def test_every_shipped_example_has_a_stored_document():
-    """Seven examples and the fixture, twice for the fixture: a new example
+    """Ten examples and the fixture, twice for the fixture: a new example
     with no stored document would be an example nothing holds still."""
-    assert len(CASES) == 9
+    assert len(CASES) == 12  # 12 with living_with_family (2026-12-08)
     stored = sorted(p.name for p in GOLDEN_DIR.glob("*.json"))
     assert stored == sorted(c[0] for c in CASES)
 

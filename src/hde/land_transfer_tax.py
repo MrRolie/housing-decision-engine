@@ -46,6 +46,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
+from .money import money
 from .anchors import ANCHORS, TRANSFER_TAX_SCHEDULES
 
 # Which schedules a jurisdiction levies, in the order they are charged.
@@ -71,12 +72,50 @@ _REBATE_ANCHORS: Dict[str, str] = {
 }
 
 # Québec's first-buyer measure is a refundable TAX CREDIT on the return, not a
-# rebate at closing (2026-09-08): the read-back names it for a Québec
-# first-time buyer and the engine applies it to nothing — the anchor's
-# rationale says why. Montréal's own program closed to new applications the
+# rebate at closing (2026-09-08): since judge round 6 (2026-12-08) the engine
+# applies it as cash in the purchase year — the anchor's rationale says how. Montréal's own program closed to new applications the
 # same year; its anchor is the sourced $0 `_REBATE_ANCHORS` already applies.
 _QUEBEC_CREDIT = "land_transfer_tax.qc.first_time_buyer_credit_max"
 _QUEBEC_FAMILIES = ("land_transfer_tax.qc", "land_transfer_tax.montreal")
+# The credit's shape, from the anchor's quoted source: 100% of the first
+# $5,000 of duty, 25% of the next $3,500; full up to a home value of
+# $750,000, reduced by a formula no source gives above it, nil at $1,000,000.
+_CREDIT_TIER, _CREDIT_NEXT, _CREDIT_NEXT_RATE = 5_000.0, 3_500.0, 0.25
+_CREDIT_FULL_TO, _CREDIT_NIL_FROM = 750_000.0, 1_000_000.0
+
+
+def quebec_credit(duty: float, nominal_price: float) -> Tuple[float, str]:
+    """(the credit, its state) for `duty` paid on a Québec schedule by a
+    first-time buyer at `nominal_price` (purchase-year dollars). The taper
+    between $750,000 and $1,000,000 has no published formula: nothing is
+    applied there, and the read-back says which way that leans."""
+    if nominal_price >= _CREDIT_NIL_FROM:
+        return 0.0, "nil"
+    if nominal_price > _CREDIT_FULL_TO:
+        return 0.0, "taper"
+    duty = max(0.0, float(duty))
+    return (min(duty, _CREDIT_TIER)
+            + _CREDIT_NEXT_RATE * min(max(duty - _CREDIT_TIER, 0.0), _CREDIT_NEXT)), "applied"
+
+
+def credit_clause(record: "LandTransferTax", year: int, path: str = "buying") -> str:
+    """The read-back's words for the credit at a purchase in `year`; empty
+    where it is not in play. `path` names the plan that buys there: a credit
+    lost in the taper leans against that plan (the wait's against waiting,
+    rev-r7 L4)."""
+    if record.credit_state == "applied":
+        return (f"Québec first-time-buyer credit {money(record.credit)}, counted as cash in "
+                f"year {year} (paid on the tax return or as an advance; the source names no end "
+                f"date, so a later purchase assumes it still exists) ({_QUEBEC_CREDIT})")
+    if record.credit_state == "taper":
+        return (f"Québec's first-time-buyer credit is reduced above a price of $750,000 "
+                f"({money(record.nominal_price)} here) to nil at $1,000,000 ({_QUEBEC_CREDIT}): "
+                f"no source gives the taper's formula; no credit applied, which leans against "
+                f"{path}")
+    if record.credit_state == "nil":
+        return (f"Québec's first-time-buyer credit is nil at a price of $1,000,000 or more "
+                f"({money(record.nominal_price)} here) ({_QUEBEC_CREDIT})")
+    return ""
 
 _PROVINCES_WITH_SCHEDULES = ("QC", "ON")
 
@@ -160,6 +199,15 @@ class LandTransferTax:
     # The option's `purchase_costs` BEFORE the tax was added, so the read-back
     # can decompose the figure it prints.
     stated_purchase_costs: float = 0.0
+    # Québec's refundable first-time-buyer credit (judge round 6, 2026-12-08):
+    # cash in the purchase year, never at closing, so it is NOT inside `total`
+    # and never joins a down payment. `credit_state` is None where the credit
+    # is not in play (no Québec schedule, or not a first-time buyer), else
+    # "applied", "taper" or "nil"; `nominal_price` is the purchase-year price
+    # in that year's dollars, the one the $750,000 and $1,000,000 lines read.
+    credit: float = 0.0
+    credit_state: Optional[str] = None
+    nominal_price: float = 0.0
 
     @property
     def gross(self) -> float:
@@ -301,27 +349,20 @@ def _parse_explicit(setting: Dict[str, Any], name: str) -> Tuple[TransferTaxSche
     ),)
 
 
-def resolve(
+def resolve_schedules(
     data: Dict[str, Any],
     name: str,
     *,
     top_province: Optional[str],
-    initial_value: float,
-    purchase_costs: float = 0.0,
-) -> Tuple[float, Optional[LandTransferTax]]:
-    """
-    Derive the transfer tax for one owned option.
-
-    Returns `(tax_to_add_to_purchase_costs, record)`; `record` is None when no
-    schedule is active. The caller adds the dollars to `purchase_costs` BEFORE
-    the `cash_available` netting, so the tax leaves the buyer's pile.
-    """
+) -> Optional[Tuple[TransferTaxSchedule, ...]]:
+    """The schedules one owned option is charged, read once from its config —
+    None when no schedule is active. Every refusal that does not depend on the
+    price is raised here; `tax_at` then prices any price."""
     setting = data.get("land_transfer_tax", "none")
     if setting is None or (isinstance(setting, str) and setting.strip().lower() == "none"):
-        return 0.0, None
+        return None
 
-    first_time_buyer = _parse_flag(data.get("first_time_buyer", False),
-                                   f"{name}.first_time_buyer")
+    _parse_flag(data.get("first_time_buyer", False), f"{name}.first_time_buyer")
     if isinstance(setting, str) and setting.strip().lower() == "auto":
         province = data.get("province", top_province)
         if isinstance(province, str):
@@ -341,7 +382,21 @@ def resolve(
             f"{name}.land_transfer_tax must be 'auto' (the anchored schedule for the "
             f"option's province and municipality), 'none' (default), or an explicit "
             f"{{brackets, first_time_buyer_rebate}} schedule — got {setting!r}")
+    return schedules
 
+
+def tax_at(
+    schedules: Tuple[TransferTaxSchedule, ...],
+    initial_value: float,
+    *,
+    first_time_buyer: bool,
+    purchase_costs: float = 0.0,
+    nominal_price: Optional[float] = None,
+) -> Tuple[float, LandTransferTax]:
+    """The tax the schedules charge on one price, and its record. Pure: the
+    same schedules price today's purchase and a later one. `nominal_price`
+    (default: the price) is the price in purchase-year dollars, which the
+    Québec credit's thresholds read; the credit is not inside the tax."""
     base = max(0.0, float(initial_value))
     legs = []
     for schedule in schedules:
@@ -357,10 +412,25 @@ def resolve(
             rebate_anchored=maximum is not None,
             rebate_max=maximum,
         ))
+    nominal = base if nominal_price is None else max(0.0, float(nominal_price))
+    quebec = {TRANSFER_TAX_SCHEDULES[f][0] for f in _QUEBEC_FAMILIES}
+    credit, state = 0.0, None
+    if first_time_buyer and any(leg.schedule in quebec for leg in legs):
+        # The tiers are purchase-year dollars (rev-r7 L1): a real-mode run
+        # carries the duty in today's dollars, so it runs the tiers on the
+        # purchase year's duty and brings the credit back. 1 in nominal mode
+        # and at year 0, where nothing changes.
+        level = nominal / base if base > 0 else 1.0
+        duty = sum(leg.gross - leg.rebate for leg in legs if leg.schedule in quebec)
+        credit, state = quebec_credit(duty * level, nominal)
+        credit /= level
     record = LandTransferTax(
         legs=tuple(legs),
         first_time_buyer=first_time_buyer,
         stated_purchase_costs=float(purchase_costs),
+        credit=credit,
+        credit_state=state,
+        nominal_price=nominal,
     )
     return record.total, record
 
@@ -385,13 +455,13 @@ def purchase_costs_clause(record: LandTransferTax, purchase_costs: float,
     if len(legs) == 1:
         charged = f"{legs[0].schedule}"
     else:
-        charged = " + ".join(f"{leg.schedule} ${leg.gross:,.0f}" for leg in legs)
-    head = f"land transfer tax ${record.total:,.0f}"
+        charged = " + ".join(f"{leg.schedule} {money(leg.gross)}" for leg in legs)
+    head = f"land transfer tax {money(record.total)}"
     if record.rebate:
         applied = ", ".join(
-            f"{leg.schedule} −${leg.rebate:,.0f}" for leg in legs if leg.rebate)
-        head += (f" = ${record.gross:,.0f} ({charged}) − first-time-buyer "
-                 f"rebate ${record.rebate:,.0f} ({applied})")
+            f"{leg.schedule} −{money(leg.rebate)}" for leg in legs if leg.rebate)
+        head += (f" = {money(record.gross)} ({charged}) − first-time-buyer "
+                 f"rebate {money(record.rebate)} ({applied})")
     else:
         head += f" ({charged})"
     # What the rebate did NOT do is as load-bearing as what it did: a buyer
@@ -401,42 +471,42 @@ def purchase_costs_clause(record: LandTransferTax, purchase_costs: float,
     # Naming a single schedule twice in one sentence is noise; with two legs
     # the reader needs to know WHICH one has no rebate.
     where = "this schedule" if len(legs) == 1 else ", ".join(unanchored)
-    if record.first_time_buyer and not record.rebate:
+    if record.credit_state is not None:
+        # Québec: nothing at closing; the credit's own clause follows
+        head += "; first_time_buyer: true — no rebate at closing in Québec"
+    elif record.first_time_buyer and not record.rebate:
         head += ("; first_time_buyer: true applied nothing — no first-time-buyer "
                  f"rebate is anchored for {where}" if unanchored
                  else "; first_time_buyer: true applied nothing")
     elif not record.first_time_buyer:
         if record.unrebated_maximum:
             head += (f"; first_time_buyer is false — up to "
-                     f"${record.unrebated_maximum:,.0f} of rebate not applied")
+                     f"{money(record.unrebated_maximum)} of rebate not applied")
         if unanchored:
             head += f"; no first-time-buyer rebate is anchored for {where}"
-    # A Québec first-time buyer is refunded AFTER closing, on the tax return,
-    # and the engine books nothing for it — so the line names the credit by
-    # anchor, with its maximum from the registry, and names Montréal's closed
-    # program beside it: the buyer learns what exists without the engine
-    # claiming cash it cannot verify. A buyer who left the flag false is told
-    # the credit is a first-time-buyer measure, as the Ontario line names the
-    # rebate it did not apply.
+    # A Québec first-time buyer is refunded AFTER closing, on the tax return
+    # or as an advance: the engine counts it as cash in the purchase year
+    # (judge round 6, 2026-12-08) and says so, or says why it applied nothing,
+    # and names Montréal's closed program beside it. A buyer who left the flag
+    # false is told the credit is a first-time-buyer measure, as the Ontario
+    # line names the rebate it did not apply.
     labels = {TRANSFER_TAX_SCHEDULES[f][0]: f for f in _QUEBEC_FAMILIES}
     quebec = {labels[leg.schedule] for leg in legs if leg.schedule in labels}
     if quebec:
         credit = ANCHORS[_QUEBEC_CREDIT]
         if record.first_time_buyer:
-            head += (f"; Québec refunds up to ${credit.value:,.0f} of the duty as a "
-                     f"refundable tax credit on the return ({_QUEBEC_CREDIT}) — "
-                     f"not applied here")
+            head += f"; {credit_clause(record, 0)}"
             if "land_transfer_tax.montreal" in quebec:
                 closed = ANCHORS[_REBATE_ANCHORS["land_transfer_tax.montreal"]]
                 head += (f"; Montréal's own acquisition program closed to new "
                          f"applications on {closed.as_of} ({closed.name})")
         else:
             head += (f"; first_time_buyer is false — Québec's refundable "
-                     f"first-time-buyer tax credit of up to ${credit.value:,.0f} "
+                     f"first-time-buyer tax credit of up to {money(credit.value)} "
                      f"({_QUEBEC_CREDIT}) is not in play")
-    stated = f"${record.stated_purchase_costs:,.0f} stated"
-    parts = f"{stated} + transfer tax ${record.total:,.0f}"
+    stated = f"{money(record.stated_purchase_costs)} stated"
+    parts = f"{stated} + transfer tax {money(record.total)}"
     if premium_tax:
-        parts += f" + premium tax ${premium_tax:,.0f}"
-    return (f"{head} · purchase_costs ${purchase_costs:,.0f} in cash at closing "
+        parts += f" + premium tax {money(premium_tax)}"
+    return (f"{head} · purchase_costs {money(purchase_costs)} in cash at closing "
             f"({parts})")

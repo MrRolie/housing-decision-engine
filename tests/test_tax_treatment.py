@@ -147,8 +147,13 @@ class TestMarginalRate:
             load_config_dict(cfg({"renter_capital": SPLIT}, province="BC"))
 
     def test_refused_outside_the_unit_interval(self):
-        with pytest.raises(ConfigValidationError, match=r"fraction of income"):
+        # A percent is refused by the loader's one rate guard (2026-12-07),
+        # before the tax block's own check, which still refuses a negative.
+        with pytest.raises(ConfigValidationError,
+                           match=r"tax\.marginal_rate=36\.12 .*type 4\.5% as 0\.045"):
             load_config_dict(cfg({"renter_capital": SPLIT, "marginal_rate": 36.12}))
+        with pytest.raises(ConfigValidationError, match=r"fraction of income"):
+            load_config_dict(cfg({"renter_capital": SPLIT, "marginal_rate": -0.1}))
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +248,7 @@ class TestRenterCapital:
         split = {"tfsa": 14_000, "rrsp": 20_000, "taxable": 15_000}
         spec = load_config_dict(cfg({"renter_capital": split, "fhsa": FHSA}))
         warning = next(w for w in coherence_warnings(spec) if w.startswith("rent: invested capital"))
-        assert "after tax on the taxable share and the FHSA rollover: blended" in warning
+        assert "after tax on the taxable share and the retirement tax on the FHSA money: blended" in warning
 
     def test_real_mode_with_an_inert_deflator_warns(self):
         doc = real_mode(cfg({"renter_capital": SPLIT}))
@@ -389,8 +394,8 @@ class TestFhsa:
                 "fhsa.carry_forward_max, fhsa.lifetime_limit]) → refunds $5,779 at 36.12%, added to "
                 "both sides' capital") in financing
         tax = next(line for line in lines if line.startswith("tax:"))
-        assert "FHSA share $31,000 rolls to an RRSP for the renter (within 15 years of opening [fhsa.max_years_open])" in tax
-        assert "haircut 36.12% retirement marginal rate (= current, default) on $50,979 at year 10 = $18,412" in tax
+        assert "FHSA share $31,000 rolls tax-free to an RRSP for the renter (within 15 years of opening [fhsa.max_years_open]) — taxed when withdrawn in retirement: " in tax
+        assert "in retirement: 36.12% retirement marginal rate (= current, default) on $50,979 at year 10 = $18,412" in tax
         assert "[tax.retirement_marginal_rate]" in tax
 
     def test_no_saving_years_says_so(self):
@@ -424,7 +429,8 @@ class TestHbp:
         spec = load_config_dict(doc)
         record = spec.condo.mortgage_insurance
         assert record is not None and record.required
-        assert spec.condo.down_payment + spec.condo.purchase_costs + record.premium_tax == pytest.approx(60_000 + self.H)
+        assert record.premium_tax > 0  # in purchase_costs: the whole augmented pile is spent at closing
+        assert spec.condo.down_payment + spec.condo.purchase_costs == pytest.approx(60_000 + self.H)
 
     @pytest.mark.parametrize("mode", ["nominal", "real"])
     def test_hand_checked_repayment_leg(self, mode):
@@ -605,7 +611,7 @@ class TestShortBlockTaxSummary:
         summary = self._summary(spec)
         assert "renter capital sheltered $45,000 / taxable $15,000 · drag $" in summary
         assert summary.endswith(
-            f"owner exempt (principal residence) · FHSA rollover haircut PV "
+            f"owner exempt (principal residence) · FHSA retirement tax PV "
             f"{self._money(block['haircut_pv'])} charged to rent")
         assert block["haircut_pv"] > 0
 

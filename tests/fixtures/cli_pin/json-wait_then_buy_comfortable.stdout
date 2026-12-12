@@ -1,0 +1,641 @@
+{
+  "engine_version": "0.4.0",
+  "warnings": [
+    "rent: invested capital $250,000 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+    "house: renewal risk is not modelled — mortgage_rate 4.50% quoted is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+    "wait: the earliest loan, in year 4, opens at today's quote (4.50% quoted) — the engine forecasts no rate; a higher rate then makes saving then buying cost more, a lower one less. State wait.mortgage_rate, or a renewal ladder on house, for the rate you expect then"
+  ],
+  "assumptions": {
+    "mode": "nominal",
+    "years": 15,
+    "discount_rate": 0.05162999999999984,
+    "discount_rate_note": "composed at parse: (1 + 3.0% real)(1 + 2.1% inflation_rate) − 1 = 5.16% nominal",
+    "rates": "as_quoted",
+    "inflation_rate": 0.021,
+    "converted_rates": [
+      {
+        "key": "house.value_growth_rate",
+        "quoted": 0.031,
+        "effective": 0.031
+      },
+      {
+        "key": "house.other_recurring_costs.property_tax.escalation_rate",
+        "quoted": 0.021,
+        "effective": 0.021
+      },
+      {
+        "key": "house.other_recurring_costs.home_insurance.escalation_rate",
+        "quoted": 0.021,
+        "effective": 0.021
+      },
+      {
+        "key": "rent.rent_escalation_rate",
+        "quoted": 0.031,
+        "effective": 0.031
+      }
+    ],
+    "mortgage_rates": [
+      {
+        "option": "house",
+        "quoted": 0.045,
+        "compounding": "semi_annual",
+        "effective": 0.04550624999999986
+      }
+    ],
+    "mortgage_renewals": [],
+    "lines": [
+      "mode: nominal terms · discount_rate 3.0% real default → 5.2% nominal (incl. 2.1% inflation) (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is converted by its compounding, not by inflation — see the rates: line)",
+      "house: value growth +3.1%/yr nominal, as quoted (1.0% real) · maintenance 1.0% of value/yr · selling_cost_rate 5.0%",
+      "house purchase costs: land transfer tax $12,475 (Ontario land transfer tax); first_time_buyer is false — up to $4,000 of rebate not applied · purchase_costs $14,975 in cash at closing ($2,500 stated + transfer tax $12,475)",
+      "house financing: cash available $250,000 − purchase_costs $14,975 = down payment $235,025 = 29.38% of price, $75,025 above the 20% mortgage-insurance line ($160,000) · loan-to-value 70.62% · mortgage_insurance: auto → none required (70.62% ≤ 80%) · this cash covers 20% down up to a price of $1,141,023 (purchase_costs $21,795 at that price; above it the mortgage is insured)",
+      "house other costs: property_tax $7,200/yr = 0.900% of price [no anchor match — hde --print-anchors; a rate on the purchase price overstates an Ontario bill: assessments are on a 2016 base] · home_insurance $1,600/yr [no anchor match — hde --print-anchors]",
+      "rent: escalation +3.1%/yr nominal, as quoted (1.0% real) · invested capital $250,000 at +3.0%/yr real → +5.2%/yr nominal (incl. 2.1% inflation)",
+      "conventions: end-of-year cash flows discounted at (1+dr)^-t · fees, rent and other costs escalate before year 1, maintenance from year 1 · mortgage = level annual payment at an effective annual rate · $/mo equivalent at (1+dr)^(1/12)−1 (docs/reference/ARCHITECTURE.md figure glossary)",
+      "defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], house.selling_cost_rate=5.0% [WOWA 2026], rent.investment_return_rate=3.0% [FP Canada 2026 PAG]",
+      "rates: as quoted · house.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.mortgage_rate 4.50% as quoted (semi-annual) = 4.551% effective annual",
+      "user-stated: years=15, province='ON', house.initial_value=$800,000, house.cash_available=$250,000, house.mortgage_rate=4.5%, house.other_recurring_costs=2 entries, rent.monthly_rent=$3,300/mo, rent.invested_down_payment=$250,000, wait.years=3",
+      "assistant-typed: economic.mode='nominal', house.mortgage_term_years=25, house.mortgage_insurance='auto', house.land_transfer_tax='auto', house.purchase_costs=$2,500, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.0%",
+      "anchor-sourced: economic.inflation_rate=2.1% [economic.inflation_rate.nominal_planning], rent.rent_escalation_rate=3.1% [rent.rent_escalation_rate]"
+    ],
+    "defaults_applied": [
+      {
+        "key": "simulation.discount_rate",
+        "value": 0.05162999999999984,
+        "formatted": "5.2%",
+        "cite": "FP Canada 2026 PAG (60/40 real)",
+        "kind": "derivation",
+        "note": "composed at parse: (1 + 3.0% real)(1 + 2.1% inflation_rate) − 1 = 5.16% nominal",
+        "anchor": {
+          "name": "simulation.discount_rate",
+          "value": 0.03,
+          "as_of": "2026",
+          "source": "derivation: equals rent.investment_return_rate — FP Canada 2026 PAG 60/40 balanced ≈ 3.0% real, the household's opportunity cost",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "A present-value comparison discounts at the return the household could otherwise earn. With the renter's alternative anchored at 3.0% real, the same figure is the coherent default: a renter earning the default return then nets exactly zero on the capital leg, and neither side is handed a spread by construction. A stronger personal time preference overrides it; the coherence tripwire warns outside [0, 15%] (units typo).",
+          "band": [0.02, 0.06],
+          "short_cite": "FP Canada 2026 PAG (60/40 real)",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "derivation",
+          "restatements": [
+            {
+              "value": 0.051,
+              "why": "the same figure AS QUOTED, before deflation — rent.investment_return_rate's quoted form: the PAG 60/40 components 0.6 × 6.4% + 0.4 × 3.2% ≈ 5.1% nominal, and 3.0% real is that less the PAG's 2.1% inflation"
+            }
+          ],
+          "replaces": null,
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "house.selling_cost_rate",
+        "value": 0.05,
+        "formatted": "5.0%",
+        "cite": "WOWA 2026",
+        "kind": "cited",
+        "note": null,
+        "anchor": {
+          "name": "condo.house.selling_cost_rate",
+          "value": 0.05,
+          "as_of": "2026",
+          "source": "WOWA.ca, 'Cost of Selling a House in Canada 2026'; PropertyMesh 2026 Ontario example (5% total commission)",
+          "url": "https://wowa.ca/calculators/cost-selling-house",
+          "rationale": "WOWA 2026: combined commission 3.5–5% in Ontario, BC graduated (3–4% on the first $100k, 1–2% above), seller legal fees $1,000–$1,600; WOWA's own Ontario worked example totals 5.9% including 13% HST on the commission. 5% is the commission-plus-notary figure before sales tax; the band (3–8%) brackets a discount brokerage at the low end and a taxed full-commission sale at the high end. One anchor serves both condo and house so the citation cannot drift between options.",
+          "band": [0.03, 0.08],
+          "short_cite": "WOWA 2026",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [],
+          "replaces": null,
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "rent.investment_return_rate",
+        "value": 0.03,
+        "formatted": "3.0%",
+        "cite": "FP Canada 2026 PAG",
+        "kind": "cited",
+        "note": "REAL rate; the engine composes inflation_rate on top at compute time: (1 + 3.0%)(1 + 2.1%) − 1 = 5.16% nominal",
+        "anchor": {
+          "name": "rent.investment_return_rate",
+          "value": 0.03,
+          "as_of": "2026",
+          "source": "FP Canada Standards Council / Institute of Financial Planning, 2026 Projection Assumption Guidelines (April 2026), §5 Financial assumptions: U.S. equities 6.4%, fixed income 3.2%, inflation 2.1% (nominal geometric means, before fees)",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "60/40 balanced portfolio ≈ 0.6×6.4% (US equities) + 0.4×3.2% (fixed income) ≈ 5.1% nominal; deflated by 2.1% PAG inflation ≈ 3.0% real. The old 0.07 real default exceeded even the PAG 100%-equity real ceiling (emerging markets 7.5% nominal ⇒ ≈ 5.3% real), i.e. it assumed an all-stock portfolio beating every PAG asset class in real terms.",
+          "band": [0.02, 0.05],
+          "short_cite": "FP Canada 2026 PAG",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [
+            {
+              "value": 0.051,
+              "why": "the same figure AS QUOTED, before deflation: the PAG components 0.6 × 6.4% + 0.4 × 3.2% = 5.12% nominal, quoted as 5.1%; 3.0% real is that figure less the PAG's 2.1% inflation — a config typing the quoted 5.1% under the as-quoted convention cites this anchor"
+            }
+          ],
+          "replaces": {
+            "value": 0.07,
+            "why": "uncited default above any PAG-derived real return; re-anchored to the 60/40 real figure"
+          },
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      }
+    ],
+    "reference_matches": [
+      {
+        "option": "house",
+        "cost_name": "property_tax",
+        "annual_amount": 7200.0,
+        "family": "property_tax.",
+        "implied_rate": 0.009,
+        "province": "ON",
+        "matches": [],
+        "citations": [],
+        "nearest": null
+      },
+      {
+        "option": "house",
+        "cost_name": "home_insurance",
+        "annual_amount": 1600.0,
+        "family": "home_insurance.",
+        "implied_rate": null,
+        "province": "ON",
+        "matches": [],
+        "citations": [],
+        "nearest": null
+      }
+    ],
+    "sources": {
+      "declared": true,
+      "user": [
+        {
+          "key": "years",
+          "value": 15,
+          "formatted": "15"
+        },
+        {
+          "key": "province",
+          "value": "ON",
+          "formatted": "'ON'"
+        },
+        {
+          "key": "house.initial_value",
+          "value": 800000,
+          "formatted": "$800,000"
+        },
+        {
+          "key": "house.cash_available",
+          "value": 250000,
+          "formatted": "$250,000"
+        },
+        {
+          "key": "house.mortgage_rate",
+          "value": 0.045,
+          "formatted": "4.5%"
+        },
+        {
+          "key": "house.other_recurring_costs",
+          "value": [
+            {
+              "name": "property_tax",
+              "annual_amount": 7200,
+              "escalation_rate": 0.021
+            },
+            {
+              "name": "home_insurance",
+              "annual_amount": 1600,
+              "escalation_rate": 0.021
+            }
+          ],
+          "formatted": "2 entries"
+        },
+        {
+          "key": "rent.monthly_rent",
+          "value": 3300,
+          "formatted": "$3,300/mo"
+        },
+        {
+          "key": "rent.invested_down_payment",
+          "value": 250000,
+          "formatted": "$250,000"
+        },
+        {
+          "key": "wait.years",
+          "value": 3,
+          "formatted": "3"
+        }
+      ],
+      "assistant": [
+        {
+          "key": "economic.mode",
+          "value": "nominal",
+          "formatted": "'nominal'"
+        },
+        {
+          "key": "house.mortgage_term_years",
+          "value": 25,
+          "formatted": "25"
+        },
+        {
+          "key": "house.mortgage_insurance",
+          "value": "auto",
+          "formatted": "'auto'"
+        },
+        {
+          "key": "house.land_transfer_tax",
+          "value": "auto",
+          "formatted": "'auto'"
+        },
+        {
+          "key": "house.purchase_costs",
+          "value": 2500,
+          "formatted": "$2,500"
+        },
+        {
+          "key": "house.value_growth_rate",
+          "value": 0.031,
+          "formatted": "3.1%"
+        },
+        {
+          "key": "house.annual_maintenance_rate",
+          "value": 0.01,
+          "formatted": "1.0%"
+        }
+      ],
+      "anchor": {
+        "economic.inflation_rate": "economic.inflation_rate.nominal_planning",
+        "rent.rent_escalation_rate": "rent.rent_escalation_rate"
+      },
+      "unattributed": [],
+      "sweep": []
+    },
+    "tax": null,
+    "demographic_prior": null,
+    "read_back": [
+      "[warning] rent: invested capital $250,000 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] house: renewal risk is not modelled — mortgage_rate 4.50% quoted is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] wait: the earliest loan, in year 4, opens at today's quote (4.50% quoted) — the engine forecasts no rate; a higher rate then makes saving then buying cost more, a lower one less. State wait.mortgage_rate, or a renewal ladder on house, for the rate you expect then",
+      "assistant-typed: economic.mode='nominal', house.mortgage_term_years=25, house.mortgage_insurance='auto', house.land_transfer_tax='auto', house.purchase_costs=$2,500, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.0%",
+      "anchor-sourced: economic.inflation_rate=2.1% [economic.inflation_rate.nominal_planning], rent.rent_escalation_rate=3.1% [rent.rent_escalation_rate]",
+      "defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], house.selling_cost_rate=5.0% [WOWA 2026], rent.investment_return_rate=3.0% [FP Canada 2026 PAG]",
+      "rates: as quoted · house.value_growth_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.other_recurring_costs.property_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · house.other_recurring_costs.home_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 3.1% as quoted = 3.1% nominal = 1.0% real · house.mortgage_rate 4.50% as quoted (semi-annual) = 4.551% effective annual",
+      "mode: nominal terms · discount_rate 3.0% real default → 5.2% nominal (incl. 2.1% inflation) (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is converted by its compounding, not by inflation — see the rates: line)",
+      "decisiveness: margin 5.8% of house PV ≥ 5% tie band [hde verdict rule] (single-path run, uncertainty inputs off)",
+      "house financing: cash available $250,000 − purchase_costs $14,975 = down payment $235,025 = 29.38% of price, $75,025 above the 20% mortgage-insurance line ($160,000) · loan-to-value 70.62% · mortgage_insurance: auto → none required (70.62% ≤ 80%) · this cash covers 20% down up to a price of $1,141,023 (purchase_costs $21,795 at that price; above it the mortgage is insured)",
+      "house purchase costs: land transfer tax $12,475 (Ontario land transfer tax); first_time_buyer is false — up to $4,000 of rebate not applied · purchase_costs $14,975 in cash at closing ($2,500 stated + transfer tax $12,475)",
+      "Year-1 cash (undiscounted; PV totals above credit equity at sale)",
+      "House: $    55,100/yr ($4,592/mo) — of which $12,590 principal repaid; the rest is unrecoverable; expected appreciation $24,800 (value × nominal growth = real growth composed with inflation; not cash)",
+      "Rent: $    39,600/yr ($3,300/mo)",
+      "Wait: $    55,100/yr ($4,592/mo) — renting's $39,600 plus the $15,500 saved toward the year-3 purchase, which stays the household's own money",
+      "house other costs: property_tax $7,200/yr = 0.900% of price [no anchor match — hde --print-anchors; a rate on the purchase price overstates an Ontario bill: assessments are on a 2016 base] · home_insurance $1,600/yr [no anchor match — hde --print-anchors]",
+      "wait saving: what owning would cost above renting, year by year (cost_gap) — owning costs more in years 1–3, so there what is left after rent and the saving is what buying now leaves",
+      "wait purchase: year 3, as planned — the pile covers buying now's down-payment share of the price, the buffer and the closing costs: cash needed at closing (before any first-time-buyer credit)",
+      "wait loan rate: 4.50% quoted from year 4 — house's rate path, the rate in force that year",
+      "wait transfer tax: $14,010 on the year-3 price of $876,730, by today's brackets — the engine does not index them to inflation, which raises the tax as prices rise and biases against waiting"
+    ],
+    "read_back_short": [
+      "[warning] rent: invested capital $250,000 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] house: renewal risk is not modelled — mortgage_rate 4.50% quoted is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] wait: the earliest loan, in year 4, opens at today's quote (4.50% quoted) — the engine forecasts no rate; a higher rate then makes saving then buying cost more, a lower one less. State wait.mortgage_rate, or a renewal ladder on house, for the rate you expect then",
+      "assistant-typed: economic.mode='nominal', house.mortgage_term_years=25, house.mortgage_insurance='auto', house.land_transfer_tax='auto', house.purchase_costs=$2,500, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.0%",
+      "anchor-sourced: economic.inflation_rate=2.1% [economic.inflation_rate.nominal_planning], rent.rent_escalation_rate=3.1% [rent.rent_escalation_rate]",
+      "you said: years=15, province='ON', house.initial_value=$800,000, house.cash_available=$250,000, house.mortgage_rate=4.5%, house.other_recurring_costs=2 entries, rent.monthly_rent=$3,300/mo, rent.invested_down_payment=$250,000, wait.years=3",
+      "decisiveness: margin 5.8% of house PV ≥ 5% tie band [hde verdict rule] (single-path run, uncertainty inputs off)",
+      "full read-back: 13 more lines (defaults applied, rates, mode, financing, purchase costs, year-1 cash, other costs, wait) — rerun with --read-back full"
+    ]
+  },
+  "verdict": {
+    "best": "house",
+    "runner_up": "wait",
+    "margin_pv": 24825.512668470154,
+    "margin_frac": 0.05835703362361473,
+    "monthly_equivalent": 196.89723094440924,
+    "prob_best": null,
+    "decisive": true,
+    "state": "option",
+    "rule": "margin_band",
+    "reason": "margin 5.8% of house PV ≥ 5% tie band [hde verdict rule] (single-path run, uncertainty inputs off)",
+    "mc_mean_best": null,
+    "mc_best": null,
+    "mc_prob_best": null,
+    "rent_gap_pv": null
+  },
+  "deterministic": {
+    "condo": null,
+    "house": {
+      "total_pv": 425407.3781163591,
+      "breakdown": {
+        "purchase_costs_pv": 14975.0,
+        "maintenance_pv": 99696.07111847667,
+        "events_pv": 0.0,
+        "other_pv": 105053.82876362957,
+        "downpayment_pv": 235025.0,
+        "mortgage_pv": 393198.4640537278,
+        "terminal_equity_pv": -422540.9858194749,
+        "hbp_repayment_pv": 0.0
+      },
+      "cash_year1": 55100.15285410985,
+      "principal_year1": 12590.259260359933,
+      "appreciation_year1": 24799.999999999935
+    },
+    "rent": {
+      "total_pv": 508793.9141495894,
+      "breakdown": {
+        "rent_pv": 508793.9141495894,
+        "events_pv": 0.0,
+        "other_pv": 0.0,
+        "invested_capital_pv": 250000.0,
+        "invested_dp_benefit_pv": -249999.99999999997
+      },
+      "cash_year1": 39600.0,
+      "principal_year1": 0.0,
+      "appreciation_year1": 0.0
+    },
+    "wait": {
+      "total_pv": 450232.8907848293,
+      "breakdown": {
+        "capital_pv": 250000.0,
+        "savings_pv": 39973.93783471304,
+        "rent_pv": 114199.62004558597,
+        "owner_pv": 157481.17494231177,
+        "mortgage_pv": 316954.85340999847,
+        "terminal_equity_pv": -374199.4375383816,
+        "invested_excess_pv": -54177.25790939833
+      },
+      "cash_year1": 55100.15285410985,
+      "principal_year1": 0.0,
+      "appreciation_year1": 0.0,
+      "purchase_year": 3
+    },
+    "affordability": null
+  },
+  "monte_carlo": {
+    "condo": null,
+    "house": {
+      "mean": 425407.37811635906,
+      "std": 5.820766091346741e-11,
+      "p5": 425407.3781163591,
+      "p50": 425407.3781163591,
+      "p95": 425407.3781163591
+    },
+    "rent": {
+      "mean": 508793.91414958966,
+      "std": 2.9103830456733704e-10,
+      "p5": 508793.9141495894,
+      "p50": 508793.9141495894,
+      "p95": 508793.9141495894
+    },
+    "prob_condo_cheapest": null,
+    "prob_house_cheapest": 1.0,
+    "prob_rent_cheapest": 0.0,
+    "wait": {
+      "mean": 450232.89078482916,
+      "std": 1.1641532182693481e-10,
+      "p5": 450232.8907848293,
+      "p50": 450232.8907848293,
+      "p95": 450232.8907848293
+    },
+    "prob_wait_cheapest": 0.0,
+    "affordability_mc": null
+  },
+  "series": {
+    "wait_build": {
+      "units": "$, today's dollars",
+      "years": [0, 1, 2, 3],
+      "pile": [250000, 272681, 294968, 316862],
+      "price": [800000, 807835, 815748, 823737],
+      "target": [250000, 252531, 255085, 257661],
+      "twenty_target": [174975, 176771, 178583, 180410],
+      "purchase": {
+        "year": 3,
+        "down_share": 0.2938,
+        "stays_invested": 59201
+      }
+    },
+    "stretch": {
+      "binds": false,
+      "buy_now": {
+        "year": 1,
+        "housing_share": null,
+        "threshold": 0.32,
+        "insured": false,
+        "premium": 0,
+        "money_left": null
+      },
+      "wait": {
+        "year": 4,
+        "housing_share": null,
+        "threshold": 0.32,
+        "insured": false,
+        "premium": 0,
+        "money_left": null
+      }
+    },
+    "tied_up": {
+      "cash_year0": 250000,
+      "grown_at_H": 389492
+    }
+  },
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 15 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "house",
+        "label": "Buying now",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Buying now",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "wait",
+        "label": "Saving then buying",
+        "gap": 24826,
+        "gap_frac": 0.0584,
+        "within_band": false,
+        "cells": [
+          "Saving then buying",
+          "$24,826 more"
+        ]
+      },
+      {
+        "option": "rent",
+        "label": "Renting",
+        "gap": 83387,
+        "gap_frac": 0.196,
+        "within_band": false,
+        "cells": [
+          "Renting",
+          "$83,387 more"
+        ]
+      }
+    ],
+    "lead": "Buying now is clearly the cheapest; saving then buying and renting cost clearly more than the cheapest.",
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "House price",
+        "figure": "$800,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "15 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "Savings",
+        "figure": "$250,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.cash_available",
+          "rent.invested_down_payment"
+        ]
+      },
+      {
+        "label": "Rent",
+        "figure": "$3,300 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.monthly_rent"
+        ]
+      },
+      {
+        "label": "How long you'd save",
+        "figure": "3 years, then buy",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "wait.years"
+        ]
+      },
+      {
+        "label": "Mortgage rate",
+        "figure": "4.50%",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_rate"
+        ]
+      },
+      {
+        "label": "Property tax",
+        "figure": "$7,200 a year",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "Home insurance",
+        "figure": "$1,600 a year",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "house.first_time_buyer"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 3.10% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Rent increases",
+        "figure": "3.10% a year",
+        "source": "a published figure",
+        "if_different": null,
+        "keys": [
+          "rent.rent_escalation_rate"
+        ]
+      },
+      {
+        "label": "Extra closing costs",
+        "figure": "$2,500",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      },
+      {
+        "label": "How long the mortgage runs (amortization)",
+        "figure": "25 years",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_term_years"
+        ]
+      },
+      {
+        "label": "The house's maintenance",
+        "figure": "1.00% of the price a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.annual_maintenance_rate"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 15 years: rent, the down payment, the mortgage, upkeep, property tax, home insurance and closing costs. Then each path gets credit for what you'd own at the end: the house sold, minus selling costs and what's left on the mortgage, or, if you rented, your savings and what they earned. Everything is in today's dollars, so money from different years compares fairly.",
+    "wait_down_line": "On the best-guess price, saving then buying keeps the same 29.38% down; the extra $59,201 stays invested.",
+    "down_line": "On the best-guess price, saving then buying keeps the same 29.38% down; the extra $59,201 stays invested.",
+    "next_call": [
+      "[next call] break even: house.value_growth_rate, house.purchase_costs, house.mortgage_term_years, house.annual_maintenance_rate"
+    ]
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    }
+  ]
+}

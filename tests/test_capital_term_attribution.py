@@ -122,17 +122,17 @@ class TestTheThreeStates:
 
     def test_tax_alone_names_only_the_legs_that_move_a_dollar(self):
         # no FHSA share ⇒ no haircut ⇒ the haircut leg is not named at $0
-        assert "FHSA rollover haircut" not in capital_warning(tax_only())
-        assert "FHSA rollover haircut" in capital_warning(tax_only_with_fhsa())
+        assert "retirement tax on the FHSA money" not in capital_warning(tax_only())
+        assert "retirement tax on the FHSA money" in capital_warning(tax_only_with_fhsa())
 
     def test_tax_alone_splits_the_two_legs_and_their_levers(self):
         assert capital_warning(tax_only_with_fhsa()) == (
             "rent: invested capital $64,889 earns 5.1% (after tax on the taxable share and "
-            "the FHSA rollover: blended 3.86%) vs discount_rate 5.1% — net capital term "
+            "the retirement tax on the FHSA money: blended 3.86%) vs discount_rate 5.1% — net capital term "
             "$7,286 charged to the renter over 10 years; the rate spread carries none of it, "
             "so setting investment_return_rate = discount_rate changes nothing here — the "
             "whole term is the tax the engine charged: $1,507 of drag on the taxable share "
-            "(lever: tax.renter_capital) and $5,779 of FHSA rollover haircut "
+            "(lever: tax.renter_capital) and $5,779 of retirement tax on the FHSA money "
             "(lever: tax.retirement_marginal_rate)")
 
     def test_both_causes_are_split_in_dollars_with_a_remedy_each(self):
@@ -148,12 +148,12 @@ class TestTheThreeStates:
     def test_both_causes_with_an_fhsa_name_three_dollar_figures(self):
         assert capital_warning(both_causes_with_fhsa()) == (
             "rent: invested capital $64,889 earns 5.1% (after tax on the taxable share and "
-            "the FHSA rollover: blended 3.86%) vs discount_rate 5.5% — net capital term "
+            "the retirement tax on the FHSA money: blended 3.86%) vs discount_rate 5.5% — net capital term "
             "$9,433 charged to the renter over 10 years; two causes, and fixing one moves "
             "only its own share: $2,419 charged by the spread between the two rates, which "
             "investment_return_rate = discount_rate removes, and $7,014 charged by the tax "
             "the engine applied — $1,451 of drag on the taxable share "
-            "(lever: tax.renter_capital) and $5,563 of FHSA rollover haircut "
+            "(lever: tax.renter_capital) and $5,563 of retirement tax on the FHSA money "
             "(lever: tax.retirement_marginal_rate)")
 
     @pytest.mark.parametrize("doc_of", [tax_only, tax_only_with_fhsa])
@@ -211,13 +211,13 @@ class TestRatesThatRoundAlike:
     def test_the_reviewers_household_reads_as_a_both_run(self):
         assert capital_warning(self.reviewers_household()) == (
             "rent: invested capital $77,889 earns 5.2% (after tax on the taxable share and "
-            "the FHSA rollover: blended 4.18%) vs discount_rate 5.2% (the two round alike: "
+            "the retirement tax on the FHSA money: blended 4.18%) vs discount_rate 5.2% (the two round alike: "
             "5.200% against 5.163%) — net capital term $6,978 charged to the renter over 10 "
             "years; two causes, and fixing one moves only its own share: $274 credited by the "
             "spread between the two rates, which investment_return_rate = discount_rate "
             "removes, and $7,253 charged by the tax the engine applied — $1,454 of drag on "
-            "the taxable share (lever: tax.renter_capital) and $5,799 of FHSA rollover "
-            "haircut (lever: tax.retirement_marginal_rate)")
+            "the taxable share (lever: tax.renter_capital) and $5,799 of retirement tax "
+            "on the FHSA money (lever: tax.retirement_marginal_rate)")
 
     def test_labels_that_differ_carry_no_disambiguation(self):
         assert "round alike" not in capital_warning(spread_only())
@@ -228,7 +228,7 @@ class TestRatesThatRoundAlike:
             encoding="utf-8"))
         warning = capital_warning(doc)
         assert "two causes, and fixing one moves only its own share" in warning
-        assert "of FHSA rollover haircut (lever: tax.retirement_marginal_rate)" in warning
+        assert "of retirement tax on the FHSA money (lever: tax.retirement_marginal_rate)" in warning
 
 
 class TestSilence:

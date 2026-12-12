@@ -148,7 +148,8 @@ RATE_PATHS = yaml.safe_load(
     (_REPO / "tests" / "fixtures" / "renewal_rate_paths.yaml").read_text(encoding="utf-8"))
 RATE_PATHS["renewal_rates"]["path"] = str(
     _REPO / "tests" / "fixtures" / "renewal_rate_paths_synthetic.json")
-RATE_PATHS["sources"] = {"renewal_rates.path": "user"}
+# rev-r16 B2: the fixture's block lists the table's figures
+RATE_PATHS["sources"]["renewal_rates.path"] = "user"
 RATE_PATHS["simulation"]["num_sims"] = 400
 
 # What each prints, and which streams draw and are live on its futures.

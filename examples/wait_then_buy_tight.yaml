@@ -1,0 +1,112 @@
+# Wait then buy, stretched — buy a $650k house now, or rent three more years and buy then?
+# A household that could buy now but would be stretched: under 20% down (an insured
+# mortgage) and a housing cost well over the 32% line. The `wait:` block adds a fourth
+# option, "wait": keep renting three years, put aside what owning would cost above renting,
+# and buy the same house in year 3 at its then-price. `income.monthly_take_home` prices the
+# money left each month for every option (the `series` block of --json).
+#
+# ILLUSTRATIVE FIGURES: an invented household, chosen to show the answer's shape. These are
+# no real person's numbers; copy the file and type your own.
+#
+# --- Parameter provenance ---
+# Sources (full table in examples/README.md "Parameter sources"):
+#   FP Canada 2026 = Standards Council / Institute of Financial Planning,
+#                    2026 Projection Assumption Guidelines (fpcanada.ca)
+#   CMHC 2026 premium schedule, Québec transfer-tax brackets, Revenu Québec IPT
+#                  = applied by the ENGINE from its registry (uv run hde --print-anchors)
+#
+#   years 15 ...................... the household's horizon — illustrative
+#   province "QC" ................. QUOTED: an unquoted ON is a YAML boolean
+#   economic.mode nominal ......... a financed wait runs in nominal mode only (the engine refuses
+#                                   real mode: it overstates a mortgage's cost)
+#   inflation_rate 0.021 .......... FP Canada 2026 PAG long-term inflation (the registry value)
+#   discount_rate (omitted) ....... engine default 3% real composed with inflation ⇒ 5.2%, echoed
+#   initial_value 650000 .......... the listing — illustrative
+#   cash_available 70000 .......... the household's whole pile today — illustrative (under 20% ⇒ insured)
+#   mortgage_rate 0.045 ........... a five-year fixed quote, compounded semi-annually — illustrative
+#   mortgage_term_years 25 ........ the amortization — illustrative
+#   purchase_costs 2500 ........... notary + inspection — illustrative; the duty is priced by the engine
+#   value_growth_rate 0.031 ....... illustrative market view, 3.1% quoted ≈ 1.0% real
+#   annual_maintenance_rate 0.01 .. the 1%-rule budgeting family (see mortgage_house_vs_rent.yaml)
+#   other_recurring_costs ......... the tax bill (municipal + school) and the insurer's quote — illustrative
+#   monthly_rent 2550 ............. the household's rent — illustrative
+#   rent_escalation_rate 0.031 .... FP Canada 2026 shelter-cost growth, 3.1% as the PAG quotes it
+#   invested_down_payment 70000 ... like-for-like: the renter keeps the same pile invested
+#   investment_return_rate (omitted) engine default, the same 3% real as the discount rate
+#   tax.renter_capital ............ the pile sits in a TFSA, so its return is untaxed on either side
+#   annual_income 120000 .......... gross household income — illustrative
+#   monthly_take_home 7400 ........ after tax and payroll deductions — the household's own figure,
+#                                   which the engine cannot compute — illustrative
+#   wait.years 3 .................. the first year the household would buy; the saving is the default,
+#                                   cost_gap: each year, what owning now would cost above renting
+
+years: 15
+province: "QC"
+
+economic:
+  mode: nominal
+  inflation_rate: 0.021  # FP Canada 2026 PAG long-term inflation
+
+house:
+  initial_value: 650000  # illustrative listing
+  cash_available: 70000  # illustrative: the whole pile today, closing costs netted out of it
+  mortgage_rate: 0.045  # illustrative five-year fixed quote, semi-annual compounding (the default)
+  mortgage_term_years: 25  # illustrative amortization
+  mortgage_insurance: auto  # under 20% down: the engine picks the CMHC tier
+  land_transfer_tax: auto  # Québec transfer duty from the published brackets
+  first_time_buyer: true  # Québec's credit on the duty counts as cash in the purchase year
+  purchase_costs: 2500  # illustrative notary + inspection
+  value_growth_rate: 0.031  # as quoted; illustrative market view
+  annual_maintenance_rate: 0.01  # 1%-rule budgeting family
+  other_recurring_costs:
+    - name: municipal_tax
+      annual_amount: 4900  # illustrative tax bill
+      escalation_rate: 0.021  # as quoted: rises with inflation
+    - name: school_tax
+      annual_amount: 500  # illustrative school tax, a separate Québec levy
+      escalation_rate: 0.021
+    - name: home_insurance
+      annual_amount: 1400  # illustrative insurer's quote
+      escalation_rate: 0.021
+
+rent:
+  monthly_rent: 2550  # illustrative
+  rent_escalation_rate: 0.031  # as quoted; FP Canada 2026 shelter-cost growth
+  invested_down_payment: 70000  # like-for-like with the buyer's pile
+
+income:
+  annual_income: 120000  # illustrative gross
+  monthly_take_home: 7400  # illustrative take-home, the household's own figure
+
+tax:
+  renter_capital:
+    tfsa: 70000  # the pile sits in a TFSA
+
+wait:
+  years: 3  # rent three more years; monthly_saving omitted = cost_gap
+
+# Who stated each value: `user` = the household's own figure, `assistant` = a choice this
+# file makes on its behalf, `anchor:<name>` = exactly the registry's value.
+sources:
+  years: user
+  province: user
+  economic.mode: assistant
+  economic.inflation_rate: anchor:economic.inflation_rate.nominal_planning
+  house.initial_value: user
+  house.cash_available: user
+  house.mortgage_rate: user
+  house.mortgage_term_years: assistant
+  house.mortgage_insurance: assistant
+  house.land_transfer_tax: assistant
+  house.first_time_buyer: user
+  house.purchase_costs: assistant
+  house.value_growth_rate: assistant
+  house.annual_maintenance_rate: assistant
+  house.other_recurring_costs: user
+  rent.monthly_rent: user
+  rent.rent_escalation_rate: anchor:rent.rent_escalation_rate
+  rent.invested_down_payment: user
+  income.annual_income: user
+  income.monthly_take_home: user
+  tax.renter_capital.tfsa: user
+  wait.years: user

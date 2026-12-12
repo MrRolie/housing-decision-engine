@@ -44,10 +44,26 @@ def _rich(**over):
         "income": {"annual_income": 70_000},
         "simulation": {"num_sims": 200, "random_seed": 42, "investment_return_vol": 0.10},
         "sources": {"years": "user", "rent.monthly_rent": "user",
-                    "house.initial_value": "assistant"},
+                    "house.initial_value": "assistant",
+                    # rev-r16 B2, rev-r17 S2: every figure that prints a row,
+                    # or would once listed, is listed
+                    **{k: "assistant" for k in (
+                        "income.annual_income", "house.mortgage_rate",
+                        "house.value_growth_rate", "rent.rent_escalation_rate",
+                        "house.other_recurring_costs", "house.purchase_costs",
+                        "discount_rate", "house.down_payment", "house.mortgage_term_years",
+                        "rent.invested_down_payment", "rent.investment_return_rate")}},
     }
     cfg.update(over)
     return cfg
+
+
+def _listed():
+    """`_rich` with every figure the answer's table shows listed (judge11 C3:
+    a block naming the person's figures and the assistant's lists them all)."""
+    return _rich(sources={**_rich()["sources"], **{k: "assistant" for k in (
+        "income.annual_income", "house.mortgage_rate", "house.value_growth_rate",
+        "rent.rent_escalation_rate", "house.other_recurring_costs", "house.purchase_costs")}})
 
 
 def _yaml(tmp_path, cfg) -> str:
@@ -221,6 +237,7 @@ class TestTheThreeLinesTheAnswerDropped:
     def test_the_defaults_line_names_the_engine_set_numbers_with_their_citations(self):
         cfg = _rich()
         cfg.pop("discount_rate")  # the engine's own 3% real default applies
+        cfg["sources"].pop("discount_rate")
         lines, _ = _assembled(cfg)
         line = next(l for l in lines if l.startswith("defaults applied:"))
         # the echo's OWN line, verbatim — one builder, not a second formatter
@@ -339,7 +356,7 @@ class TestReadBackCli:
             self, tmp_path, monkeypatch, capsys):
         import json
 
-        config = _yaml(tmp_path, _rich())
+        config = _yaml(tmp_path, _listed())
         monkeypatch.setattr(sys, "argv", ["hde", config, "--json",
                                           "--break-even", "rent.monthly_rent"])
         assert cli_main() == 0
@@ -451,7 +468,7 @@ class TestShortReadBack:
     def test_json_carries_read_back_short_beside_read_back(self, tmp_path, monkeypatch, capsys):
         import json
 
-        config = _yaml(tmp_path, _rich())
+        config = _yaml(tmp_path, _listed())
         argv = ["hde", config, "--no-monte-carlo", "--break-even", "rent.monthly_rent"]
         monkeypatch.setattr(sys, "argv", argv + ["--json"])
         assert cli_main() == 0

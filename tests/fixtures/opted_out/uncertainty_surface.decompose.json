@@ -2,9 +2,12 @@
   "engine_version": "<masked>",
   "warnings": [
     "rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+    "condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
+    "house: home insurance $813/yr is the all-household average (home_insurance.qc), renters counted at $0 — a floor, not a typical premium; a real quote raises owning costs (toward buying)",
     "affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
     "decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
-    "house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you."
+    "house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+    "lender test: a lender checks you at 6.35%: buying the house now would take 32.6% of your income. Lenders usually stop near 39%; this is under it, so this run cannot say how a lender would rule on you."
   ],
   "assumptions": {
     "mode": "nominal",
@@ -910,9 +913,12 @@
     },
     "read_back": [
       "[warning] rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
+      "[warning] house: home insurance $813/yr is the all-household average (home_insurance.qc), renters counted at $0 — a floor, not a typical premium; a real quote raises owning costs (toward buying)",
       "[warning] affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
       "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
-      "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you.",
+      "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+      "[warning] lender test: a lender checks you at 6.35%: buying the house now would take 32.6% of your income. Lenders usually stop near 39%; this is under it, so this run cannot say how a lender would rule on you.",
       "assistant-typed: discount_rate=5.2%, economic.mode='nominal', economic.inflation_rate=2.1%, economic.inflation_vol=1.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=4.1%, condo.value_growth_rate=3.1%, condo.purchase_costs=$9,300, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.2%, house.mortgage_renewal_rates=4.6%, 5.0%, 4.8%, 4.4%, house.purchase_costs=$12,200, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=2.1%, rent.reset_hazard=7.0%, rent.investment_return_rate=5.2%, rent.other_recurring_costs=1 entry, rent.events=1 entry, income.income_growth_rate=3.1%, income.pay_drop_events=1 entry, simulation.num_sims=2,000, simulation.random_seed=42, simulation.condo_fee_vol=8.0%, simulation.house_maintenance_vol=20.0%, simulation.other_cost_vol=10.0%, simulation.rent_escalation_vol=6.0%, simulation.investment_return_vol=10.0%, simulation.value_growth_vol=7.0%, simulation.shock_model='lognormal', simulation.corr_inflation_condo=0.5, simulation.corr_inflation_house=0.5, simulation.corr_inflation_other=0.4, simulation.corr_inflation_event_cost=0.3",
       "unattributed: condo.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.home_insurance.escalation_rate=2.1%",
       "anchor-sourced: condo.other_recurring_costs.property_tax.annual_amount=$2,951 [property_tax.montreal+school_tax.qc], condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.mortgage_rate=4.35% [mortgage_rate.contracted_5y_uninsured], house.other_recurring_costs.property_tax.annual_amount=$3,871 [property_tax.montreal+school_tax.qc], house.other_recurring_costs.home_insurance.annual_amount=$813 [home_insurance.qc], house.price_shock.severity_vol=10.0% [price_shock.severity_vol], income.affordability_threshold=32.0% [income.affordability_threshold]",
@@ -938,9 +944,12 @@
     ],
     "read_back_short": [
       "[warning] rent: invested capital $474,300 earns 5.2% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
+      "[warning] house: home insurance $813/yr is the all-household average (home_insurance.qc), renters counted at $0 — a floor, not a typical premium; a real quote raises owning costs (toward buying)",
       "[warning] affordability: house housing cost exceeds 32% of income in years [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (max 50.2%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
       "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=20.0% (assistant), simulation.condo_fee_vol=8.0% (assistant), simulation.other_cost_vol=10.0% (assistant), simulation.rent_escalation_vol=6.0% (assistant), simulation.investment_return_vol=10.0% (assistant), simulation.value_growth_vol=7.0% (assistant), economic.inflation_vol=1.2% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 25.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 20.0%) (assistant), rent.reset_hazard=7.0% (assistant), rent.events=1 entry (cost_vol 20.0%) (assistant), income.pay_drop_events=1 entry (year_jitter_std 2, magnitude_vol 25.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock and the expected rent from rent.reset_hazard, says condo by $47,392 (10.1% of its PV — decisive under the 5% band)",
-      "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold], so this run cannot say how a lender would rule on you.",
+      "[warning] house: unpriced — at the minimum qualifying rate a lender would test you at (6.35% as quoted, against your contract 4.35%), year-1 housing cost runs 32.6% of income against this run's own 28.1% — 4.5 points the run does not show, toward buying. Your loan is uninsured, so that rate is OSFI's, which governs uninsured mortgages like yours [qualifying_rate.buffer, qualifying_rate.floor]. The figure tests the year-0 purchase, not the renewal this run prices at year 6: a straight switch is outside OSFI's prescribed rate, not outside a lender's test, and this run cannot see whether yours is one [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+      "[warning] lender test: a lender checks you at 6.35%: buying the house now would take 32.6% of your income. Lenders usually stop near 39%; this is under it, so this run cannot say how a lender would rule on you.",
       "assistant-typed: discount_rate=5.2%, economic.mode='nominal', economic.inflation_rate=2.1%, economic.inflation_vol=1.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=4.1%, condo.value_growth_rate=3.1%, condo.purchase_costs=$9,300, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=3.1%, house.annual_maintenance_rate=1.2%, house.mortgage_renewal_rates=4.6%, 5.0%, 4.8%, 4.4%, house.purchase_costs=$12,200, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=2.1%, rent.reset_hazard=7.0%, rent.investment_return_rate=5.2%, rent.other_recurring_costs=1 entry, rent.events=1 entry, income.income_growth_rate=3.1%, income.pay_drop_events=1 entry, simulation.num_sims=2,000, simulation.random_seed=42, simulation.condo_fee_vol=8.0%, simulation.house_maintenance_vol=20.0%, simulation.other_cost_vol=10.0%, simulation.rent_escalation_vol=6.0%, simulation.investment_return_vol=10.0%, simulation.value_growth_vol=7.0%, simulation.shock_model='lognormal', simulation.corr_inflation_condo=0.5, simulation.corr_inflation_house=0.5, simulation.corr_inflation_other=0.4, simulation.corr_inflation_event_cost=0.3",
       "unattributed: condo.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.property_tax.escalation_rate=2.1%, house.other_recurring_costs.home_insurance.escalation_rate=2.1%",
       "anchor-sourced: condo.other_recurring_costs.property_tax.annual_amount=$2,951 [property_tax.montreal+school_tax.qc], condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.mortgage_rate=4.35% [mortgage_rate.contracted_5y_uninsured], house.other_recurring_costs.property_tax.annual_amount=$3,871 [property_tax.montreal+school_tax.qc], house.other_recurring_costs.home_insurance.annual_amount=$813 [home_insurance.qc], house.price_shock.severity_vol=10.0% [price_shock.severity_vol], income.affordability_threshold=32.0% [income.affordability_threshold]",
@@ -2179,5 +2188,346 @@
       "no_distance_code": null,
       "no_distance_reason": null
     }
-  }
+  },
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 25 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "condo",
+        "label": "Buying the condo now",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Buying the condo now",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "house",
+        "label": "Buying the house now",
+        "gap": 47392,
+        "gap_frac": 0.1012,
+        "within_band": false,
+        "cells": [
+          "Buying the house now",
+          "$47,392 more"
+        ]
+      },
+      {
+        "option": "rent",
+        "label": "Renting",
+        "gap": 57157,
+        "gap_frac": 0.1221,
+        "within_band": false,
+        "cells": [
+          "Renting",
+          "$57,157 more"
+        ]
+      }
+    ],
+    "lead": null,
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "Condo price",
+        "figure": "$465,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.initial_value"
+        ]
+      },
+      {
+        "label": "House price",
+        "figure": "$610,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "25 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "Rent",
+        "figure": "$1,880 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.monthly_rent"
+        ]
+      },
+      {
+        "label": "The apartment after that",
+        "figure": "$2,650 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.reset_to_monthly_rent"
+        ]
+      },
+      {
+        "label": "Income",
+        "figure": "$152,000 a year",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "income.annual_income"
+        ]
+      },
+      {
+        "label": "Condo fee",
+        "figure": "$620 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.monthly_fee"
+        ]
+      },
+      {
+        "label": "The condo's all cash",
+        "figure": "yes",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.all_cash"
+        ]
+      },
+      {
+        "label": "The house's down payment",
+        "figure": "$150,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.down_payment"
+        ]
+      },
+      {
+        "label": "How long the house's mortgage runs (amortization)",
+        "figure": "25 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_term_years"
+        ]
+      },
+      {
+        "label": "Years between the house's rate renewals",
+        "figure": "5 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_renewal_years"
+        ]
+      },
+      {
+        "label": "The renter's invested savings",
+        "figure": "$474,300",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.invested_down_payment"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "condo.first_time_buyer"
+        ]
+      },
+      {
+        "label": "House mortgage rate",
+        "figure": "4.35%",
+        "source": "a published figure",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_rate"
+        ]
+      },
+      {
+        "label": "House rate at renewal",
+        "figure": "4.60% then 5.00% then 4.80% then 4.40%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.mortgage_renewal_rates"
+        ]
+      },
+      {
+        "label": "Condo prices",
+        "figure": "rise 3.10% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.value_growth_rate"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 3.10% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Apartment rent increases",
+        "figure": "3.12% a year",
+        "source": "a standard planning figure",
+        "if_different": null,
+        "keys": [
+          "rent.reset_market_escalation_rate"
+        ]
+      },
+      {
+        "label": "Condo property tax",
+        "figure": "$2,951 a year",
+        "source": "a published figure",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House property tax",
+        "figure": "$3,871 a year",
+        "source": "a published figure",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House home insurance",
+        "figure": "$813 a year",
+        "source": "a published figure",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo extra closing costs",
+        "figure": "$9,300",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.purchase_costs"
+        ]
+      },
+      {
+        "label": "House extra closing costs",
+        "figure": "$12,200",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      },
+      {
+        "label": "The discount rate",
+        "figure": "5.20%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "discount_rate"
+        ]
+      },
+      {
+        "label": "The condo's fee growth",
+        "figure": "4.10%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.fee_escalation_rate"
+        ]
+      },
+      {
+        "label": "The house's maintenance",
+        "figure": "1.20% of the price a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.annual_maintenance_rate"
+        ]
+      },
+      {
+        "label": "The rent growth",
+        "figure": "2.10%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "rent.rent_escalation_rate"
+        ]
+      },
+      {
+        "label": "The renter's reset hazard",
+        "figure": "7.00%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "rent.reset_hazard"
+        ]
+      },
+      {
+        "label": "The renter's investment return",
+        "figure": "5.20%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "rent.investment_return_rate"
+        ]
+      },
+      {
+        "label": "The income growth",
+        "figure": "3.10%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "income.income_growth_rate"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 25 years: rent, the down payment, condo fees, the mortgage, upkeep, property tax, home insurance and closing costs. Then each path gets credit for what you'd own at the end: the condo sold, minus selling costs, or the house sold, minus selling costs and what's left on the mortgage, or, if you rented, your savings and what they earned. Everything is in today's dollars, so money from different years compares fairly.",
+    "next_call": []
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    }
+  ]
 }

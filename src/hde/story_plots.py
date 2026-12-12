@@ -44,13 +44,16 @@ import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+from .money import money
 from .deterministic import (
     _effective_growth_rate,
     _event_year_deterministic,
     _financing_pv,
     expected_rent_for,
+    hbp_leg_for,
     renewal_args_for,
     renewal_segments_for,
+    renter_terminal_for,
     _maintenance_rate_for_year,
     compute_deterministic,
 )
@@ -127,8 +130,8 @@ def _new_figure(figsize=(11.0, 6.5)) -> tuple[Figure, Axes]:
 
 def _money_k(x: float, _pos=None) -> str:
     if abs(x) >= 1_000_000:
-        return f"${x / 1_000_000:,.1f}M"
-    return f"${x / 1000:,.0f}k"
+        return f"{money(x / 1_000_000, 1)}M"
+    return f"{money(x / 1000)}k"
 
 
 def _set_money_axis(ax: Axes) -> None:
@@ -170,10 +173,10 @@ def verdict_sentence(
     best = OPTION_DISPLAY[verdict.best]
     if verdict.runner_up is None:
         pv = getattr(det, verdict.best).total_pv
-        return f"Only one option priced: {best} at ${pv:,.0f} over {years} years"
+        return f"Only one option priced: {best} at {money(pv)} over {years} years"
     if verdict.state == "disagreement":
         sentence = (
-            f"Best guess: {best} by ${verdict.margin_pv:,.0f} over {years} years · "
+            f"Best guess: {best} by {money(verdict.margin_pv)} over {years} years · "
             f"Most futures: {OPTION_DISPLAY[verdict.mc_best].lower()} "
             f"({verdict.mc_prob_best:.0%}) — too close to call"
         )
@@ -183,14 +186,14 @@ def verdict_sentence(
             sentence += f" — the Monte Carlo mean favours {OPTION_DISPLAY[verdict.mc_mean_best].lower()}"
         return sentence
     if verdict.decisive:
-        sentence = f"{best} wins by ${verdict.margin_pv:,.0f} over {years} years"
+        sentence = f"{best} wins by {money(verdict.margin_pv)} over {years} years"
         if verdict.mc_mean_best is not None and verdict.mc_mean_best != verdict.best:
             sentence += f" — the Monte Carlo mean favours {OPTION_DISPLAY[verdict.mc_mean_best].lower()}"
         return sentence
     runner = OPTION_DISPLAY[verdict.runner_up].lower()
     sentence = (
         f"Too close to call — effectively a tie: {best} edges {runner} by "
-        f"${verdict.margin_pv:,.0f} ({verdict.margin_frac:.1%}) over {years} years"
+        f"{money(verdict.margin_pv)} ({verdict.margin_frac:.1%}) over {years} years"
     )
     if verdict.rule == "mc_floor":
         of = f"of {num_sims:,} simulations" if num_sims else "of simulations"
@@ -244,7 +247,7 @@ def _cumulative_cost_curves(
             paid_cum[y], net_cum[y] = paid_running, net_running
         return {"paid": paid_cum, "net": net_cum}
 
-    def _owned_financing_flows(params) -> tuple[Dict[int, float], Dict[int, float]]:
+    def _owned_financing_flows(name, params) -> tuple[Dict[int, float], Dict[int, float]]:
         g_eff = _effective_growth_rate(params.value_growth_rate, econ)
         value_n = params.initial_value * (1 + g_eff) ** n
         expected_crash = expected_crash_path(params.price_shock, n)
@@ -256,7 +259,7 @@ def _cumulative_cost_curves(
             value_n, dr, n, params.financed_purchase_costs,
             **renewal_args_for(params),
         )
-        flows: Dict[int, float] = {0: dp_pv + params.purchase_costs}
+        flows: Dict[int, float] = {0: dp_pv + params.purchase_costs - params.purchase_credit}
         if not params.all_cash:
             loan = params.initial_value - params.down_payment + params.financed_purchase_costs
             # The paid curve kinks at each renewal because the payment does
@@ -269,6 +272,13 @@ def _cumulative_cost_curves(
         # Terminal equity credit lands at year N; keep PV-exact by lifting the
         # already-discounted credit back to a year-N flow (discounted once below).
         credits: Dict[int, float] = {n: term_eq_pv * ((1 + dr) ** n)}
+        # The HBP repayment leg: each tranche paid in its year, the RRSP it
+        # rebuilds credited at the horizon (the engine's hbp_repayment_pv).
+        leg = hbp_leg_for(spec, name)
+        if leg is not None:
+            for tau, out in zip(leg.taus, leg.outlays):
+                flows[tau] = flows.get(tau, 0.0) + out
+            credits[n] -= leg.rebuilt_at_horizon
         return flows, credits
 
     if spec.condo is not None:
@@ -277,7 +287,7 @@ def _cumulative_cost_curves(
         reserve_growth = _effective_growth_rate(condo.reserve_growth_rate, econ)
         other_growth = [_effective_growth_rate(c.escalation_rate, econ) for c in condo.other_recurring_costs]
         event_years = {e.name: _event_year_deterministic(e, n) for e in condo.events}
-        flows, credits = _owned_financing_flows(condo)
+        flows, credits = _owned_financing_flows("condo", condo)
         fee = condo.monthly_fee * 12
         reserve_balance = condo.reserve_initial_balance
         for year in range(1, n + 1):
@@ -299,7 +309,7 @@ def _cumulative_cost_curves(
         g_eff = _effective_growth_rate(house.value_growth_rate, econ)
         other_growth = [_effective_growth_rate(c.escalation_rate, econ) for c in house.other_recurring_costs]
         event_years = {e.name: _event_year_deterministic(e, n) for e in house.events}
-        flows, credits = _owned_financing_flows(house)
+        flows, credits = _owned_financing_flows("house", house)
         expected_crash = expected_crash_path(house.price_shock, n)
         value = house.initial_value
         for year in range(1, n + 1):
@@ -331,13 +341,14 @@ def _cumulative_cost_curves(
             for rec in rent.other_recurring_costs:
                 g = _effective_growth_rate(rec.escalation_rate, econ)
                 flows[year] += rec.annual_amount * (1 + g) ** year
-        if rent.invested_down_payment > 0:
-            r_inv = _effective_growth_rate(rent.investment_return_rate, econ)
-            # Capital leg as the engine books it: the outlay at year 0 (paid, like
-            # the buyer's down payment) and the terminal value at year N (credit);
-            # the credit is a year-N flow so the curve discounts it exactly once.
-            flows[0] = flows.get(0, 0.0) + rent.invested_down_payment
-            credits[n] = -rent.invested_down_payment * ((1 + r_inv) ** n)
+        # Capital leg as the engine books it: the outlay at year 0 (paid, like
+        # the buyer's down payment; the FHSA refunds join it) and the terminal
+        # value at year N (credit), after tax under a `tax:` block; the credit
+        # is a year-N flow so the curve discounts it exactly once. Zero capital
+        # adds zeros.
+        terminal = renter_terminal_for(spec)
+        flows[0] = flows.get(0, 0.0) + terminal.capital
+        credits[n] = -terminal.value
         curves["rent"] = _flows_to_curves(flows, credits)
 
     return curves
@@ -460,7 +471,7 @@ RENT_KEY = "rent.monthly_rent"
 
 def _rent_money(value: float) -> str:
     """A monthly rent as act 6 writes it (the CLI writes bare numbers)."""
-    return f"${value:,.0f}/mo"
+    return f"{money(value)}/mo"
 
 
 def solve_rent_threshold(
@@ -550,7 +561,7 @@ def market_line_sentence(spec: ComparisonSpec, det: ComparisonDeterministicResul
     else:
         distance = be["value"] - user_rent
         where = (
-            f"Your {_rent_money(user_rent)} is ${abs(distance):,.0f}/mo "
+            f"Your {_rent_money(user_rent)} is {money(abs(distance))}/mo "
             f"{'below' if distance > 0 else 'above'} the crossing"
         )
     others = (
@@ -602,7 +613,7 @@ def plot_act1_the_answer(
     for i, total in enumerate(totals):
         marker = "  ✓ cheapest" if i == cheapest else ""
         ax.annotate(
-            f"${total / 1000:,.0f}k{marker}",
+            f"{money(total / 1000)}k{marker}",
             xy=(i, total), xytext=(0, 8), textcoords="offset points",
             ha="center", fontsize=13,
             fontweight="bold" if i == cheapest else "normal",
@@ -662,7 +673,7 @@ def plot_act2_the_race(
         ax.plot(
             years, paid, color=OPTION_COLORS[key],
             linewidth=3.0 if key == net_leader else 2.2,
-            label=f"{OPTION_DISPLAY[key]} (net ${curve['net'][-1] / 1000:,.0f}k)",
+            label=f"{OPTION_DISPLAY[key]} (net {money(curve['net'][-1] / 1000)}k)",
         )
         credit = paid[-1] - curve["net"][-1]
         if abs(credit) > 1.0:
@@ -675,7 +686,7 @@ def plot_act2_the_race(
                 linestyle=":", linewidth=2.0, marker="o", markersize=5,
             )
             ax.annotate(
-                f"−${credit / 1000:,.0f}k {credit_label}",
+                f"−{money(credit / 1000)}k {credit_label}",
                 xy=(n, curve["net"][-1]), xytext=(-8, -4),
                 textcoords="offset points", fontsize=10.5,
                 color=OPTION_COLORS[key], ha="right", va="top",
@@ -737,18 +748,18 @@ def plot_act3_the_uncertainty(
         )
         ax.axvline(p50, color=OPTION_COLORS[key], linewidth=2.4)
         ax.annotate(
-            f"median ${p50 / 1000:,.0f}k",
+            f"median {money(p50 / 1000)}k",
             xy=(p50, ax.get_ylim()[1]), xytext=(4, -4),
             textcoords="offset points", rotation=90,
             fontsize=11, color=OPTION_COLORS[key], va="top",
         )
         ax.annotate(
-            f"p10 ${p10 / 1000:,.0f}k",
+            f"p10 {money(p10 / 1000)}k",
             xy=(p10, 0), xytext=(-4, 12), textcoords="offset points",
             rotation=90, fontsize=10, color=OPTION_COLORS[key], ha="right",
         )
         ax.annotate(
-            f"p90 ${p90 / 1000:,.0f}k",
+            f"p90 {money(p90 / 1000)}k",
             xy=(p90, 0), xytext=(4, 12), textcoords="offset points",
             rotation=90, fontsize=10, color=OPTION_COLORS[key],
         )
@@ -834,7 +845,7 @@ def plot_act4_home_futures(
             ax.fill_between(year_axis, p10_path, p90_path, color=color, alpha=0.18)
             ax.plot(
                 year_axis, mean_path, color=color, linewidth=2.4,
-                label=f"{scenario} scenario (${mean_path[-1] / 1000:,.0f}k)",
+                label=f"{scenario} scenario ({money(mean_path[-1] / 1000)}k)",
             )
         title = "Where could your home's value go?"
         subtitle = (
@@ -878,7 +889,7 @@ def plot_act4_home_futures(
         priced_loss = expected_crash_path(params.price_shock, years) is not None
         before_loss = ", before the expected crash loss" if priced_loss else ""
         ax.plot(year_axis, line, color=OPTION_COLORS[dwelling_key], linewidth=2.4,
-                label=f"your assumption{before_loss} (${line[-1] / 1000:,.0f}k)")
+                label=f"your assumption{before_loss} ({money(line[-1] / 1000)}k)")
         title = "Your home's value under a single growth assumption"
         subtitle = "no demographic prior loaded — single growth assumption"
 
@@ -1008,7 +1019,7 @@ def plot_act6_the_market_line(
         )
     ax_l.axvline(user_rent, color="#666666", linestyle="--", linewidth=1.6)
     ax_l.annotate(
-        f"your rent: ${user_rent:,.0f}/mo",
+        f"your rent: {money(user_rent)}/mo",
         xy=(user_rent, ax_l.get_ylim()[1]), xytext=(4, -2),
         textcoords="offset points", fontsize=11, color="#444444",
         ha="left", va="top",
@@ -1024,7 +1035,7 @@ def plot_act6_the_market_line(
         y_at = sweep_rent_totals(spec, [be["value"]])["rent"][0]
         ax_l.plot(be["value"], y_at, marker="o", color="#333333", markersize=7, zorder=5)
         ax_l.annotate(
-            f"${be['value']:,.0f}/mo — the verdict flips\n"
+            f"{money(be['value'])}/mo — the verdict flips\n"
             f"vs {OPTION_DISPLAY[swept_key].lower()}\n"
             f"(shaded: too close to call)",
             xy=(be["value"], y_at), xytext=(6, 14), textcoords="offset points",
@@ -1033,7 +1044,7 @@ def plot_act6_the_market_line(
     if not crossings:
         bracket_lo, bracket_hi = threshold["bracket"]
         ax_l.annotate(
-            f"no crossing between ${bracket_lo:,.0f} and ${bracket_hi:,.0f}/mo\n"
+            f"no crossing between {money(bracket_lo)} and {money(bracket_hi)}/mo\n"
             f"(the searched bracket, {MONEY_BRACKET[0]:g}×–{MONEY_BRACKET[1]:g}× your rent) —\n"
             f"{OPTION_DISPLAY[threshold['cheaper_throughout']].lower()} is cheaper throughout",
             xy=(0.03, 0.90), xycoords="axes fraction", ha="left", va="top",
@@ -1045,7 +1056,7 @@ def plot_act6_the_market_line(
     ax_l.set_xlabel("Monthly rent")
     ax_l.set_title("vs the rent you'd pay", fontsize=14)
     ax_l.legend(loc="lower right", frameon=False)
-    ax_l.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"${x:,.0f}"))
+    ax_l.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{money(x)}"))
 
     # --- Right panel: verdict vs the price you'd pay ---
     price_xs = _sweep_axis(user_price)
@@ -1100,6 +1111,35 @@ def plot_act6_the_market_line(
 # Orchestrator
 # ---------------------------------------------------------------------------
 
+WAIT_REFUSAL = ("is not drawn beside a wait: block — its acts draw buying now and renting "
+                "only; the run's own output carries the wait (and --json its series)")
+
+
+AT_HOME_REFUSAL = ("is not drawn for a household living with family (rent.monthly_rent 0 or "
+                   "rent.move_out_year) — its acts draw one rent the whole stay and solve the "
+                   "flip on 0.25x to 4x of it; the run's own output carries the move (and "
+                   "--json its series)")
+
+
+def at_home(rent: Any) -> bool:
+    """A `rent:` mapping or RentParams of a household living with family: a
+    stated move-out year, or a rent of 0 (docs/specs/2026-12-08-living-with-family.md)."""
+    if isinstance(rent, dict):
+        return rent.get("move_out_year") is not None or rent.get("monthly_rent") == 0
+    return rent is not None and (rent.move_out_year is not None or rent.monthly_rent == 0)
+
+
+def refuse_a_wait(spec: ComparisonSpec) -> None:
+    """The story's acts draw condo, house and rent; a wait is a fourth option
+    none of them draws, so a story beside one would leave out an option the
+    verdict ranked. Refused before anything is written; the CLI refuses the
+    flags on the config's `wait:` key before anything prints."""
+    if spec.wait is not None:
+        raise ValueError(f"the story {WAIT_REFUSAL}")
+    if at_home(spec.rent):
+        raise ValueError(f"the story {AT_HOME_REFUSAL}")
+
+
 def render_decision_story(
     spec: ComparisonSpec,
     deterministic_result: ComparisonDeterministicResult,
@@ -1116,6 +1156,7 @@ def render_decision_story(
     """
     if deterministic_result is None:
         raise ValueError("render_decision_story requires deterministic results")
+    refuse_a_wait(spec)
 
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)

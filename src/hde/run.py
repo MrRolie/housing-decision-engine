@@ -18,6 +18,7 @@ everything.
 
 import copy
 import datetime
+import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -71,6 +72,8 @@ class RunResult:
     decomposition: Any = None
     sweeps: List[Dict[str, Any]] = field(default_factory=list)
     break_evens: List[Dict[str, Any]] = field(default_factory=list)
+    # rev-r16 S2: the keys earlier calls of this answer broke even on
+    break_even_done: List[str] = field(default_factory=list)
     crash_panel: Optional[Dict[str, Any]] = None
     read_back: List[str] = field(default_factory=list)
     read_back_short: List[str] = field(default_factory=list)
@@ -129,6 +132,7 @@ def run_pipeline(
     today: datetime.date,
     sweeps: Sequence[str] = (),
     break_evens: Sequence[str] = (),
+    break_even_done: Sequence[str] = (),
     decompose: bool = False,
     decompose_paths: Optional[int] = None,
     crash_panel: Optional[str] = None,
@@ -162,6 +166,10 @@ def run_pipeline(
         raise RunRefused(f"Configuration error: {e}") from e
     except Exception as e:
         raise RunRefused(f"Error loading configuration: {e}") from e
+    unlisted = unlisted_keys(raw, spec, break_evens)
+    if unlisted:
+        raise RunRefused(UNLISTED + ", ".join(unlisted)
+                         + " (each as user, assistant or anchor:<name>)")
 
     # The demographic prior is loaded ONCE here (the prior-vs-constant
     # mismatch hard-fails inside load_scenario_prior and surfaces as a clean
@@ -192,7 +200,9 @@ def run_pipeline(
     def refuse(message: str) -> RunRefused:
         return RunRefused(message, warnings)
 
+    done = searched_before(raw, break_even_done)
     result = RunResult(spec=spec, raw=raw, prior=prior, warnings=warnings,
+                       break_even_done=done,
                        asked_sweeps=bool(sweeps), asked_break_evens=bool(break_evens),
                        asked_decompose=decompose, asked_crash_panel=crash_panel is not None)
 
@@ -205,8 +215,23 @@ def run_pipeline(
             # same channel.
             for warning in affordability_warnings(result.det):
                 add(warning)
+            from .series import money_left_warnings, saving_warnings
+            for warning in money_left_warnings(spec, result.det):
+                add(warning)
+            if spec.wait is not None:
+                # The wait's own: the rate it opens at, then a saving larger
+                # than the room it sits in.
+                for warning in result.det.wait_central.warnings:
+                    add(warning)
+                for warning in saving_warnings(spec, result.det):
+                    add(warning)
         if monte_carlo:
             result.mc = run_monte_carlo(spec)
+            if result.mc.wait_paths is not None:
+                from .wait import never_reached_warning
+                never = never_reached_warning(spec, result.mc.wait_paths)
+                if never is not None:
+                    add(never)
     except (ConfigValidationError, InputError, ScenarioPriorError) as e:
         raise refuse(f"Error: {e}") from e
     det, mc = result.det, result.mc
@@ -231,7 +256,7 @@ def run_pipeline(
         # Silent whenever nothing qualifies, which is the design's own guard
         # (§5): a line that cannot come out silent is a disclaimer, not a
         # measurement.
-        for warning in unpriced_warnings(spec, det, raw):
+        for warning in unpriced_warnings(spec, det, raw, lender=True):
             add(warning)
 
     # Which risk decides it (docs/specs/2026-09-22-which-risk-decides-it.md).
@@ -293,6 +318,10 @@ def run_pipeline(
             try:
                 key, lo, hi = parse_break_even(be_arg)
                 solved = solve_break_even(raw, key, lo, hi, prior=prior)
+                from .answer_tables import tied_ladder
+                tied = tied_ladder(raw, key)
+                if tied is not None:
+                    solved["moves_with"] = [tied]     # judge12 J3: one figure, one chain
                 # Beside a sweep, the threshold is re-solved at every sweep point
                 # ("the rent threshold at 0% and at 2% growth" in one call).
                 across = [solve_break_even_across(raw, key, lo, hi, skey, vals)
@@ -362,6 +391,18 @@ def document(result: RunResult) -> Dict[str, Any]:
         "deterministic": det_to_dict(result.det) if result.det is not None else None,
         "monte_carlo": mc_to_dict(result.mc) if result.mc is not None else None,
     }
+    if result.spec.wait is not None and doc["verdict"] is not None:
+        # The tie headline's figure (spec A.11): null unless it fires, and the
+        # key absent on a run with no wait.
+        from .wait import tie_rent_gap
+        doc["verdict"]["rent_gap_pv"] = tie_rent_gap(result.spec, result.det, result.verdict)
+    from .series import series
+    charted = series(result.spec, result.det, result.mc)
+    if charted is not None:
+        doc["series"] = charted
+        if result.spec.wait is not None and result.det is not None:
+            from .series import attach_stress_shares
+            attach_stress_shares(charted, result.spec, result.det, result.raw)
     if result.asked_sweeps:
         doc["sweeps"] = result.sweeps
     if result.asked_break_evens:
@@ -371,7 +412,136 @@ def document(result: RunResult) -> Dict[str, Any]:
         doc["decomposition"] = decomposition_to_dict(result.decomposition)
     if result.asked_crash_panel:
         doc["crash_panel"] = result.crash_panel
+    if result.det is not None:
+        # The answer's table (judge round 7), on every run that prices two
+        # plans since the friend's voice (2026-12-09): every answer opens on it.
+        from .ranking import ranking
+        ranked = ranking(result.spec, result.det, result.verdict, result.mc is not None,
+                         raw=result.raw, break_evens=result.break_evens or ())
+        if ranked is not None:
+            _next_call(result, ranked)
+            doc["ranking"] = ranked
+    if charted is not None or "ranking" in doc:
+        # Last, so a sweep or break-even this call ran can cover a warning.
+        from .series import buy_now_option
+        from .warning_notes import warning_notes
+        doc["warning_notes"] = warning_notes(doc, buy_now_option(result.spec))
     return doc
+
+
+def _next_call(result: RunResult, ranked: Dict[str, Any]) -> None:
+    """judge11 C2: the calls that fill the cells this one left empty, each
+    one "[next call] break even: …" line (`ranking.next_call`), at the
+    connector's cap a call. While one is pending a losing line that says no
+    guess could flip the answer is held back: it counts this call's only.
+    The keys earlier calls searched (`break_even_done`, rev-r16 S2) are not
+    named again: without them the second call re-listed the first's. A call
+    after another never says "None…" (judge12 J2: D's second call said it
+    after the first found a guess that flips it) and calls its finds the
+    other guesses."""
+    from .answer_tables import LOSING_NONE, LOSING_OTHER, LOSING_SOME, NEXT_CALL, next_call
+    from .connector_work import Limits
+    searched = [*(result.break_evens or ()), *({"key": k} for k in result.break_even_done)]
+    # rev-r17 L1: beside a sweep each key is re-solved at every point, so a
+    # batch fits the joint cap: keys x (points + the base run)
+    caps = Limits()
+    points = sum(len(s.get("values") or ()) for s in result.sweeps or ())
+    size = caps.break_evens if not points else max(
+        1, min(caps.break_evens, caps.break_even_solves // (points + 1)))
+    calls = next_call(result.raw, ranked["numbers"], searched, size)
+    ranked["next_call"] = [NEXT_CALL + ", ".join(keys) for keys in calls]
+    losing = ranked.get("losing_line") or ""
+    if (calls or result.break_even_done) and losing.startswith(LOSING_NONE):
+        ranked["losing_line"] = None
+    elif result.break_even_done and losing.startswith(LOSING_SOME):
+        # judge12 J2: after another call, its guesses are the other ones
+        ranked["losing_line"] = LOSING_OTHER + losing[len(LOSING_SOME):]
+
+
+UNLISTED = "Refused: a sources block lists every figure the table prints; not listed: "
+
+
+def searched_before(raw: Any, given: Sequence[str]) -> List[str]:
+    """The keys earlier calls broke even on (`break_even_done`, rev-r16 S2),
+    each entry split on commas as a [next call] line prints them (rev-r17
+    B1: a comma string was one unknown key, so nothing was left out). A key
+    no break-even here could search is refused by name, as `break_even`
+    refuses one: typed in the config, or a key with a default bracket."""
+    from .answer_tables import _typed
+    from .break_even import default_bracket
+    keys = [part.split("=", 1)[0].strip() for entry in given for part in str(entry).split(",")]
+    keys = [k for k in dict.fromkeys(keys) if k]
+    unknown = []
+    for key in keys:
+        if isinstance(raw, dict) and _typed(raw, key) is not None:
+            continue
+        try:
+            default_bracket(raw, key)
+            known = isinstance(raw, dict) and (key.count(".") == 0 or key.split(".")[0] in raw)
+        except Exception:
+            known = False
+        if not known:
+            unknown.append(key)
+    if unknown:
+        raise RunRefused("Refused: break_even_done names a key no break-even here could search: "
+                         + ", ".join(unknown) + " (give the keys the [next call] lines named)")
+    return keys
+
+
+def unlisted_keys(raw: Any, spec: Any, break_evens: Sequence[str] = ()) -> List[str]:
+    """judge11 C3, rev-r16 B2: under any `sources` block, a typed figure the
+    answer's table would print as "no source given" (C: the stay, the saving
+    years and the TFSA read as nobody's). Read before the run from the same
+    rows the table builds, the keys this call breaks even on among them;
+    and (rev-r17 S2) a typed figure or switch that would get a row once
+    listed (`row_when_listed`, the row builder's own predicate), read key
+    by key. A run with one
+    plan prints no table. A typed figure the table never prints is no one's
+    in the fine print only (`unattributed`): silence is reported, never
+    inferred."""
+    from .answer_tables import _typed, row_when_listed, source, table_rows
+    from .sources import attributable_keys
+    if not isinstance(raw, dict) or not isinstance(raw.get("sources"), dict) \
+            or not raw["sources"]:
+        return []
+    if sum(isinstance(raw.get(o), dict) for o in ("house", "condo", "rent", "wait")) < 2:
+        return []
+    rows = table_rows(spec, raw, [k.split("=", 1)[0].strip() for k in break_evens])
+    # per key, not per row: a row can speak for a typed key it was not told
+    # the source of ("my guess: you didn't say" on a typed first home)
+    held = [k for row in rows for k in row["keys"]]
+    # rev-r17 S2: and a figure or switch whose row comes only from being listed
+    rowed = held + [k for k in attributable_keys(raw)
+                    if k not in held and row_when_listed(spec, raw, k) is not None]
+    # only a typed key can be "no source given": an untyped one is never
+    # looked up (its default would re-enter the loader for nothing)
+    return list(dict.fromkeys(k for k in rowed if _typed(raw, k) is not None
+                              and source(spec, raw, k) == "no source given"))
+
+
+def dumps(node: Any, indent: int = 2) -> str:
+    """JSON as the doors print it (the CLI's `--json`, the connector's
+    document), `indent` spaces deep, but with every array of numbers (or
+    nulls) on one line: the longest wait's series at 40 years prints in 3,425
+    bytes so, against 5,885 one figure to a line (measured 2026-12-06).
+    Parses back to what `json.dumps(node)` parses back to: the node is first
+    taken through JSON itself, so tuples, non-string keys and the float forms
+    are JSON's own."""
+    node = json.loads(json.dumps(node, ensure_ascii=False))
+
+    def encode(value: Any, depth: int) -> str:
+        inner, outer = " " * (indent * (depth + 1)), " " * (indent * depth)
+        if isinstance(value, dict) and value:
+            items = [f"{inner}{json.dumps(k, ensure_ascii=False)}: {encode(v, depth + 1)}"
+                     for k, v in value.items()]
+            return "{\n" + ",\n".join(items) + "\n" + outer + "}"
+        if isinstance(value, list) and value and not all(
+                v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
+                for v in value):
+            items = [inner + encode(v, depth + 1) for v in value]
+            return "[\n" + ",\n".join(items) + "\n" + outer + "]"
+        return json.dumps(value, ensure_ascii=False)
+    return encode(node, 0)
 
 
 def run_document(
@@ -380,6 +550,7 @@ def run_document(
     today: datetime.date,
     sweeps: Sequence[str] = (),
     break_evens: Sequence[str] = (),
+    break_even_done: Sequence[str] = (),
     decompose: bool = False,
     decompose_paths: Optional[int] = None,
     crash_panel: Optional[str] = None,
@@ -394,7 +565,8 @@ def run_document(
     reads as today (anchor validity, the prior's time anchor). The options
     are `run_pipeline`'s. Raises `RunRefused` with the CLI's exact message."""
     return document(run_pipeline(
-        raw, today=today, sweeps=sweeps, break_evens=break_evens, decompose=decompose,
+        raw, today=today, sweeps=sweeps, break_evens=break_evens,
+        break_even_done=break_even_done, decompose=decompose,
         decompose_paths=decompose_paths, crash_panel=crash_panel,
         monte_carlo=monte_carlo, deterministic=deterministic,
     ))

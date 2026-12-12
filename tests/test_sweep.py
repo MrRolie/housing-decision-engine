@@ -40,7 +40,13 @@ class TestRun:
         rows = result["rows"]
         assert [r["best"] for r in rows] == ["rent", "condo"]
         assert set(rows[0]["totals"]) == {"condo", "rent"}
-        assert result["flips"] == [{"from_value": 500, "from_best": "rent", "to_value": 6000, "to_best": "condo"}]
+        (flip,) = result["flips"]
+        assert {k: flip[k] for k in ("from_value", "from_best", "to_value", "to_best")} == {
+            "from_value": 500, "from_best": "rent", "to_value": 6000, "to_best": "condo"}
+        # the table's words (trial 15 A K3), plans named as the table names them
+        (change,) = result["lead_changes"]
+        assert change["plain"].startswith("If rent is $6,000 a month rather than $500 (")
+        assert change["plain"].endswith("): buying now is clearly the cheapest."), change
 
     def test_refused_point_is_reported_not_skipped(self):
         result = run_sweep(RAW, "years", [0, 10], monte_carlo=False)
@@ -517,7 +523,13 @@ class TestOneSidedSweepOfAPlaceholder:
 
     def test_it_reaches_stderr_and_the_read_back(self, tmp_path, monkeypatch, capsys):
         import yaml
-        cfg = tmp_path / "c.yaml"; cfg.write_text(yaml.safe_dump(self._raw()))
+        raw = self._raw()
+        # rev-r16 B2: a run's block lists every figure the table prints
+        raw["sources"] = {**{k: "user" for k in (
+            "years", "condo.initial_value", "condo.value_growth_rate", "condo.monthly_fee",
+            "condo.other_recurring_costs", "condo.purchase_costs",
+            "rent.invested_down_payment", "condo.all_cash")}, **raw["sources"]}
+        cfg = tmp_path / "c.yaml"; cfg.write_text(yaml.safe_dump(raw))
         monkeypatch.setattr(sys, "argv", ["hde", str(cfg), "--no-monte-carlo",
                                           "--sweep", "rent.monthly_rent=1900,2200"])
         assert cli_main() == 0

@@ -1,6 +1,7 @@
 {
   "engine_version": "<masked>",
   "warnings": [
+    "condo: not modelled — other_recurring_costs (upkeep inside the unit: no published figure prices it) — owner costs are understated, which biases the verdict toward buying",
     "decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=25.0% (unattributed), simulation.condo_fee_vol=8.0% (unattributed), simulation.other_cost_vol=12.0% (unattributed), economic.inflation_vol=1.0% (unattributed), condo.events=2 entries (timing_std_years 2, cost_vol 35.0%, hazard_base 0.05, hazard_growth 0.03) (unattributed), house.events=6 entries (timing_std_years 2, cost_vol 30.0%, hazard_base 0.03, hazard_growth 0.04) (unattributed) — the deterministic line alone says house by $25,893 (7.9% of its PV — decisive under the 5% band)"
   ],
   "assumptions": {
@@ -456,6 +457,7 @@
     "tax": null,
     "demographic_prior": null,
     "read_back": [
+      "[warning] condo: not modelled — other_recurring_costs (upkeep inside the unit: no published figure prices it) — owner costs are understated, which biases the verdict toward buying",
       "[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=25.0% (unattributed), simulation.condo_fee_vol=8.0% (unattributed), simulation.other_cost_vol=12.0% (unattributed), economic.inflation_vol=1.0% (unattributed), condo.events=2 entries (timing_std_years 2, cost_vol 35.0%, hazard_base 0.05, hazard_growth 0.03) (unattributed), house.events=6 entries (timing_std_years 2, cost_vol 30.0%, hazard_base 0.03, hazard_growth 0.04) (unattributed) — the deterministic line alone says house by $25,893 (7.9% of its PV — decisive under the 5% band)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
       "defaults applied: condo.selling_cost_rate=5.0% [WOWA 2026], house.selling_cost_rate=5.0% [WOWA 2026]",
@@ -471,6 +473,7 @@
       "house other costs: home_insurance $1,200/yr [no anchor match — hde --print-anchors]"
     ],
     "read_back_short": [
+      "[warning] condo: not modelled — other_recurring_costs (upkeep inside the unit: no published figure prices it) — owner costs are understated, which biases the verdict toward buying",
       "[warning] decisiveness rests on uncertainty inputs no sources: entry attributes — typed in the config with nobody's name on them, so the engine cannot say whose figures they are: simulation.house_maintenance_vol=25.0% (unattributed), simulation.condo_fee_vol=8.0% (unattributed), simulation.other_cost_vol=12.0% (unattributed), economic.inflation_vol=1.0% (unattributed), condo.events=2 entries (timing_std_years 2, cost_vol 35.0%, hazard_base 0.05, hazard_growth 0.03) (unattributed), house.events=6 entries (timing_std_years 2, cost_vol 30.0%, hazard_base 0.03, hazard_growth 0.04) (unattributed) — the deterministic line alone says house by $25,893 (7.9% of its PV — decisive under the 5% band)",
       "sources: none declared — the read-back cannot tell the user's numbers from the assistant's",
       "decisiveness: P(house cheapest) = 73% ≥ 65% floor [hde verdict rule]",
@@ -549,5 +552,176 @@
     "prob_house_cheapest": 0.7276666666666667,
     "prob_rent_cheapest": null,
     "affordability_mc": null
-  }
+  },
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 30 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "house",
+        "label": "Buying the house now",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Buying the house now",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "condo",
+        "label": "Buying the condo now",
+        "gap": 25893,
+        "gap_frac": 0.0791,
+        "within_band": false,
+        "cells": [
+          "Buying the condo now",
+          "$25,893 more"
+        ]
+      }
+    ],
+    "lead": "Buying the house now is clearly the cheapest; buying the condo now costs clearly more than the cheapest.",
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "Condo price",
+        "figure": "$420,000",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.initial_value"
+        ]
+      },
+      {
+        "label": "House price",
+        "figure": "$500,000",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "30 years",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "condo.first_time_buyer"
+        ]
+      },
+      {
+        "label": "Condo prices",
+        "figure": "rise 4.60% a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.value_growth_rate"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 5.60% a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Condo fee",
+        "figure": "$550 a month",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.monthly_fee"
+        ]
+      },
+      {
+        "label": "Condo unit insurance",
+        "figure": "$600 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.unit_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo parking fee",
+        "figure": "$1,200 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.parking_fee.annual_amount"
+        ]
+      },
+      {
+        "label": "House home insurance",
+        "figure": "$1,200 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "House landscaping",
+        "figure": "$1,000 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.landscaping.annual_amount"
+        ]
+      },
+      {
+        "label": "House snow removal",
+        "figure": "$350 a year",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.snow_removal.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo extra closing costs",
+        "figure": "$6,300",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "condo.purchase_costs"
+        ]
+      },
+      {
+        "label": "House extra closing costs",
+        "figure": "$7,500",
+        "source": "no source given",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 30 years: the down payment, condo fees, upkeep, unit insurance, parking fee, home insurance, landscaping, snow removal and closing costs. Then each path gets credit for what you'd own at the end: the home sold, minus selling costs. Everything is in today's dollars, so money from different years compares fairly.",
+    "next_call": []
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    }
+  ]
 }

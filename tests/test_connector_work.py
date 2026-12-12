@@ -15,7 +15,7 @@ import pytest
 import yaml
 
 from hde import connector_work as work
-from hde.run import RunRefused, run_document, run_pipeline
+from hde.run import RunRefused, dumps, run_document, run_pipeline
 from hde.serialization import READ_BACK_HEADER
 
 REPO = Path(__file__).resolve().parent.parent
@@ -29,7 +29,7 @@ def _raw(rel=MORTGAGE):
 
 
 def _dumps(doc):
-    return json.dumps(doc, indent=2, ensure_ascii=False)
+    return dumps(doc)
 
 
 def _document_of(text):
@@ -141,10 +141,13 @@ def test_a_huge_range_sweep_is_refused_before_it_is_expanded(monkeypatch):
 
 def test_break_even_keys_cap():
     raw = _raw()
-    three = ["rent.monthly_rent", "house.initial_value", "discount_rate=0.01:0.06"]
-    assert _caps(raw, break_evens=three) is None
-    refusal = _caps(raw, break_evens=three + ["house.mortgage_rate"])
-    assert refusal is not None and "3" in refusal and "4" in refusal
+    # judge10 T3: five (eight measured 28.3 s at the other caps, against 30 s)
+    keys = ["rent.monthly_rent", "house.initial_value", "discount_rate=0.01:0.06",
+             "house.mortgage_rate", "house.value_growth_rate", "house.purchase_costs",
+             "house.annual_maintenance_rate", "rent.rent_escalation_rate", "income.annual_income"]
+    assert _caps(raw, break_evens=keys[:5]) is None
+    refusal = _caps(raw, break_evens=keys[:6])
+    assert refusal is not None and "5" in refusal and "6" in refusal
 
 
 def test_crash_panel_cells_cap():
@@ -317,7 +320,10 @@ def test_the_read_back_comes_before_the_document(which):
     assert not is_error
     run = run_pipeline(_raw(FTB), today=TODAY)
     lines = run.read_back_short if which == "short" else run.read_back
-    block = "\n".join([READ_BACK_HEADER, *lines])
+    # judge11 C2: the calls that fill the empty cells close the block
+    calls = run_document(_raw(FTB), today=TODAY)["ranking"]["next_call"]
+    assert calls
+    block = "\n".join([READ_BACK_HEADER, *lines, *calls])
     head = text[:text.index("\n{\n")]
     if which != "short":
         assert any(l.startswith("defaults applied: ") for l in lines)
@@ -400,7 +406,51 @@ def test_the_answer_flow_carries_the_rules_an_answer_depends_on():
     for must in ("ONE message", "never invent", "the user's own figure", "anchor",
                  "estimate", "[warning]", "never a recommendation", "Québec", "Ontario"):
         assert must in flow, must
-    assert len(flow.split()) < 600
+    # raised from < 600 for the round-3 items, to 680 for the 20%-down line's
+    # year and sign and renting's own money left in the lead (2026-12-07), to
+    # 700 for the living-with-family intake clause only (2026-12-08), to 735
+    # for judge round 7's J3, J4, J6 and the tie's margin said plainly (ruled
+    # 2026-12-08: a cold reader is the test, so no cryptic wording); the
+    # shape rebuild (2026-12-08) brought it down to 665: the table rule and
+    # the engine's plain lines replace the lead's and the verdict's clauses;
+    # to 700 for judge round 8's items 1-2 (the rate with no quote named as a
+    # guess, ranked by its flip; an FHSA amount never given left out); to 705
+    # for judge round 8's items 4, 6 and 7 (the not-advice line verbatim, the
+    # first-home question, "floor"'s plain word, one rate form, renewal as a
+    # break-even), both raises reported to the lead for a ruling; to 731 for
+    # the friend's voice (ruled 2026-12-09: "the 705-word flow cap can move
+    # if the rewrite needs it"): the table of numbers' columns and its why
+    # and direction rule, the method line, the causes part, and the intake's
+    # break-even on each guess that moves the verdict; to 736 for judge11 C2
+    # and C6 (the second call the [next call] lines name, its fill rule, each
+    # call's losing line, the fine print in one line), reported to the lead;
+    # to 743 for judge11's coarsening (a null lead said in the lead's two
+    # shapes), reported to the lead; to 749 for rev-r16 S2 (the second call
+    # passes break_even_done), reported to the lead
+    assert len(flow.split()) <= 749
+
+
+def test_the_flow_asks_a_household_at_home_for_its_move_and_its_saving():
+    """docs/specs/2026-12-08-living-with-family.md: intake (2) asks the move-out
+    year and the apartment's rent; the saving is asked once, in (3), only when
+    a wait is in play (rev-r6 D4: (2) asked it and (3) said cost_gap, which is
+    refused at home); the lead quotes the money left after the move."""
+    flow = work.answer_flow()
+    intake = flow.split("(2)", 1)[1].split("(3)", 1)[0]
+    for must in ("living with family: 0 or their contribution", "\"when would you move out?\"",
+                 "apartment rent"):
+        assert must in intake, must
+    assert "put aside" not in intake and "monthly_saving" not in intake
+    waiting = flow.split("(3)", 1)[1].split("(4)", 1)[0]
+    assert waiting.startswith(" only if waiting is asked:")
+    assert flow.count('"how much could you put aside each month"') == 1
+    assert ('"how much could you put aside each month" (wait.monthly_saving) at home or with '
+            in flow.split("(3)", 1)[1])
+    assert "else cost_gap" in flow.split("(3)", 1)[1].split(";", 1)[0]
+    # the friend's voice (2026-12-09) has no stretch part: renting's share
+    # after the move is said as its breach warning (tests/test_judge6_sentences.py)
+    causes = flow.split("\n6. ", 1)[1].split("\n7. ", 1)[0]
+    assert "after_move_out" not in causes
 
 
 def test_no_connector_text_tells_anyone_what_to_do():
@@ -431,7 +481,7 @@ def test_the_answer_flow_states_no_default_the_engine_lacks():
 
 def test_every_flag_an_engine_line_names_maps_to_a_tool():
     flow = work.answer_flow()
-    mapping = flow[flow.index("Where an engine line names"):].split("\n\n", 1)[0]
+    mapping = flow[flow.index("Engine flags:"):].split("\n\n", 1)[0]
     for flag, tool in (("--read-back full", 'read_back="full"'), ("--sweep", "sweep"),
                        ("--break-even", "break_even"), ("--crash-panel", "crash_panel"),
                        ("--print-anchors", "housing_source"),
@@ -441,10 +491,12 @@ def test_every_flag_an_engine_line_names_maps_to_a_tool():
 
 def test_the_intake_runs_a_mortgage_in_nominal_mode():
     """The skill's gate 3 (2026-09-02): a mortgage means economic.mode: nominal,
-    rates as quoted; the intake says so, and why, before the first run."""
+    rates as quoted; the intake says so before the first run. The why left the
+    flow for room (judge round 4): the engine refuses real mode for a financed
+    wait and warns for any other mortgage, saying it overstates (below)."""
     intake = work.answer_flow_section("Before calling housing_compare")
     line = next(l for l in intake.splitlines() if "economic.mode: nominal" in l)
-    assert "mortgage" in line and "as quoted" in line and "overstate" in line
+    assert "mortgage" in line and "as quoted" in line
 
 
 def test_the_reason_given_for_nominal_is_the_engines_own_warning():
@@ -458,8 +510,9 @@ def test_the_reason_given_for_nominal_is_the_engines_own_warning():
 @pytest.mark.parametrize("kw,split", [
     (dict(sweeps=["rent.monthly_rent=1000:3000:4"]), True),
     (dict(sweeps=["rent.monthly_rent=1000,1500,2000,2500"]), True),
-    (dict(break_evens=["rent.monthly_rent", "house.initial_value", "discount_rate",
-                       "house.mortgage_rate"]), True),
+    (dict(break_evens=["rent.monthly_rent", "house.initial_value", "discount_rate=0.01:0.06",
+                       "house.mortgage_rate", "house.value_growth_rate", "house.purchase_costs",
+                       "house.annual_maintenance_rate", "rent.rent_escalation_rate", "income.annual_income"]), True),
     (dict(crash_panel="drop=0.1,0.2;year=1;recovery=permanent"), True),
     (dict(years=41), False),
     (dict(num_sims=10_001), False),
@@ -493,13 +546,70 @@ def test_the_intake_names_the_inflation_anchor_a_nominal_run_needs():
     assert said and f"{anchor:.1%}" in said[0]
 
 
-def test_the_intake_names_the_anchors_of_the_defaults_it_offers():
-    """The defaults the intake states are named by their anchors, which
-    housing_source returns; no figure of the intake's own stands for them."""
+def test_the_intake_names_three_defaults_by_their_anchors_and_the_rest_wait():
+    """Cold trials 2026-12-07: a list of every default took ~400 words of each
+    intake, and one offered the posted rate as the default. The intake names
+    at most three, the ones that move the verdict, by their anchors (which
+    housing_source returns, no figure of the intake's own); the rate is the
+    contracted one, the posted rate only its ceiling (ruled 2026-09-05)."""
     import re
     from hde.serialization import anchors_to_dict
     intake = work.answer_flow_section("Before calling housing_compare")
-    line = next(l for l in intake.splitlines() if "state every modelling default" in l)
-    for anchor in ("simulation.discount_rate", "condo.house.selling_cost_rate"):
+    assert "state every modelling default" not in intake
+    line = next(l for l in intake.splitlines() if "at most three assumed defaults" in l)
+    assert "defaults that move the verdict: price growth" in line
+    assert "how long they stay" in line
+    for anchor in ("house.value_growth_rate", "mortgage_rate.contracted_5y_insured",
+                   "mortgage_rate.contracted_5y_uninsured", "mortgage_rate.posted_5y"):
         assert anchor in line and anchor in anchors_to_dict(), anchor
-    assert not re.search(r"\d\s*%", line), line
+    assert "mortgage_rate.posted_5y only as a ceiling" in line
+    assert line.index("contracted_5y_insured below 20% down") < line.index("posted_5y")
+    # the rest wait to be asked for: part 3 says so once (cut here 2026-12-07;
+    # the friend's voice 2026-12-09)
+    answer = work.answer_flow_section("The answer")
+    # rev-r14: the smaller figures are offered once, with the fine print (part 9)
+    assert "ask to see them all" not in answer
+    last = next(l for l in answer.splitlines() if l.startswith("9. "))
+    assert "smaller standard figures" in last and "fine print" in last
+    assert "fine print" not in line
+    assert not re.search(r"\d\s*%", line.replace("20% down", "")), line
+
+
+def test_the_intake_types_the_keys_rule_5_breaks_even():
+    """Round 3, 4(a) and item 9: a break-even on an omitted key has no base
+    value to state, so the intake types price growth (flat after inflation
+    when unsure: the engine's own default, 0% real) and, with a mortgage and a
+    stay past the first term, the renewal ladder at today's rate; rule 5 breaks
+    even on renewal rates only when typed. The engine side:
+    test_warning_notes.py's _flow_typed tests."""
+    intake = work.answer_flow_section("Before calling housing_compare")
+    rng = next(l for l in intake.splitlines() if l.startswith("- A range is"))
+    assert "key typed (growth unsure: flat after inflation)" in rng
+    mortgage = next(l for l in intake.splitlines() if "economic.mode: nominal" in l)
+    assert ("past a 5-year stay, mortgage_renewal_years: 5, mortgage_renewal_rates today's rate"
+            in mortgage)
+    # judge round 9 (item 1): every guess, the typed ones included; the
+    # friend's voice (2026-12-09): each that moves the verdict, nearest first
+    assert "Break even on every guess you typed" in rng
+
+
+@pytest.mark.parametrize("years,prices", [(5, False), (6, True)])
+def test_a_ladder_typed_for_a_stay_of_the_first_term_or_less_prices_nothing(years, prices):
+    """Follow-up to item 9: the intake types the ladder only past a 5-year
+    stay, because within the first term the engine prices none of it (and says
+    so in a warning the answer would have to carry), and a renewal break-even
+    there finds no change. Past it, the first renewal is priced."""
+    raw = _raw("examples/wait_then_buy_tight.yaml")
+    raw["years"], raw["wait"]["years"] = years, 2
+    raw["house"].update(mortgage_renewal_years=5,
+                        mortgage_renewal_rates=raw["house"]["mortgage_rate"])
+    raw["sources"].update({"house.mortgage_renewal_rates": "assistant",   # judge11 C3, rev-r17 S2:
+                           "house.mortgage_renewal_years": "assistant"})  # a typed figure is listed
+    doc = run_document(raw, today=TODAY, monte_carlo=False,
+                       break_evens=["house.mortgage_renewal_rates"])
+    idle = [w for w in doc["warnings"] if "the stated renewal ladder prices nothing" in w]
+    assert bool(idle) is not prices, doc["warnings"]
+    if not prices:
+        assert "first renewal falls at year 6, past the 5-year horizon" in idle[0]
+        sides = doc["break_evens"][0]["cheapest_changes"]["sides"]
+        assert all(s["becomes"] is None for s in sides)

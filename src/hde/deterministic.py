@@ -18,6 +18,7 @@ from .models import (
     ComparisonSpec,
     ComparisonDeterministicResult,
     OptionResult,
+    InputError,
     AffordabilityReport,
     RentParams,
     IncomeParams,
@@ -385,6 +386,7 @@ def _compute_condo_option(
     econ: EconomicParams,
     hbp_repayment_pv: float = 0.0,
     drop_path: Optional[Sequence[float]] = None,
+    trace: Optional[List[float]] = None,
 ) -> OptionResult:
     """
     Compute the deterministic OptionResult for a condo.
@@ -393,6 +395,11 @@ def _compute_condo_option(
     panel row's (`crash_panel.drop_path`) or the option's expected crash loss
     (`monte_carlo.expected_crash_path`). The sale value is multiplied by m(years),
     and nothing else a condo prices reads its value. None: today's call.
+
+    `trace`, when a list is passed, receives each year's undiscounted
+    non-financing outlay (fee + other costs + events − the reserve's coverage),
+    years 1..N in order — the owner flows a later purchase takes over. The
+    accumulations below are untouched by it.
 
     Preserves the exact year-by-year arithmetic of the original engine:
     per-year fee escalation, reserve accrual, and reserve coverage of events.
@@ -435,12 +442,14 @@ def _compute_condo_option(
         reserve_contribution = condo_fee * condo.reserve_contribution_rate
         reserve_balance += reserve_contribution
         fee_pv += pv_single(condo_fee, discount_rate, year)
+        outlay = condo_fee
 
         # Other recurring costs
         for idx, rec_cost in enumerate(condo.other_recurring_costs):
             rec_growth = other_cost_growth[idx]
             amount = rec_cost.annual_amount * (1 + rec_growth) ** year
             other_pv += pv_single(amount, discount_rate, year)
+            outlay += amount
 
         # Events: record gross cost, and the reserve coverage as a separate offset
         for event in condo.events:
@@ -450,6 +459,9 @@ def _compute_condo_option(
                 reserve_balance -= covered
                 events_pv += pv_single(event_cost, discount_rate, year)
                 reserve_pv -= pv_single(covered, discount_rate, year)
+                outlay += event_cost - covered
+        if trace is not None:
+            trace.append(outlay)
 
     condo_value_growth = _effective_growth_rate(condo.value_growth_rate, econ)
     _require_valued_growth(condo_value_growth, "condo")
@@ -465,9 +477,10 @@ def _compute_condo_option(
     )
     total_pv = (fee_pv + events_pv + other_pv + reserve_pv
                 + downpayment_pv + mortgage_pv + terminal_equity_pv
-                + condo.purchase_costs + hbp_repayment_pv)
+                + condo.purchase_costs - condo.purchase_credit + hbp_repayment_pv)
     breakdown = {
-        "purchase_costs_pv": condo.purchase_costs,
+        # net of Québec's first-time-buyer credit, cash the same year
+        "purchase_costs_pv": condo.purchase_costs - condo.purchase_credit,
         "fee_pv": fee_pv,
         "events_pv": events_pv,
         "other_pv": other_pv,
@@ -487,6 +500,7 @@ def _compute_house_option(
     econ: EconomicParams,
     hbp_repayment_pv: float = 0.0,
     drop_path: Optional[Sequence[float]] = None,
+    trace: Optional[List[float]] = None,
 ) -> OptionResult:
     """
     Compute the deterministic OptionResult for a house.
@@ -495,6 +509,11 @@ def _compute_house_option(
     panel row's or the option's expected crash loss. The sale value is multiplied
     by m(years) and year t's maintenance by m(t), since maintenance is a rate on
     the value the house has that year. None: today's call.
+
+    `trace`, when a list is passed, receives each year's undiscounted
+    non-financing outlay (maintenance + other costs + events), years 1..N in
+    order — the owner flows a later purchase takes over. The accumulations
+    below are untouched by it.
 
     Preserves the exact year-by-year arithmetic of the original engine:
     value growth, age/condition maintenance curve, events, and other costs.
@@ -533,17 +552,22 @@ def _compute_house_option(
         else:
             maint_amount = maintenance_rate * (house_value * drop_path[year - 1])
         maintenance_pv += pv_single(maint_amount, discount_rate, year)
+        outlay = maint_amount
 
         # Other recurring costs
         for idx, rec_cost in enumerate(house.other_recurring_costs):
             rec_growth = other_cost_growth[idx]
             amount = rec_cost.annual_amount * (1 + rec_growth) ** year
             other_pv += pv_single(amount, discount_rate, year)
+            outlay += amount
 
         # Events
         for event in house.events:
             if event_years[event.name] == year:
                 events_pv += pv_single(event.base_cost, discount_rate, year)
+                outlay += event.base_cost
+        if trace is not None:
+            trace.append(outlay)
 
     value_N = house.initial_value * (1 + house_value_growth) ** sim.years
     if drop_path is not None:
@@ -556,9 +580,10 @@ def _compute_house_option(
     )
     total_pv = (maintenance_pv + events_pv + other_pv
                 + downpayment_pv + mortgage_pv + terminal_equity_pv
-                + house.purchase_costs + hbp_repayment_pv)
+                + house.purchase_costs - house.purchase_credit + hbp_repayment_pv)
     breakdown = {
-        "purchase_costs_pv": house.purchase_costs,
+        # net of Québec's first-time-buyer credit, cash the same year
+        "purchase_costs_pv": house.purchase_costs - house.purchase_credit,
         "maintenance_pv": maintenance_pv,
         "events_pv": events_pv,
         "other_pv": other_pv,
@@ -587,6 +612,19 @@ def expected_rent_for(rent: RentParams, years: int, econ: EconomicParams) -> Lis
         [_effective_growth_rate(rent.rent_escalation_rate, econ)] * years,
         [_effective_growth_rate(rent.reset_market_escalation_rate, econ)] * years,
         rent.reset_hazard, years)
+
+
+def moved_out_rents(rent: RentParams, years: int, econ: EconomicParams) -> List[float]:
+    """Year t's rent, t = 1..years, for a household living with family to
+    `rent.move_out_year` Y: its own figure (0, or a contribution) on its own
+    track through Y, then the apartment's on the market track from Y + 1,
+    both tracks escalating from today exactly as `monte_carlo._pv_reset_series`
+    prices a reset (docs/specs/2026-12-08-living-with-family.md)."""
+    own = _effective_growth_rate(rent.rent_escalation_rate, econ)
+    market = _effective_growth_rate(rent.reset_market_escalation_rate, econ)
+    return [rent.monthly_rent * 12 * (1 + own) ** year if year < rent.step_year
+            else rent.reset_to_monthly_rent * 12 * (1 + market) ** year
+            for year in range(1, years + 1)]
 
 
 def _compute_rent_option(
@@ -619,6 +657,8 @@ def _compute_rent_option(
     annual_rent = rent.monthly_rent * 12
     if rent.reset_hazard > 0:
         rent_pv = pv_series(dict(enumerate(expected_rent_for(rent, sim.years, econ), start=1)), dr)
+    elif rent.move_out_year is not None:
+        rent_pv = pv_series(dict(enumerate(moved_out_rents(rent, sim.years, econ), start=1)), dr)
     else:
         rent_pv = pv_recurring_with_escalation(annual_rent, rent_escalation, dr, sim.years)
     events_pv = _compute_events_pv(rent.events, dr, sim.years)
@@ -655,6 +695,34 @@ def _compute_rent_option(
     return OptionResult(total_pv=total_pv, breakdown=breakdown)
 
 
+def rent_flows(rent: RentParams, sim: SimulationParams, econ: EconomicParams) -> List[float]:
+    """The renter's undiscounted outlay by year, 1..N: the rent (the expected
+    rent with a `reset_hazard` above 0), the other recurring costs and the
+    events at their best-guess years — year by year what `_compute_rent_option`
+    prices in closed form, so a purchase made in year k can stop paying them
+    after k."""
+    rent_escalation = _effective_growth_rate(rent.rent_escalation_rate, econ)
+    if rent.reset_hazard > 0:
+        rents = list(expected_rent_for(rent, sim.years, econ))
+    elif rent.move_out_year is not None:
+        rents = moved_out_rents(rent, sim.years, econ)
+    else:
+        rents = [rent.monthly_rent * 12 * (1 + rent_escalation) ** year
+                 for year in range(1, sim.years + 1)]
+    growth = [_effective_growth_rate(c.escalation_rate, econ) for c in rent.other_recurring_costs]
+    event_years = [_event_year_deterministic(e, sim.years) for e in rent.events]
+    flows = []
+    for year in range(1, sim.years + 1):
+        outlay = rents[year - 1]
+        for cost, g in zip(rent.other_recurring_costs, growth):
+            outlay += cost.annual_amount * (1 + g) ** year
+        for event, fired in zip(rent.events, event_years):
+            if fired == year:
+                outlay += event.base_cost
+        flows.append(outlay)
+    return flows
+
+
 def _compute_income_trajectory(
     income: IncomeParams, years: int, econ: Optional[EconomicParams] = None,
 ) -> List[float]:
@@ -676,6 +744,27 @@ def _compute_income_trajectory(
         if t < years - 1:
             current *= (1 + growth)
     return trajectory
+
+
+def mortgage_payments_by_year(
+    params, years: int, renewal_rates: Optional[Sequence[float]] = None,
+) -> List[float]:
+    """The owned option's mortgage payment in years 1..`years`, undiscounted:
+    the level payment, stepped by a renewal ladder (spec §4), 0 once amortized
+    and for an all-cash option. The affordability numerator's one home of it,
+    which the wait's money left also reads to swap in its own loan."""
+    if getattr(params, "all_cash", False) or (
+            params.down_payment is None or params.mortgage_rate is None
+            or params.mortgage_term_years is None):
+        return [0.0] * years
+    from .pv import mortgage_payment as _mortgage_payment
+    loan = params.initial_value - params.down_payment + params.financed_purchase_costs
+    payment = _mortgage_payment(loan, params.mortgage_rate, params.mortgage_term_years)
+    term = params.mortgage_term_years
+    segments = renewal_segments_for(params, renewal_rates)
+    return [payment_in_year(segments, year) if segments is not None
+            else (payment if year <= term else 0.0)
+            for year in range(1, years + 1)]
 
 
 def _annual_costs_for_option(
@@ -710,7 +799,8 @@ def _annual_costs_for_option(
     `rent.reset_hazard`. From that year on the ratio is computed against the
     MARKET rent rather than this household's. It is None for the deterministic
     report, which draws nothing, and for every path of a run that does not wire
-    the channel.
+    the channel. A household living with family (`rent.move_out_year` Y) has
+    its reset at a known year, Y + 1, on every path and in the report alike.
 
     Why it has to be here: this function is the one home for the affordability
     cost convention — year 1 carries no escalation, unlike the PV engine's
@@ -720,20 +810,8 @@ def _annual_costs_for_option(
     **0.0** on a config where the reset pushed the rent burden from 23.8% to
     70.3% of income against a 32% threshold on 998 of 1,000 paths.
     """
-    # Compute the level mortgage payment once (0 if all_cash or no mortgage block)
-    mort_payment = 0.0
-    mort_term = 0
-    segments = None
-    if option_type in ("house", "condo") and not getattr(params, "all_cash", False):
-        if (params.down_payment is not None and params.mortgage_rate is not None
-                and params.mortgage_term_years is not None):
-            from .pv import mortgage_payment as _mortgage_payment
-            loan = params.initial_value - params.down_payment + params.financed_purchase_costs
-            mort_payment = _mortgage_payment(loan, params.mortgage_rate, params.mortgage_term_years)
-            mort_term = params.mortgage_term_years
-            # A renewal ladder steps the payment; the affordability ratio steps
-            # with it (spec §4). No ladder, no change to the line below.
-            segments = renewal_segments_for(params, renewal_rates)
+    mortgage = (mortgage_payments_by_year(params, sim.years, renewal_rates)
+                if option_type in ("house", "condo") else [0.0] * sim.years)
 
     # Nominal mode composes inflation into every escalation, exactly as the PV
     # engine does (`econ` was accepted and ignored here,
@@ -741,14 +819,15 @@ def _annual_costs_for_option(
     def _g(rate: float) -> float:
         return _effective_growth_rate(rate, econ)
 
+    if option_type == "rent" and params.move_out_year is not None:
+        rent_reset_year = params.step_year
     if event_years is None:
         event_years = [_event_year_deterministic(ev, sim.years) for ev in params.events]
     _check_drop_path(drop_path, sim.years)
     costs: List[float] = []
     for t in range(sim.years):
         year = t + 1
-        mort_t = (payment_in_year(segments, year) if segments is not None
-                  else (mort_payment if year <= mort_term else 0.0))
+        mort_t = mortgage[t]
         ev_cost = sum(
             ev.base_cost for ev, fired in zip(params.events, event_years)
             if fired == year
@@ -779,6 +858,25 @@ def _annual_costs_for_option(
             else:
                 base = params.monthly_rent * 12 * ((1 + _g(params.rent_escalation_rate)) ** t)
             costs.append(base + ev_cost + other_cost)
+    return costs
+
+
+def wait_cost_series(renting: Sequence[float], owning: Sequence[float],
+                     own_loan: Sequence[float], record: Any) -> List[float]:
+    """The wait's housing cash costs in years 1..H, in the run's dollars: the
+    renter's through its purchase year k, then the owned option's costs with
+    the year-k loan's payment in place of buying now's own; the renter's
+    throughout when it never buys (k None). The one splice, read by the
+    central line (`series.wait_costs`) and by each Monte Carlo path with that
+    path's own arrays and record."""
+    k = record.purchase_year
+    costs: List[float] = []
+    for year in range(1, len(renting) + 1):
+        if k is None or year <= k:
+            costs.append(renting[year - 1])
+        else:
+            paid = record.loan_payments[year - k - 1] if record.loan_payments else 0.0
+            costs.append(owning[year - 1] - own_loan[year - 1] + paid)
     return costs
 
 
@@ -897,8 +995,27 @@ def compute_deterministic(
     )
 
     income_report = None
-    if spec.income is not None:
+    if spec.income is not None and spec.income.annual_income is not None:
         income_report = _compute_affordability_report(spec.income, spec, drop_path)
+
+    # Rent N years, then buy: the central line's wait, ranked with the others.
+    wait_central = None
+    if spec.wait is not None:
+        if drop_path is not None:
+            raise InputError(
+                "wait: a stated drop path (the crash panel) is not priced beside a wait — "
+                "the delayed purchase reads its own central value track")
+        from .wait import central_wait
+        wait_central = central_wait(spec, spec.wait)
+        if income_report is not None:
+            from .series import wait_costs
+            costs = wait_costs(spec, wait_central.record)
+            ratios = [c / inc if inc > 0 else float("inf")
+                      for c, inc in zip(costs, income_report.annual_incomes)]
+            income_report.wait_ratios = ratios
+            income_report.years_wait_exceeds = [
+                t + 1 for t, r in enumerate(ratios) if r > income_report.threshold]
+            income_report.wait_purchase_year = wait_central.record.purchase_year
 
     # S4b: a loaded ScenarioPrior stamps its identity on the result payload
     # (its drift enters the Monte Carlo only; real in either mode — nominal
@@ -928,12 +1045,21 @@ def compute_deterministic(
             and expected_crash_path(params.price_shock, 1) is not None
         )
 
+    # The wait's year 1 is always a renting year (k >= 1): the renter's cash,
+    # plus the saving it sets aside, which stays the household's own money.
+    if wait_central is not None and rent_result is not None:
+        wait_central.result.cash_year1 = rent_result.cash_year1 + wait_central.savings[0]
+        wait_central.result.principal_year1 = 0.0
+        wait_central.result.appreciation_year1 = 0.0
+
     return ComparisonDeterministicResult(
         condo=condo_result,
         house=house_result,
         rent=rent_result,
         income_report=income_report,
         market_scenario=provenance,
+        wait=wait_central.result if wait_central is not None else None,
+        wait_central=wait_central,
     )
 
 

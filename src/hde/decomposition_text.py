@@ -42,6 +42,7 @@ from decimal import Decimal
 from typing import List, Optional, Sequence, Tuple
 
 from . import decomposition_math
+from .money import money
 from .decomposition_math import sum_lies_above_one
 from .decomposition_run import ceiled_figure, signed_dollars
 
@@ -263,7 +264,7 @@ def _level_cells(row: LevelRow) -> Tuple[str, str]:
     level = row.level
     places = _level_places(level)
     shift = (f"{_shift(_level_point_signed(level), places)} "
-             f"(± ${level.se:,.{places}f})")
+             f"(± {money(level.se, places)})")
     return (_not_resolved(shift, isinstance(level, ResolvedLevel)),
             _prob(level.prob_best_frozen))
 

@@ -187,7 +187,7 @@ lane's cap ranks what stays and never drops an item:
       threshold figure IN the prose (65% floor with Monte Carlo on, else the
       5% tie band), margin or probability, both figures on a `disagreement`,
       `mc_mean_best` when it disagrees, the uncertainty input YOU typed when
-      the block's warning names one, the FHSA rollover haircut when the `tax:`
+      the block's warning names one, the FHSA money's retirement tax when the `tax:`
       block carries it; every figure names its config (flat-price or prior),
       never a flat-price line under a prior headline. With no price view the
       growth break-even (`--break-even <opt>.value_growth_rate`) is mandatory
@@ -236,9 +236,9 @@ the READ-BACK block is outside both.
   it); act 5 only with `market_scenario:`; act 6 only with `rent` plus an
   owned option.
 - `--json`: `engine_version`, `warnings`, `assumptions`, `verdict`,
-  `deterministic`, `monte_carlo` present, and `decomposition` when you passed
-  `--decompose`; every `assumptions.defaults_applied` entry carries an
-  `anchor` with a `source`.
+  `deterministic`, `monte_carlo`; `decomposition` with `--decompose`;
+  `ranking`, `warning_notes` (2+ plans); every
+  `assumptions.defaults_applied` entry carries an `anchor` with a `source`.
 
 ## Escalation
 

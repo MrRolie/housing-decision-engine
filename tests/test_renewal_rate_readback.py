@@ -97,8 +97,10 @@ def test_a_file_run_prints_no_sentence_about_a_ladder(config, monkeypatch, tmp_p
         hits = [phrase for phrase in FORBIDDEN if phrase in text]
         assert hits == [], (stream, hits)
         # The bare word cannot be the pin: the sources echo's `user-stated:`
-        # label carries it on any run with a `sources:` block.
-        loose = [line for line in text.splitlines() if re.search(r"(?<!user-)stated", line)]
+        # label carries it on any run with a `sources:` block, and the
+        # owner-costs warning's "understated" (judge12 J8) on a condo
+        # pricing no insurance: the word, whole.
+        loose = [line for line in text.splitlines() if re.search(r"(?<!user-)\bstated\b", line)]
         assert loose == [], (stream, loose)
 
 

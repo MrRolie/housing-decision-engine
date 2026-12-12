@@ -227,16 +227,18 @@ class TestPremiumTaxNetting:
         cfg = _condo(down_payment=None, cash_available=90_000, purchase_costs=10_000)
         spec = load_config_dict(cfg)
         opt, record = spec.condo, spec.condo.mortgage_insurance
-        # the pile pays the cash costs, the tax, and what is left is the down payment
-        assert (opt.cash_available - opt.purchase_costs - record.premium_tax
+        # the pile pays the cash costs, the tax among them, and what is left is
+        # the down payment
+        assert (opt.cash_available - opt.purchase_costs
                 == pytest.approx(opt.down_payment, abs=1e-6))
         # ... and the tax is self-consistently the tax on the resulting loan
         loan = opt.initial_value - opt.down_payment
         assert record.premium_tax == pytest.approx(
             record.premium_tax_rate * record.rate * loan, abs=1e-6)
-        # purchase_costs stays the CASH closing costs the user typed: the tax
-        # came out of the pile, so adding it there too would double count
-        assert opt.purchase_costs == pytest.approx(10_000.0)
+        # purchase_costs is the CASH at closing: the typed costs plus the tax
+        # (2026-12-06: leaving it out dropped the tax from the year-0 outlay —
+        # the present value charges down payment + purchase_costs)
+        assert opt.purchase_costs == pytest.approx(10_000.0 + record.premium_tax, abs=1e-6)
 
     def test_the_tax_feedback_can_move_the_tier(self):
         """Paying the tax out of the pile shrinks the down payment, which
@@ -249,7 +251,7 @@ class TestPremiumTaxNetting:
         assert record.ltv > 0.85
         # the down payment moved by more than a dollar against the naive netting
         assert opt.down_payment < 85_250 - 10_000 - 1.0
-        assert (opt.cash_available - opt.purchase_costs - record.premium_tax
+        assert (opt.cash_available - opt.purchase_costs
                 == pytest.approx(opt.down_payment, abs=1e-6))
 
 
@@ -396,12 +398,12 @@ class TestReadBack:
         assert "financed_purchase_costs $" not in _financing_line(_base())
 
     def test_the_cash_equation_balances_with_the_premium_tax_in_it(self):
-        """The tax is paid out of the pile, so the sentence that shows the
-        netting must carry it: cash − purchase_costs − premium tax = down
-        payment. Without the term the printed equation is simply false."""
+        """The tax is paid out of the pile, inside purchase_costs, and the
+        sentence that shows the netting names it: cash − purchase_costs
+        (premium tax included) = down payment."""
         line = _financing_line(_condo(down_payment=None, cash_available=90_000,
                                       purchase_costs=10_000))
-        assert ("cash available $90,000 − purchase_costs $10,000 − premium tax $1,061 "
+        assert ("cash available $90,000 − purchase_costs $11,061 (premium tax $1,061 included) "
                 "= down payment $78,939") in line
         assert line.count("$78,939") == 1
 
@@ -429,3 +431,16 @@ class TestReadBack:
         warns = coherence_warnings(load_config_dict(_condo(mortgage_insurance=None)))
         under = [w for w in warns if "under the 20%" in w]
         assert under and "financed_purchase_costs" in under[0]
+
+
+@pytest.mark.parametrize("capital", [{"down_payment": 75_000},
+                                     {"down_payment": None, "cash_available": 75_000}],
+                         ids=["typed down payment", "stated pile"])
+def test_the_premium_tax_alone_does_not_silence_the_closing_costs_ask(capital):
+    """The derived premium tax sits in purchase_costs in both capital forms;
+    it is not a cost the user typed, so a config that typed none is still
+    asked for its notary and transfer tax."""
+    spec = load_config_dict(_condo(**capital))
+    assert spec.condo.mortgage_insurance.premium_tax > 0
+    asks = [w for w in coherence_warnings(spec) if "purchase_costs (" in w]
+    assert asks and "land-transfer tax, notary" in asks[0], coherence_warnings(spec)

@@ -47,11 +47,12 @@ def test_defaults_table_matches_the_registry():
     # disclosure, not a per-field default any config key falls back to, so a
     # "Defaults Summary" row for it would claim the opposite of the truth. Its
     # doc surface is `hde --print-anchors`, and the line that applies it cites
-    # both legs by name.
+    # both legs by name. `down_payment.` is the same: Canada's minimum down
+    # payment is a rule a purchase is refused under, never a value a key takes.
     expected = {n for n in ANCHORS
                 if not n.startswith(("verdict.", "market_scenario.",
                                      "mortgage_insurance.", "land_transfer_tax.",
-                                     "qualifying_rate."))
+                                     "qualifying_rate.", "down_payment."))
                 and not is_reference(n)
                 and n != "economic.inflation_rate.nominal_planning"}
     assert expected <= seen, sorted(expected - seen)

@@ -57,7 +57,24 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                          "present; keys marked required apply only when the block is present"),
         "house": (False, "optional block — at least ONE of condo / house / rent must be present"),
         "rent": (False, "optional block — at least ONE of condo / house / rent must be present"),
-        "income": (False, "optional block; enables affordability ratios"),
+        "income": (False, "optional block; annual_income enables affordability ratios, "
+                          "monthly_take_home money left each month"),
+        "wait": (False, "optional block — rent now, buy the house or condo later: a fourth "
+                        "option, 'wait', priced on the same paths as buying now and renting "
+                        "and ranked by the one verdict. The household rents, keeps "
+                        "rent.invested_down_payment invested and saves each month; it buys "
+                        "the named owned block in the first year from wait.years on in "
+                        "which the pile covers buying now's down-payment share of the "
+                        "then-price, the buffer and the closing costs: cash needed at "
+                        "closing (before any first-time-buyer credit). NEEDS a rent: block "
+                        "and the owned block; a financed one needs economic.mode: nominal "
+                        "and a premium schedule (mortgage_insurance: auto or explicit). "
+                        "REFUSED beside market_scenario, renewal_rates, --crash-panel, "
+                        "--decompose, --story and --plots, with a tax.fhsa still saving "
+                        "(years_until_purchase > 0), tax.hbp_withdrawal or "
+                        "tax.renter_capital.rrsp > 0, and when the best-guess pile never "
+                        "covers the purchase by years − 1 (the refusal quotes the monthly "
+                        "saving that would)"),
         "simulation": (False, "optional block; Monte Carlo + uncertainty knobs"),
         "economic": (False, "optional block; real (default) vs nominal mode"),
         "market_scenario": (False, "optional block; demographic prior (path + geography)"),
@@ -88,14 +105,18 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                            "config key the config actually sets (e.g. rent.monthly_rent, "
                            "simulation.investment_return_vol, house.events for a whole list) to "
                            "'user' (the user's own figure), 'assistant' (a value typed on their "
-                           "behalf) or 'anchor:<name>' (a name from --print-anchors). Affects NO "
-                           "computation: it splits the assumption echo into user-stated / "
+                           "behalf) or 'anchor:<name>' (a name from --print-anchors). It changes "
+                           "no figure the engine computes: it splits the assumption echo into user-stated / "
                            "assistant-typed / anchor-sourced / unattributed lines, and lets the "
                            "engine warn when the verdict's decisiveness rests on uncertainty inputs "
                            "the user never stated (with no Monte Carlo, only on a crash or rent-reset "
                            "hazard, which the best guess itself carries). Declare a key that the config does not set, a "
                            "value outside those three forms, or an anchor name outside the "
-                           "registry, and the load refuses. <option>.mortgage_renewal_rates is "
+                           "registry, and the load refuses. With any sources block (an "
+                           "anchors-only one included), every typed figure or switch that prints a row in "
+                           "the answer's table (ranking.numbers), or would once listed, must be "
+                           "listed, or the run is refused naming the keys. "
+                           "<option>.mortgage_renewal_rates is "
                            "user | assistant only: an anchor: declaration on it is refused at "
                            "any figure, a renewal rate being a stated scenario no anchor "
                            "forecasts (mortgage_rate, today's contract, may cite one). An "
@@ -214,14 +235,16 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                             "premium from the anchored schedule and re-derives it at "
                                             "every --sweep / --break-even grid point. Refused together "
                                             "with mortgage_insurance (double counting)"),
-        "mortgage_insurance": (False, "'none' (DEFAULT — nothing priced, today's behaviour), 'auto' "
+        "mortgage_insurance": (False, "'none' (DEFAULT — nothing priced; beside a wait: block, the "
+                                       "financed option bought later defaults to 'auto' when a "
+                                       "province is set), 'auto' "
                                        "(the anchored CMHC schedule — --print-anchors lists every "
                                        "band), or an explicit {bands: [{ltv_max, rate}], "
                                        "premium_tax_rate} schedule for your lender's own sheet. With "
                                        "auto above 80% loan-to-value the engine picks the tier on the "
                                        "loan BEFORE the premium, ADDS the premium to the loan, and "
-                                       "pays the provincial tax on it in CASH — netted out of "
-                                       "cash_available when stated, else added to purchase_costs "
+                                       "pays the provincial tax on it in CASH — counted in "
+                                       "purchase_costs either way, so netted out of cash_available when stated "
                                        "(CMHC: the tax 'can't be added to the loan amount'). Adds "
                                        "0.20% when mortgage_term_years exceeds 25. Needs province; "
                                        "refuses all_cash, financed_purchase_costs, and a loan-to-value "
@@ -410,14 +433,16 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                             "premium from the anchored schedule and re-derives it at "
                                             "every --sweep / --break-even grid point. Refused together "
                                             "with mortgage_insurance (double counting)"),
-        "mortgage_insurance": (False, "'none' (DEFAULT — nothing priced, today's behaviour), 'auto' "
+        "mortgage_insurance": (False, "'none' (DEFAULT — nothing priced; beside a wait: block, the "
+                                       "financed option bought later defaults to 'auto' when a "
+                                       "province is set), 'auto' "
                                        "(the anchored CMHC schedule — --print-anchors lists every "
                                        "band), or an explicit {bands: [{ltv_max, rate}], "
                                        "premium_tax_rate} schedule for your lender's own sheet. With "
                                        "auto above 80% loan-to-value the engine picks the tier on the "
                                        "loan BEFORE the premium, ADDS the premium to the loan, and "
-                                       "pays the provincial tax on it in CASH — netted out of "
-                                       "cash_available when stated, else added to purchase_costs "
+                                       "pays the provincial tax on it in CASH — counted in "
+                                       "purchase_costs either way, so netted out of cash_available when stated "
                                        "(CMHC: the tax 'can't be added to the loan amount'). Adds "
                                        "0.20% when mortgage_term_years exceeds 25. Needs province; "
                                        "refuses all_cash, financed_purchase_costs, and a loan-to-value "
@@ -497,7 +522,9 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                "guess by the expected loss, on the sale value and maintenance"),
     },
     "rent": {
-        "monthly_rent": (True, "$/month"),
+        "monthly_rent": (True, "$/month; 0 for a household living with family (a contribution "
+                               "to the household counts as rent), then state move_out_year and "
+                               "reset_to_monthly_rent"),
         "rent_escalation_rate": (False, "annual, AS QUOTED — the figure as your lease or market "
                                           "quotes it, converted once at load (deflated by "
                                           "inflation_rate in real mode, used as typed in nominal "
@@ -531,7 +558,8 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                 "A positive hazard moves the Monte Carlo by a reset on some "
                                 "paths and the best guess by the expected rent, on the rent's "
                                 "present value",
-                         "rent: requires reset_to_monthly_rent — both keys or neither"),
+                         "rent: requires reset_to_monthly_rent — both keys or neither; refused "
+                         "beside move_out_year"),
         "reset_market_escalation_rate": (False, "annual growth of the MARKET rent, AS QUOTED — "
                                           "not the rate your own lease renews at. DEFAULT "
                                           "1.0% real (FP Canada 2026 shelter projection): a "
@@ -541,15 +569,24 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                           "used your own rate the engine would tell you market "
                                           "rents are frozen for the whole horizon and erase the "
                                           "exposure this channel exists to show",
-                                   "rent: accepted only with reset_hazard — both keys or neither"),
-        "reset_to_monthly_rent": (False, "what a COMPARABLE UNIT asks per month TODAY. The "
-                                         "engine carries it forward under the same escalation "
-                                         "your own rent is carrying, so a reset in year 8 lands "
+                                   "rent: accepted only with reset_hazard or move_out_year"),
+        "reset_to_monthly_rent": (False, "what a COMPARABLE UNIT asks per month TODAY (beside "
+                                         "move_out_year: the apartment's rent). The engine "
+                                         "carries it forward at reset_market_escalation_rate, "
+                                         "so a reset in year 8 lands "
                                          "on year 8's market rent, not today's figure. This is "
                                          "a fact the household has (you can look up what your "
                                          "building asks), which is why it is a required field "
                                          "rather than an estimate",
-                                  "rent: requires reset_hazard — both keys or neither"),
+                                  "rent: requires reset_hazard or move_out_year"),
+        "move_out_year": (False, "a whole year from 1 to years − 1: the LAST year a household "
+                                 "living with family stays at home. Through it the renter pays "
+                                 "monthly_rent (0, or a contribution); from the next year, "
+                                 "reset_to_monthly_rent on the market track, in the present "
+                                 "value, affordability and money left alike. The rent option is "
+                                 "then home, then an apartment; a wait that buys later moves "
+                                 "out first. The household's own fact, never guessed",
+                          "rent: requires reset_to_monthly_rent; refused beside reset_hazard"),
     },
     "economic": {
         "mode": (False, '"real" (DEFAULT) or "nominal". In both, a typed growth, escalation, '
@@ -574,8 +611,18 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                     "real mode, where rates are used as typed. Default 0.0"),
     },
     "income": {
-        "annual_income": (True, "$/year — REQUIRED whenever an income: block is present; "
-                                "the block itself is optional (omit it to skip affordability)"),
+        "annual_income": (False, "$/year before tax — the gross the affordability ratio "
+                                 "divides by; the block itself is optional (omit it to skip "
+                                 "affordability)",
+                          "income: block: annual_income OR monthly_take_home, or both — "
+                          "take-home alone prices money left each month but no "
+                          "affordability ratio, and then a tax: block needs "
+                          "tax.marginal_rate typed"),
+        "monthly_take_home": (False, "$/month after tax and payroll deductions, today's "
+                                     "dollars — the user's own figure (the engine cannot "
+                                     "compute it); it follows income_growth_rate and "
+                                     "pay_drop_events, and prices money left each month "
+                                     "(the `series` block) for every option"),
         "income_growth_rate": (False, "annual, AS QUOTED (converted once at load like every "
                                         "typed rate, so income and costs share one convention in "
                                         "the affordability ratio); DEFAULT 0.01 real (FP Canada "
@@ -656,7 +703,7 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                  "(tax_rates.marginal_rate: the Québec abatement or the Ontario "
                                  "surtax applied); the read-back names the derivation. Held flat "
                                  "for the run",
-                          "tax: type marginal_rate, or state income.annual_income with a top-level province of QC or ON — refused when neither is available"),
+                          "tax: type marginal_rate, or state income.annual_income with a top-level province of QC or ON — refused when neither is available and the rate reaches money (a taxable share, an fhsa block, or an FHSA share with no retirement_marginal_rate); an all-TFSA/RRSP capital needs none"),
         "renter_capital": (False, "{tfsa, rrsp, fhsa, taxable} in DOLLARS — where the renter's "
                                   "invested capital sits at year 0; REQUIRED when "
                                   "rent.invested_down_payment > 0 and refused without a rent: "
@@ -692,9 +739,12 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                         "contributions to date). Refunds = Σ contributions × marginal_rate and "
                         "accrue to BOTH sides (the deduction does not depend on buying): they "
                         "join the buyer's down payment and the renter's taxable share. The "
-                        "renter's FHSA share (balance + contributions) rolls to an RRSP and is "
-                        "haircut at retirement_marginal_rate at the horizon; the buyer's leaves "
-                        "tax-free. No growth inside the saving years"),
+                        "renter's FHSA share (balance + contributions) rolls to an RRSP tax-free "
+                        "and its RRSP withdrawal is taxed at retirement_marginal_rate, charged at "
+                        "the horizon; the buyer's leaves "
+                        "tax-free. No growth inside the saving years. With wait: "
+                        "years_until_purchase is 0 and annual_contribution is each wait "
+                        "year's contribution (unstated: none is priced)"),
         "hbp_withdrawal": (False, "$ withdrawn from an RRSP under the Home Buyers' Plan for a "
                                   "first-time buyer (first_time_buyer: true, financed; needs a "
                                   "rent: block): ≤ $60,000 [hbp.withdrawal_limit] and ≤ "
@@ -711,6 +761,33 @@ _NOTES: Dict[str, Dict[str, Any]] = {
                                   "renter's return — hbp_repayment_pv, zero when that return "
                                   "equals the discount rate. Outside the affordability ratio and "
                                   "the year-1 cash line (a transfer into the household's own RRSP)"),
+    },
+    "wait": {
+        "years": (True, "N, a whole number from 1 to years − 1: the first year a purchase "
+                        "may happen; on a path where the pile is short then, it buys in "
+                        "the first later year the pile covers the purchase"),
+        "option": (False, "house | condo — the owned block bought later; DEFAULT the one "
+                          "owned block",
+                   "wait.option: name the one bought later when the config has both a "
+                   "condo and a house"),
+        "monthly_saving": (False, "$/month in today's dollars, carried at inflation, saved "
+                                  "on top of rent until the purchase; or 'cost_gap' "
+                                  "(DEFAULT): each year, what owning now would cost above "
+                                  "renting, never below 0; refused for a household at home "
+                                  "(rent.monthly_rent 0 or rent.move_out_year), where the "
+                                  "household states its own saving. The saving compounds untaxed "
+                                  "(TFSA/FHSA assumed), and is counted as if invested the same "
+                                  "way under keep renting, so it favours no option"),
+        "mortgage_rate": (False, "the rate AS QUOTED for the loan opened at the purchase, "
+                                 "converted by the owned block's mortgage_rate_compounding; "
+                                 "DEFAULT the owned block's rate path in force in the year "
+                                 "after the purchase — the engine forecasts no rate and "
+                                 "warns when that is today's quote. sources: user or "
+                                 "assistant only — anchor: is refused. Refused on an "
+                                 "all-cash purchase"),
+        "buffer": (False, "$ in today's dollars, carried at inflation, DEFAULT 0: a cushion "
+                          "the pile must hold above the down payment and closing costs "
+                          "before buying; it raises the target only and stays invested"),
     },
     "renewal_rates": {
         "path": (True, "the path file, relative to the working directory as market_scenario.path "

@@ -320,7 +320,9 @@ DECISIVE_FOR_THE_HOUSE = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
 DECISIVE_FOR_THE_HOUSE["simulation"]["num_sims"] = 60
 DECISIVE_FOR_THE_HOUSE["house"].update({"initial_value": 520000, "down_payment": 104000})
 DECISIVE_FOR_THE_HOUSE["rent"]["monthly_rent"] = 1150
-del DECISIVE_FOR_THE_HOUSE["sources"]["house.other_recurring_costs.property_tax.annual_amount"]
+# judge11 C3: a block naming the person's figures and the assistant's lists every
+# figure, so the line once left unattributed here is the assistant's
+DECISIVE_FOR_THE_HOUSE["sources"]["house.other_recurring_costs.property_tax.annual_amount"] = "assistant"
 # The fixture with its renewals at or past the amortization: the ladder it
 # states moves no present value (spec §0.1 item 64).
 INERT_LADDER = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
@@ -496,6 +498,7 @@ HAZARD_ZERO["sources"]["simulation.value_growth_vol"] = "assistant"
 # A lease-reset hazard of zero.
 RESET_ZERO = copy.deepcopy(HAZARD_ONLY)
 RESET_ZERO["rent"]["reset_hazard"] = 0.0
+RESET_ZERO["sources"]["rent.reset_hazard"] = "assistant"   # rev-r17 S2: it prints a row once listed
 RESET_ZERO["simulation"]["rent_escalation_vol"] = 0.03
 # A value volatility of zero beside a live crash.
 VALUE_VOL_ZERO = copy.deepcopy(HAZARD_ONLY)

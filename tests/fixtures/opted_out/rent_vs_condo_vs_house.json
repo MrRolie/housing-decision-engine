@@ -3,6 +3,7 @@
   "warnings": [
     "rent: invested capital $480,000 earns 3.0% vs discount_rate 5.0% — net capital term $120,284 charged to the renter over 15 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
     "rent: invested capital $480,000 earns 3.0% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+    "condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
     "one-sided uncertainty: the owned option's PV is the only stochastic side (simulation.condo_fee_vol, condo.events, simulation.house_maintenance_vol, house.events) while the renter's PV is a single path — P(cheapest) measures that one side's dispersion against a fixed number and is OVERconfident: the too-close-to-call zone is wider than shown; give the renter's side its own uncertainty (simulation.investment_return_vol, 0.10 ≈ 60/40 portfolio; simulation.rent_escalation_vol; or, for a sitting tenant below market, rent.reset_hazard with rent.reset_to_monthly_rent) — or read the deterministic line",
     "decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=15.0% (assistant), simulation.condo_fee_vol=10.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.events=1 entry (cost_vol 15.0%) (assistant) — the deterministic line alone says house by $41,698 (13.0% of its PV — decisive under the 5% band)"
   ],
@@ -358,6 +359,7 @@
     "read_back": [
       "[warning] rent: invested capital $480,000 earns 3.0% vs discount_rate 5.0% — net capital term $120,284 charged to the renter over 15 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
       "[warning] rent: invested capital $480,000 earns 3.0% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
       "[warning] one-sided uncertainty: the owned option's PV is the only stochastic side (simulation.condo_fee_vol, condo.events, simulation.house_maintenance_vol, house.events) while the renter's PV is a single path — P(cheapest) measures that one side's dispersion against a fixed number and is OVERconfident: the too-close-to-call zone is wider than shown; give the renter's side its own uncertainty (simulation.investment_return_vol, 0.10 ≈ 60/40 portfolio; simulation.rent_escalation_vol; or, for a sitting tenant below market, rent.reset_hazard with rent.reset_to_monthly_rent) — or read the deterministic line",
       "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=15.0% (assistant), simulation.condo_fee_vol=10.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.events=1 entry (cost_vol 15.0%) (assistant) — the deterministic line alone says house by $41,698 (13.0% of its PV — decisive under the 5% band)",
       "assistant-typed: discount_rate=5.0%, condo.fee_escalation_rate=3.0%, condo.value_growth_rate=2.0%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.events=1 entry, house.value_growth_rate=3.0%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.events=1 entry, rent.rent_escalation_rate=4.0%, rent.events=1 entry, simulation.num_sims=5,000, simulation.random_seed=42, simulation.house_maintenance_vol=15.0%, simulation.condo_fee_vol=10.0%",
@@ -375,6 +377,7 @@
     "read_back_short": [
       "[warning] rent: invested capital $480,000 earns 3.0% vs discount_rate 5.0% — net capital term $120,284 charged to the renter over 15 years; set investment_return_rate = discount_rate for a neutral comparison or keep the spread deliberately",
       "[warning] rent: invested capital $480,000 earns 3.0% untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
       "[warning] one-sided uncertainty: the owned option's PV is the only stochastic side (simulation.condo_fee_vol, condo.events, simulation.house_maintenance_vol, house.events) while the renter's PV is a single path — P(cheapest) measures that one side's dispersion against a fixed number and is OVERconfident: the too-close-to-call zone is wider than shown; give the renter's side its own uncertainty (simulation.investment_return_vol, 0.10 ≈ 60/40 portfolio; simulation.rent_escalation_vol; or, for a sitting tenant below market, rent.reset_hazard with rent.reset_to_monthly_rent) — or read the deterministic line",
       "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.house_maintenance_vol=15.0% (assistant), simulation.condo_fee_vol=10.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.events=1 entry (cost_vol 15.0%) (assistant) — the deterministic line alone says house by $41,698 (13.0% of its PV — decisive under the 5% band)",
       "assistant-typed: discount_rate=5.0%, condo.fee_escalation_rate=3.0%, condo.value_growth_rate=2.0%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.events=1 entry, house.value_growth_rate=3.0%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.events=1 entry, rent.rent_escalation_rate=4.0%, rent.events=1 entry, simulation.num_sims=5,000, simulation.random_seed=42, simulation.house_maintenance_vol=15.0%, simulation.condo_fee_vol=10.0%",
@@ -474,5 +477,250 @@
     "prob_house_cheapest": 0.9576,
     "prob_rent_cheapest": 0.0,
     "affordability_mc": null
-  }
+  },
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 15 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "house",
+        "label": "Buying the house now",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Buying the house now",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "condo",
+        "label": "Buying the condo now",
+        "gap": 41698,
+        "gap_frac": 0.1296,
+        "within_band": false,
+        "cells": [
+          "Buying the condo now",
+          "$41,698 more"
+        ]
+      },
+      {
+        "option": "rent",
+        "label": "Renting",
+        "gap": 268540,
+        "gap_frac": 0.8347,
+        "within_band": false,
+        "cells": [
+          "Renting",
+          "$268,540 more"
+        ]
+      }
+    ],
+    "lead": "Buying the house now is clearly the cheapest; buying the condo now and renting cost clearly more than the cheapest.",
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "Condo price",
+        "figure": "$480,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.initial_value"
+        ]
+      },
+      {
+        "label": "House price",
+        "figure": "$550,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "15 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "Rent",
+        "figure": "$2,800 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.monthly_rent"
+        ]
+      },
+      {
+        "label": "Condo fee",
+        "figure": "$800 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.monthly_fee"
+        ]
+      },
+      {
+        "label": "The condo's all cash",
+        "figure": "yes",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.all_cash"
+        ]
+      },
+      {
+        "label": "The house's all cash",
+        "figure": "yes",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.all_cash"
+        ]
+      },
+      {
+        "label": "The renter's invested savings",
+        "figure": "$480,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.invested_down_payment"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "condo.first_time_buyer"
+        ]
+      },
+      {
+        "label": "Condo prices",
+        "figure": "rise 2.00% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.value_growth_rate"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 3.00% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Rent increases",
+        "figure": "4.00% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "rent.rent_escalation_rate"
+        ]
+      },
+      {
+        "label": "Condo property tax",
+        "figure": "$3,600 a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House property tax",
+        "figure": "$4,700 a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House home insurance",
+        "figure": "$1,200 a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo extra closing costs",
+        "figure": "$7,200",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.purchase_costs"
+        ]
+      },
+      {
+        "label": "House extra closing costs",
+        "figure": "$8,200",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      },
+      {
+        "label": "The discount rate",
+        "figure": "5.00%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "discount_rate"
+        ]
+      },
+      {
+        "label": "The condo's fee growth",
+        "figure": "3.00%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.fee_escalation_rate"
+        ]
+      },
+      {
+        "label": "The house's maintenance",
+        "figure": "1.20% of the price a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.annual_maintenance_rate"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 15 years: rent, the down payment, condo fees, upkeep, property tax, home insurance and closing costs. Then each path gets credit for what you'd own at the end: the home sold, minus selling costs, or, if you rented, your savings and what they earned. Everything is in today's dollars, so money from different years compares fairly.",
+    "next_call": []
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    }
+  ]
 }

@@ -41,3 +41,18 @@ renewal_rates:
   path: tests/fixtures/renewal_rate_paths_synthetic.json
 sources:
   renewal_rates.path: user
+  # rev-r16 B2: under a sources block, every figure the table prints is listed
+  years: assistant
+  house.initial_value: assistant
+  house.mortgage_rate: assistant
+  house.value_growth_rate: assistant
+  house.purchase_costs: assistant
+  house.other_recurring_costs: assistant
+  rent.monthly_rent: assistant
+  rent.rent_escalation_rate: assistant
+  house.down_payment: assistant
+  house.mortgage_term_years: assistant
+  house.mortgage_renewal_years: assistant
+  house.annual_maintenance_rate: assistant
+  rent.invested_down_payment: assistant
+  rent.investment_return_rate: assistant

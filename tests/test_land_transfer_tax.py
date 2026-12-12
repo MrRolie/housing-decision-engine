@@ -18,12 +18,9 @@ the guess was never necessary. These tests are the contract:
 import pytest
 
 from hde.anchors import ANCHORS
-from hde.config import ConfigValidationError, load_config_dict
-from hde.land_transfer_tax import (
-    LandTransferTaxError,
-    anchored_schedules,
-    resolve,
-)
+from hde.closing import closing_at
+from hde.config import ConfigValidationError, closing_inputs, load_config_dict
+from hde.land_transfer_tax import anchored_schedules
 from hde.serialization import format_assumptions
 
 
@@ -149,13 +146,22 @@ def test_ontario_top_bracket_is_the_single_family_residence_rate():
     assert _tax("ON", None, base) == pytest.approx(expected, abs=1e-6)
 
 
+def _transfer_tax(opt, name, *, top_province, initial_value):
+    """The transfer tax at one price, by the one path the engine prices it:
+    the loader's closing terms, then `closing_at` (all-cash, so no insurance
+    enters). Returns `(cash closing costs, transfer-tax record)`."""
+    data = dict(opt, initial_value=initial_value, all_cash=True)
+    closing = closing_at(closing_inputs(data, name, top_province)[0], initial_value)
+    return closing.cash_costs, closing.records[0]
+
+
 # ---------------------------------------------------------------------------
 # 2. The first-time-buyer rebate
 # ---------------------------------------------------------------------------
 
 def test_ontario_first_time_buyer_refund_is_capped_at_its_maximum():
     assert ANCHORS["land_transfer_tax.ontario.first_time_buyer_refund_max"].value == 4_000.0
-    record = resolve(
+    record = _transfer_tax(
         {"land_transfer_tax": "auto", "province": "ON", "first_time_buyer": True},
         "house", top_province=None, initial_value=800_000)[1]
     gross = _reference_tax(ONTARIO_BRACKETS, 800_000)
@@ -167,7 +173,7 @@ def test_ontario_first_time_buyer_refund_is_capped_at_its_maximum():
 def test_a_rebate_never_exceeds_the_tax_it_refunds():
     """A $150,000 Ontario purchase owes $1,225 — less than the $4,000 maximum.
     The refund is the tax, not the maximum: a transfer tax cannot go negative."""
-    record = resolve(
+    record = _transfer_tax(
         {"land_transfer_tax": "auto", "province": "ON", "first_time_buyer": True},
         "house", top_province=None, initial_value=150_000)[1]
     assert record.gross == pytest.approx(1_225.0, abs=1e-6)
@@ -177,7 +183,7 @@ def test_a_rebate_never_exceeds_the_tax_it_refunds():
 
 def test_toronto_applies_both_rebates_each_capped_against_its_own_leg():
     assert ANCHORS["land_transfer_tax.toronto.first_time_buyer_rebate_max"].value == 4_475.0
-    record = resolve(
+    record = _transfer_tax(
         {"land_transfer_tax": "auto", "province": "ON", "municipality": "toronto",
          "first_time_buyer": True},
         "house", top_province=None, initial_value=900_000)[1]
@@ -191,7 +197,7 @@ def test_quebec_provincial_schedule_has_no_rebate_at_closing_and_says_so():
     flag changes nothing against the provincial schedule and the record says
     the rebate is unanchored — never a silent zero that reads like 'there is
     none'. The province's refund is a TAX CREDIT, its own anchor below."""
-    record = resolve(
+    record = _transfer_tax(
         {"land_transfer_tax": "auto", "province": "QC", "first_time_buyer": True},
         "house", top_province=None, initial_value=650_000)[1]
     assert record.rebate == 0.0
@@ -206,7 +212,7 @@ def test_montreal_first_time_buyer_applies_the_closed_programs_sourced_zero():
     résidentielle accepts no new applications from 2026-07-07. The municipal
     assistance available to a buyer running the engine today is therefore a
     SOURCED zero — anchored, applied as nothing, never `source: none`."""
-    record = resolve(
+    record = _transfer_tax(
         {"land_transfer_tax": "auto", "province": "QC", "municipality": "montreal",
          "first_time_buyer": True},
         "house", top_province=None, initial_value=650_000)[1]
@@ -221,11 +227,11 @@ def test_montreal_first_time_buyer_applies_the_closed_programs_sourced_zero():
     assert "crédit d’impôt remboursable" in anchor.quoted
 
 
-def test_the_quebec_home_ownership_credit_is_a_reference_the_engine_never_applies():
+def test_the_quebec_home_ownership_credit_is_never_a_rebate_at_closing():
     """Québec's refundable tax credit for a first home refunds up to $5,875 of
-    the duty ON THE TAX RETURN — not cash at closing, and its 100% / 25%
-    slices and $750,000–$1,000,000 phase-out are not the engine's cap shape —
-    so it is registered, named by the read-back, and applied by nothing."""
+    the duty ON THE TAX RETURN (or as an advance) — not cash at closing: the
+    closing record's rebate stays 0, and the credit, applied since judge round
+    6 as cash in the purchase year (tests/test_qc_credit.py), sits beside it."""
     anchor = ANCHORS["land_transfer_tax.qc.first_time_buyer_credit_max"]
     assert anchor.value == 5_875.0 and anchor.band == (5_875.0, 5_875.0)
     assert anchor.url.startswith("https://cdn-contenu.quebec.ca/")
@@ -233,12 +239,13 @@ def test_the_quebec_home_ownership_credit_is_a_reference_the_engine_never_applie
     for figure in ("5 875 $", "100 %", "5 000 $", "25 %", "3 500 $", "31 décembre 2025"):
         assert figure in anchor.quoted, figure
     assert "750 000" in anchor.rationale and "1 000 000" in anchor.rationale
-    assert "applies nothing" in anchor.rationale.lower() or "applies it to nothing" in anchor.rationale.lower()
+    assert "cash in the purchase year" in anchor.rationale.lower()
+    assert "no published formula" in anchor.rationale
     for municipality in (None, "montreal"):
         opt = {"land_transfer_tax": "auto", "province": "QC", "first_time_buyer": True}
         if municipality:
             opt["municipality"] = municipality
-        record = resolve(opt, "house", top_province=None, initial_value=650_000)[1]
+        record = _transfer_tax(opt, "house", top_province=None, initial_value=650_000)[1]
         assert record.rebate == 0.0
 
 
@@ -246,9 +253,12 @@ def test_the_read_back_names_the_quebec_credit_and_montreals_closed_program():
     cfg = _montreal_config(650_000)
     cfg["house"]["first_time_buyer"] = True
     line = _purchase_costs_line(load_config_dict(cfg))
-    assert "first_time_buyer: true applied nothing" in line
-    assert ("Québec refunds up to $5,875 of the duty as a refundable tax credit on the "
-            "return (land_transfer_tax.qc.first_time_buyer_credit_max) — not applied here") in line
+    # judge round 6 (2026-12-08): the credit is applied as cash in year 0
+    assert "first_time_buyer: true — no rebate at closing in Québec" in line
+    assert "applied nothing" not in line and "not applied here" not in line
+    assert ("Québec first-time-buyer credit $5,837, counted as cash in year 0 (paid on the tax "
+            "return or as an advance; the source names no end date, so a later purchase "
+            "assumes it still exists) (land_transfer_tax.qc.first_time_buyer_credit_max)") in line
     assert ("Montréal's own acquisition program closed to new applications on 2026-07-07 "
             "(land_transfer_tax.montreal.first_time_buyer_rebate)") in line
     assert "no first-time-buyer rebate is anchored" not in line
@@ -259,8 +269,11 @@ def test_the_provincial_leg_names_the_credit_beside_its_unanchored_rebate():
     cfg["house"].pop("municipality", None)
     cfg["house"]["first_time_buyer"] = True
     line = _purchase_costs_line(load_config_dict(cfg))
-    assert "no first-time-buyer rebate is anchored for this schedule" in line
+    # judge round 6: Québec's measure is the credit, applied in year 0; the
+    # unanchored closing rebate is no longer named beside it
+    assert "first_time_buyer: true — no rebate at closing in Québec" in line
     assert "land_transfer_tax.qc.first_time_buyer_credit_max" in line
+    assert "counted as cash in year 0" in line
     assert "Montréal" not in line
 
 
@@ -282,8 +295,8 @@ def test_a_non_first_time_buyer_in_quebec_is_told_the_credit_is_for_first_homes(
 # ---------------------------------------------------------------------------
 
 def test_auto_without_a_province_is_refused():
-    with pytest.raises(LandTransferTaxError, match="needs a province"):
-        resolve({"land_transfer_tax": "auto"}, "house",
+    with pytest.raises(ConfigValidationError, match="needs a province"):
+        _transfer_tax({"land_transfer_tax": "auto"}, "house",
                 top_province=None, initial_value=650_000)
 
 
@@ -298,24 +311,24 @@ def test_auto_without_a_province_is_refused_through_the_loader():
 
 
 def test_a_municipality_in_the_wrong_province_is_refused():
-    with pytest.raises(LandTransferTaxError, match="toronto"):
-        resolve({"land_transfer_tax": "auto", "province": "QC",
+    with pytest.raises(ConfigValidationError, match="toronto"):
+        _transfer_tax({"land_transfer_tax": "auto", "province": "QC",
                  "municipality": "toronto"},
                 "house", top_province=None, initial_value=650_000)
-    with pytest.raises(LandTransferTaxError, match="montreal"):
-        resolve({"land_transfer_tax": "auto", "province": "ON",
+    with pytest.raises(ConfigValidationError, match="montreal"):
+        _transfer_tax({"land_transfer_tax": "auto", "province": "ON",
                  "municipality": "montreal"},
                 "house", top_province=None, initial_value=650_000)
 
 
 def test_a_province_with_no_anchored_schedule_is_refused_not_charged_zero():
-    with pytest.raises(LandTransferTaxError, match="explicit"):
-        resolve({"land_transfer_tax": "auto", "province": "other"},
+    with pytest.raises(ConfigValidationError, match="explicit"):
+        _transfer_tax({"land_transfer_tax": "auto", "province": "other"},
                 "house", top_province=None, initial_value=650_000)
 
 
 def test_an_explicit_schedule_is_applied_verbatim():
-    record = resolve(
+    record = _transfer_tax(
         {"land_transfer_tax": {
             "brackets": [{"up_to": 100_000, "rate": 0.01}, {"rate": 0.02}],
             "first_time_buyer_rebate": 1_000},
@@ -326,13 +339,13 @@ def test_an_explicit_schedule_is_applied_verbatim():
 
 
 def test_an_explicit_schedule_needs_brackets():
-    with pytest.raises(LandTransferTaxError, match="brackets"):
-        resolve({"land_transfer_tax": {"first_time_buyer_rebate": 0}},
+    with pytest.raises(ConfigValidationError, match="brackets"):
+        _transfer_tax({"land_transfer_tax": {"first_time_buyer_rebate": 0}},
                 "house", top_province=None, initial_value=300_000)
 
 
 def test_none_is_the_default_and_prices_nothing():
-    costs, record = resolve({}, "house", top_province=None, initial_value=650_000)
+    costs, record = _transfer_tax({}, "house", top_province=None, initial_value=650_000)
     assert record is None and costs == 0.0
 
 

@@ -186,6 +186,25 @@ class TestCumulativeCurves:
             assert all(p >= nv - 1e-6 for p, nv in zip(paid, net))
             assert paid[0] >= 0
 
+    @pytest.mark.parametrize("mode", ["nominal", "real"])
+    def test_net_curves_reconcile_on_a_financed_first_time_purchase(self, mode, tmp_path):
+        # The year-0 premium tax and the HBP repayment leg (outlays at their
+        # years, the rebuilt RRSP credited at the horizon) are on the curve.
+        import yaml
+        raw = yaml.safe_load((Path(__file__).parent.parent / "examples"
+                              / "first_time_buyer_montreal.yaml").read_text())
+        raw["economic"]["mode"] = mode
+        path = tmp_path / "ftb.yaml"
+        path.write_text(yaml.safe_dump(raw))
+        spec = load_config(str(path))
+        det = compute_deterministic(spec)
+        from hde.deterministic import hbp_repayment_pv_for
+        assert hbp_repayment_pv_for(spec, "condo") != 0.0
+        assert spec.condo.mortgage_insurance.premium_tax > 0.0
+        curves = _cumulative_cost_curves(spec)
+        for key in curves:
+            assert curves[key]["net"][-1] == pytest.approx(getattr(det, key).total_pv, rel=1e-12)
+
     def test_crossover_detection_on_synthetic_curves(self):
         curves = {
             "rent": [0, 100, 200, 300],

@@ -397,6 +397,7 @@ class TestSources:
         cfg.pop("renewal_rates")
         cfg["sources"].pop("renewal_rates.path")
         cfg["house"].pop("mortgage_renewal_years")
+        cfg["sources"].pop("house.mortgage_renewal_years")
         assert uncertainty_keys(cfg) == []
         spec = load_config_dict(cfg)
         assert single_path_run(spec) and dispersion_sources(spec) == ([], [], [])
@@ -450,6 +451,7 @@ def _cli(argv, income, rewrite_after_first_load, monkeypatch, tmp_path):
     if income:
         cfg["income"] = {"annual_income": 150_000, "income_growth_rate": 0.0,
                          "affordability_threshold": 0.32}
+        cfg["sources"].update({f"income.{k}": "user" for k in cfg["income"]})   # rev-r16 B2, rev-r17 S2
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     real = config_mod.read_path_file
@@ -478,6 +480,7 @@ SURFACES = [
     (["--sweep", "house.mortgage_rate=0.03:0.06:3"], False),
     (["--break-even", "house.mortgage_rate=0.01:0.12"], False),
     (["--decompose", "200"], False),
+    (["--json"], False),             # judge12 J1: the First home cell's reload
     ([], True),
     (["--read-back"], True),
 ]
@@ -501,6 +504,14 @@ def test_r19_the_same_surfaces_run_when_the_bytes_hold(argv, income, monkeypatch
     code, _, err, loads = _cli(argv, income, False, monkeypatch, tmp_path)
     assert code == 0, err[-400:]
     assert loads >= 2
+
+
+def test_an_unsaid_first_home_reloads_only_for_its_cell(monkeypatch, tmp_path):
+    """judge12 J1: the First home row prints unsaid; only its cell (the
+    document's, never the text report's) re-enters the loader, once."""
+    assert _cli([], False, False, monkeypatch, tmp_path)[::3] == (0, 1)
+    code, _, err, loads = _cli(["--json"], False, False, monkeypatch, tmp_path)
+    assert (code, loads) == (0, 2), err[-400:]
 
 
 def test_without_income_a_plain_run_loads_once(monkeypatch, tmp_path):

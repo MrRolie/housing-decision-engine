@@ -308,7 +308,8 @@ figure and is re-fetched, not indexed, for 2027.
   `financed_purchase_costs` so it rides the loan (`L = L₀ + premium`, routinely
   above 95% of price — by design, never a refusal). The provincial tax on the
   premium is CASH at closing (CMHC: it "can't be added to the loan amount"):
-  netted out of `cash_available` when stated, else added to `purchase_costs`.
+  added to `purchase_costs` in both capital forms, so a stated `cash_available` pays it before
+  the down payment.
   `mortgage_term_years > 25` adds the 0.20% amortization surcharge. Netting the
   tax out of a cash pile is circular — the tax shrinks the down payment, which
   raises the loan and can raise the tier — so the loader solves
@@ -351,7 +352,7 @@ the exact breakdown / JSON keys.
 | `events_pv` | PV of one-time events, GROSS of reserve coverage | each event at its `expected_year` clamped to `[min_year, max_year] ∩ [1, N]`: `base_cost · (1 + dr)^-year` |
 | `other_pv` | PV of "other recurring" costs | `Σ_t amount · (1 + e_eff)^t · (1 + dr)^-t` per cost |
 | `reserve_pv` (condo) | reserve-fund coverage of events, as a NEGATIVE offset | balance evolves yearly `B ← B(1 + r_res,eff) + 12·fee_t · reserve_contribution_rate`; at an event `covered = min(B, cost)`, `reserve_pv −= covered · (1 + dr)^-year` |
-| `purchase_costs_pv` | closing costs paid at purchase (land-transfer tax, notary, inspection, a cash-paid mortgage-insurance premium) | `purchase_costs`, year 0, undiscounted; excluded from the affordability ratio |
+| `purchase_costs_pv` | closing costs paid at purchase (land-transfer tax, notary, inspection, a cash-paid mortgage-insurance premium), net of Québec's first-time-buyer credit | `purchase_costs` less `purchase_credit`, year 0, undiscounted; excluded from the affordability ratio |
 | `downpayment_pv` | capital paid at year 0 | `initial_value` when `all_cash`, else `down_payment`; undiscounted |
 | `mortgage_pv` | PV of the mortgage payments | single rate: `M · [1 − (1 + dr)^−n] / dr`, `n = min(N, mortgage_term_years)`. Under a renewal ladder: `Σ_k pv_single(pv_annuity(M_k, dr, len_k), dr, start_k − 1)` over the segments starting at or before `N`, the last one truncated at `N` (`len_k = min(end_k, N) − start_k + 1`); a segment starting past `N` is valued at nothing. 0 when `all_cash` |
 | `terminal_equity_pv` | the end-of-horizon equity credit (NEGATIVE = reduces cost) | `−[V_N (1 − selling_cost_rate) − B_N] · (1 + dr)^-N`, `V_N = V0 (1 + g_eff)^N`, `B_N = L(1 + r)^N − M[(1 + r)^N − 1]/r` (0 once `N ≥ T`); under a renewal ladder `B_N` comes from the SEGMENT holding `N` — the same closed form applied to that segment's own `opening_balance`, `rate` and `payment` over its own remaining amortization (`pv.balance_at`) |
@@ -400,6 +401,7 @@ text report ("Cheapest … / decisiveness:") and `--json`.
 | `cash_year1` | undiscounted year-1 cash outlay per option | the affordability numerator's first year: fees/maintenance + other recurring costs + year-1 events + the full mortgage payment (owned); rent × 12 (rent). Not a PV — the PV totals credit equity at sale |
 | `principal_year1` | principal repaid in year 1 | `mortgage_payment(loan, r, N) − loan × r` with `loan = initial_value − down_payment + financed_purchase_costs`; 0 without a mortgage. `cash_year1 − principal_year1` is the owner's year-1 unrecoverable cash before amortised purchase/selling costs |
 | `appreciation_year1` | expected year-1 appreciation of an owned option (not cash) | `initial_value × g_eff`, `g_eff` = `value_growth_rate` composed with inflation in nominal mode; with a positive `price_shock.annual_hazard`, `initial_value × ((1 + g_eff) · M(1) − 1)`, which can be negative; 0 for rent. The owner's year-1 economic cost ≈ `cash_year1 − principal_year1 − appreciation_year1` (+ amortised purchase/selling costs) — the term a cash-only sanity line omits |
+| `cash_year1` (wait) | the wait's year-1 cash | year 1 is always a renting year: rent's `cash_year1` plus the year-1 saving, which stays the household's own money; the text line names the two apart |
 | `decisive` / `rule` / `reason` | whether the gap clears the anchored threshold | `mc_floor`: `prob_best ≥ verdict.prob_floor` (0.65), unless `state` is `disagreement` — then never; `margin_band` (no MC, or every uncertainty input off): `margin_frac ≥ verdict.tie_band` (0.05); `single_option`: nothing to compare. `reason` quotes the measured quantity and the threshold; both constants are `--print-anchors` entries. The two are printed at whole percent, escalating to as many decimals (up to 4) as it takes for them to differ on the page — 0.6499 must not read "65% < 65% floor"; an exact tie still reads "65% ≥ 65%", which is true. On a disagreement `reason` carries both figures instead: `best guess says rent by $4,551 (1.1% of rent PV); most futures say house (61% cheapest) — the two disagree, not decisive [hde verdict rule]` |
 
 ### Monte Carlo — `monte_carlo`
@@ -513,6 +515,8 @@ Present only with an `income` block.
 | `ratios` | year-t housing cost ÷ year-t income | numerator = UNDISCOUNTED year-t outlay: fees `12·fee(1 + e_eff)^(t−1)` or maintenance `rate(t)·V0(1 + g_eff)^(t−1)` or rent `12·rent(1 + e_eff)^(t−1)`, plus the mortgage payment while `t ≤ term`, events in their year, other costs `(1 + e_eff)^(t−1)`. Under a renewal ladder the mortgage term is the payment of the SEGMENT holding year `t` (`pv.payment_in_year`), so the ratio STEPS at every renewal rather than holding one figure. Note the exponent: the affordability numerator escalates from year 2, one year later than the PV engine's fee/rent convention — a documented divergence, not a rounding difference |
 | `years_exceeding` | years whose ratio exceeds the threshold | `[t : ratio_t > threshold]` |
 | `prob_condo_exceeds` / `prob_house_exceeds` / `prob_rent_exceeds` | Monte Carlo breach probability | share of paths on which ANY year's ratio exceeds the threshold, using the path's stochastic income (pay-drop `year_jitter_std`, `magnitude_vol` with the retained fraction clamped to `[0.01, 1]`) |
+| `wait` (with `ratios`, `years_exceeding`, `purchase_year`) | the wait's row, only on a run that prices one | numerator = the renter's outlay through the purchase year k, then the owned option's with the year-k loan's payment in place of buying now's (`deterministic.wait_cost_series`) |
+| `prob_wait_exceeds` | the wait's Monte Carlo breach probability, only on a run that prices one | as the others, each path's wait at its own purchase year: renting through that path's k, owning from k+1; the renter throughout on a path that never buys |
 
 ### Which risk decides it — `decomposition` (`--decompose`)
 
@@ -563,8 +567,8 @@ deterministic `flip:` — a majority that turns where the deterministic line
 turns is the same sentence twice.
 
 Three more things a sweep does (2026-09-04). Every row carries its read-back
-line as `sentence` — `<key>=<v>: best <opt> by <margin$> (<pct>% of <opt>
-PV)[, P(best) <p>%[ (at the floor)]][, insured <opt> <tier>%][, affordability
+line as `sentence` — `<key>=<v>: best <opt> by <margin$> over <runner-up>
+(<pct>% of <opt> PV)[, P(best) <p>%[ (at the floor)]][, insured <opt> <tier>%][, affordability
 <opt> max <r>% breaches years […]]`, only the clauses whose data the run has —
 beside `insured`, the premium rate of every owned option whose derived
 mortgage insurance is required at that point; a probability EQUAL to the 65%
@@ -753,7 +757,9 @@ anchor. It feeds four echo lines — `user-stated:`, `assistant-typed:`, `anchor
 no block at all, the single line `sources: none declared — the read-back cannot
 tell the user's numbers from the assistant's`. Values are echoed in the config's
 own units ($/mo, dollars, percentages, counts, `N entries` for a list). It
-changes NO computation: a declared key the config does not set, a class outside
+changes no figure the engine computes (with any block, a typed figure that prints
+a table row, or would once listed, must be listed, or the run is refused naming
+it: rev-r16 B2, rev-r17 S2): a declared key the config does not set, a class outside
 those three forms, an anchor name outside the registry, an anchor whose
 figure is not the one the config states, and any anchor on a renewal ladder all
 refuse at load.
@@ -809,7 +815,10 @@ followed unevenly, so the engine assembles the block instead
    line is where the engine says what it did with the user's figures); then,
    in nominal mode, the `mode:` line — the discount rate stated and the rate
    in use, a real figure (the default, or one typed under `rates: real`)
-   composed with `inflation_rate`, or a quoted figure used as typed;
+   composed with `inflation_rate`, or a quoted figure used as typed; then,
+   with `rent.move_out_year`, the rent's step (`rent: $300/month to year 2,
+   then $1,600/month … from year 3, carried forward at …`, 2026-12-08),
+   which the short block carries too;
 4. the `decisiveness:` line (the verdict rule, measured); then the `best
    guess:` lines (`best_guess_lines`);
 5. each `<option> financing:` line and each `<option> purchase costs:` line —

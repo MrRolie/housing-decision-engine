@@ -93,6 +93,7 @@ CONSUMED_ELSEWHERE = {
     "mortgage_insurance.premium_rate.ltv_85_90": "mortgage_insurance.anchored_schedule",
     "mortgage_insurance.premium_rate.ltv_90_95": "mortgage_insurance.anchored_schedule",
     "mortgage_insurance.max_ltv": "mortgage_insurance.PremiumSchedule.max_ltv",
+    "down_payment.minimum": "closing.minimum_down_payment (config's refusal, the wait's down)",
     "mortgage_insurance.amortization_surcharge": "mortgage_insurance.anchored_schedule",
     "mortgage_insurance.premium_tax_rate.qc": "mortgage_insurance.anchored_schedule",
     "mortgage_insurance.premium_tax_rate.on": "mortgage_insurance.anchored_schedule",
@@ -248,6 +249,28 @@ class TestProvenanceWarnings:
             for w in warns
         )
 
+    @pytest.mark.parametrize("province, said", [("QC", True), ("ON", False)])
+    def test_the_quebec_lease_clause_is_said_only_for_a_quebec_home(self, province, said):
+        """Judge round 5: an Ontario run's rent default cited Québec's
+        continuing-lease rationale. It is said only when an owned option is
+        in Québec."""
+        import copy
+        cfg = copy.deepcopy(BASE_CONFIG)
+        cfg["province"] = province
+        for option in ("condo", "house"):
+            if isinstance(cfg.get(option), dict):
+                cfg[option].pop("province", None)
+                cfg[option].pop("municipality", None)
+        (line,) = [w for w in coherence_warnings(load_config_dict(cfg))
+                   if "rent_escalation_rate defaulted" in w]
+        assert ("QC continuing leases" in line) is said
+        assert "FP Canada 2026 shelter-cost growth" in line
+        # a real run's figures are real alone (trial 15 A K4 adds the quoted
+        # rate in a nominal run only)
+        lease = "; QC continuing leases ≈ CPI ⇒ 0.0% real" if said else ""
+        assert line == (f"rent.rent_escalation_rate defaulted to 1.0% real (FP Canada 2026 "
+                        f"shelter-cost growth{lease}) — set explicitly for your market view"), line
+
     def test_explicit_rent_escalation_does_not_warn(self):
         cfg = {**BASE_CONFIG, "rent": {**BASE_CONFIG["rent"], "rent_escalation_rate": 0.0}}
         assert not any(
@@ -300,3 +323,44 @@ class TestNestedPriceShockEcho:
         spec = load_config_dict(cfg)
         assert not any(k.startswith("condo.price_shock") for k in spec.defaults_applied)
         assert any(k.startswith("house.price_shock") for k in spec.defaults_applied)
+
+
+# --- the insurance floor said by the engine (judge round 5) --------------------------
+
+def _insured_by_anchor(province, amount):
+    import copy as _copy
+    import yaml as _yaml
+    from pathlib import Path as _Path
+    raw = _yaml.safe_load((_Path(__file__).resolve().parent.parent
+                           / "examples/wait_then_buy_tight.yaml").read_text(encoding="utf-8"))
+    raw = _copy.deepcopy(raw)
+    raw["province"] = province
+    line = next(c for c in raw["house"]["other_recurring_costs"] if c["name"] == "home_insurance")
+    line["annual_amount"] = amount
+    raw["sources"]["house.other_recurring_costs.home_insurance.annual_amount"] = (
+        f"anchor:home_insurance.{province.lower()}")
+    if province == "QC":  # another family's anchored line, which is no floor
+        school = next(c for c in raw["house"]["other_recurring_costs"] if c["name"] == "school_tax")
+        school["annual_amount"] = ANCHORS["school_tax.qc"].value * raw["house"]["initial_value"]
+        raw["sources"]["house.other_recurring_costs.school_tax.annual_amount"] = "anchor:school_tax.qc"
+    return raw
+
+
+@pytest.mark.parametrize("province, amount", [("QC", 813), ("ON", 1053)])
+def test_an_insurance_amount_from_its_anchor_is_said_to_be_a_floor(province, amount):
+    """The flow's guess cap (judge round 5) dropped the clause that called an
+    anchored home-insurance figure below a typical premium; the caveat now
+    lives in the engine, as a warning every answer carries. It fires only for
+    a line declared from a home_insurance.* anchor: the tight household's own
+    quote, user-declared, says nothing."""
+    from hde.run import run_pipeline
+    today = __import__("datetime").date(2026, 12, 1)
+    run = run_pipeline(_insured_by_anchor(province, amount), today=today)
+    said = [w for w in run.warnings if "a floor, not a typical premium" in w]
+    assert said == [
+        f"house: home insurance ${amount:,}/yr is the all-household average "
+        f"(home_insurance.{province.lower()}), renters counted at $0 — a floor, not a typical "
+        f"premium; a real quote raises owning costs (toward buying)"]
+    own = _insured_by_anchor(province, amount)
+    own["sources"]["house.other_recurring_costs.home_insurance.annual_amount"] = "user"
+    assert not any("a floor" in w for w in run_pipeline(own, today=today).warnings)

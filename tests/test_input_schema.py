@@ -69,7 +69,14 @@ KNOWN_GOOD = {
 ROOT = Path(__file__).resolve().parents[1]
 RATE_PATHS_GOOD = yaml.safe_load(
     (ROOT / "tests" / "fixtures" / "renewal_rate_paths.yaml").read_text(encoding="utf-8"))
-SECTION_GOOD = {"renewal_rates": RATE_PATHS_GOOD}
+# A wait buys one owned block from a rent: block; beside KNOWN_GOOD's prior it is
+# refused, so its known-good config is its own: an all-cash house in real mode,
+# the pile already above the price.
+SECTION_GOOD = {"renewal_rates": RATE_PATHS_GOOD,
+                "wait": {"years": 10,
+                         "house": {"initial_value": 400_000, "all_cash": True},
+                         "rent": {"monthly_rent": 1_500, "invested_down_payment": 450_000},
+                         "wait": {"years": 3}}}
 
 
 def _known_good(section):
@@ -100,7 +107,8 @@ class TestRequiredFlagsAreTrue:
             load_config_dict(good)
             present = set(good[section])
             extra = present - required
-            assert extra <= {"all_cash"}, (section, extra)   # the one required_if choice
+            # the required_if choices: all_cash, and gross income over take-home
+            assert extra <= {"all_cash", "annual_income"}, (section, extra)
             assert required <= present, (section, required - present)
 
     @pytest.mark.parametrize("section,key", REQUIRED)
@@ -126,10 +134,14 @@ class TestRequiredFlagsAreTrue:
         # and a market rent with no hazard is a figure the engine would
         # silently ignore, so each key requires the other.
         reset = {"reset_hazard", "reset_to_monthly_rent",
-                 "reset_market_escalation_rate"}
+                 "reset_market_escalation_rate", "move_out_year"}
         # tax.marginal_rate is the other conditional: typed, or resolved from
         # income + a QC/ON province — its sentence is its own (2026-09-05).
-        assert {k for _, k in CONDITIONAL} == capital | renewal | reset | {"marginal_rate"}
+        # Rent now, buy later (2026-12-06): gross OR take-home income, and the
+        # wait's option named when two owned blocks are present.
+        either = {"annual_income", "option"}
+        assert {k for _, k in CONDITIONAL} == (capital | renewal | reset | either
+                                               | {"marginal_rate"})
         for section, key in CONDITIONAL:
             assert not SCHEMA[section][key]["required"], (section, key)
             if key in capital:
@@ -142,9 +154,23 @@ class TestRequiredFlagsAreTrue:
                 # channel also name each other. `reset_market_escalation_rate`
                 # is accepted only alongside reset_hazard but has a DEFAULT, so
                 # it names the gate rather than a partner.
-                assert "both keys or neither" in SCHEMA[section][key]["required_if"]
-                assert "reset_hazard" in SCHEMA[section][key]["required_if"] or \
-                    key == "reset_hazard"
+                # Since 2026-12-08 the move-out year steps to the same market
+                # rent at a known year: each member names every key it is
+                # paired with or refused beside.
+                partners = {
+                    "reset_hazard": ("reset_to_monthly_rent", "move_out_year"),
+                    "reset_to_monthly_rent": ("reset_hazard", "move_out_year"),
+                    "reset_market_escalation_rate": ("reset_hazard", "move_out_year"),
+                    "move_out_year": ("reset_to_monthly_rent", "reset_hazard"),
+                }
+                for partner in partners[key]:
+                    assert partner in SCHEMA[section][key]["required_if"], (key, partner)
+                if key == "reset_hazard":
+                    assert "both keys or neither" in SCHEMA[section][key]["required_if"]
+            elif key == "annual_income":
+                assert "annual_income OR monthly_take_home" in SCHEMA[section][key]["required_if"]
+            elif key == "option":
+                assert "both a condo and a house" in SCHEMA[section][key]["required_if"]
             else:
                 assert "income.annual_income" in SCHEMA[section][key]["required_if"]
 

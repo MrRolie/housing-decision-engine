@@ -4,12 +4,11 @@ leave the mapping it was given untouched, and refuse with the CLI's exact
 lines."""
 
 import copy
-import json
 
 import pytest
 import yaml
 
-from hde.run import RunRefused, run_document
+from hde.run import RunRefused, dumps, run_document
 from tests.cli_pin import PIN_DATE, REPO, run_cli
 
 MORTGAGE = "examples/mortgage_house_vs_rent.yaml"
@@ -20,7 +19,7 @@ def _raw(rel):
 
 
 def _dumps(doc):
-    return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    return dumps(doc) + "\n"
 
 
 def test_the_document_is_what_the_cli_prints():

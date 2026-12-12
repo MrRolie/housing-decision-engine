@@ -27,6 +27,13 @@
     ],
     "exit": 0
   },
+  "json-living_with_family": {
+    "argv": [
+      "examples/living_with_family.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
   "json-mortgage_house_vs_rent": {
     "argv": [
       "examples/mortgage_house_vs_rent.yaml",
@@ -44,6 +51,20 @@
   "json-showcase_demographic_prior": {
     "argv": [
       "examples/showcase_demographic_prior.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-wait_then_buy_comfortable": {
+    "argv": [
+      "examples/wait_then_buy_comfortable.yaml",
+      "--json"
+    ],
+    "exit": 0
+  },
+  "json-wait_then_buy_tight": {
+    "argv": [
+      "examples/wait_then_buy_tight.yaml",
       "--json"
     ],
     "exit": 0

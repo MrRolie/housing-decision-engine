@@ -55,6 +55,12 @@ src/hde/            # Core engine (Python package)
   market_scenario.py# ScenarioPrior loader + validation, time-anchor guard, prior.describe()
   mortgage_insurance.py # Insured-mortgage premium: the anchored tier, the financed premium, the cash tax
   land_transfer_tax.py  # Welcome / land-transfer tax from the anchored brackets, cash at closing
+  closing.py        # ClosingTerms (read once by the loader) + closing_at: one purchase's
+                    #   closing table (costs, transfer tax, premium) at any price and pile
+  wait.py           # Rent N years, then buy: load_wait (the wait: block), central_inputs
+                    #   (buy-now's own per-year flows), price_wait (pure, one path), central_wait
+  series.py         # Money left each month (the user's take-home), the stretch, the chart
+                    #   series of --json: built only with wait: or a take-home figure
   tax_rates.py      # Combined marginal income-tax rate from the registry's 2026 QC / ON brackets
   tax_treatment.py  # The opt-in tax: block — the renter's after-tax growth, the FHSA and HBP legs
   config.py         # YAML config loader (load_config_dict → ComparisonSpec), warnings

@@ -6,7 +6,8 @@ them into the appropriate dataclass instances.
 """
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
+import copy
 import difflib
 import math
 
@@ -14,19 +15,21 @@ import yaml
 
 import datetime
 
-from .anchors import ANCHORS, match_window
+from .money import money, percent
+from .anchors import ANCHORS, MINIMUM_DOWN_FULL_PRICE, match_window
+from .closing import Closing, ClosingTerms, closing_at, minimum_down_payment
 from .mortgage_insurance import (
     MortgageInsurance,
     MortgageInsuranceError,
     anchors_used as insurance_anchors_used,
-    resolve as resolve_mortgage_insurance,
+    resolve_schedule as resolve_premium_schedule,
 )
 from .land_transfer_tax import (
     LandTransferTax,
     LandTransferTaxError,
     anchors_used as transfer_tax_anchors_used,
     option_province,
-    resolve as resolve_land_transfer_tax,
+    resolve_schedules as resolve_transfer_tax_schedules,
 )
 from .market_scenario import LoadedScenarioPrior, time_anchor_violations
 from .rate_paths import LoadedRatePaths, RatePathsError, ReadingOption, price_against, read_path_file
@@ -34,12 +37,14 @@ from .rates import (
     MortgageCompoundingError,
     RateConventionError,
     RateConverter,
+    compose,
     convention_of,
     converted_for,
     default_inflation_rate,
     deflate,
     effective_mortgage_rate,
     mortgage_compounding_of,
+    typed_rate,
 )
 from .serialization import (
     cost_family,
@@ -50,7 +55,8 @@ from .serialization import (
     reference_matches,
     school_tax_line,
 )
-from .sources import build_source_echo, unstated_uncertainty
+from .sources import (DROP_WIDENERS, EVENT_HAZARD_ONLY, EVENT_WIDENERS, SIM_VOLS,
+                      build_source_echo, unstated_uncertainty)
 from .tax_treatment import (
     TaxParams,
     TaxTreatmentError,
@@ -63,7 +69,8 @@ from .tax_treatment import (
 # §13): the coherence warnings below FORMAT from these rather than each spelling
 # its own. Import-safe — `unpriced` reaches only `anchors` and `rates` at module
 # level and loads this module lazily, inside the call.
-from .unpriced import NEUTRAL, TOWARD_BUYING, TOWARD_RENTING
+from .unpriced import (NEUTRAL, TOWARD_BUYING, TOWARD_RENTING, price_share_percent,
+                       share_beside, share_percent, threshold_percent)
 from .deterministic import (
     _event_year_deterministic, mortgage_leg_pv, renewals_priced_inside, renter_terminal_for,
 )
@@ -90,6 +97,15 @@ class ConfigValidationError(Exception):
     pass
 
 
+class MinimumDownError(ConfigValidationError):
+    """A down payment under Canada's minimum: the plan needs more cash
+    (rev-r12 B2: a search's end is classed by this type, never by its text)."""
+
+    def __init__(self, message: str, option: str):
+        super().__init__(message)
+        self.option = option
+
+
 # ---------------------------------------------------------------------------
 # Known-key schema (audit F1: unknown-key rejection)
 #
@@ -102,7 +118,7 @@ class ConfigValidationError(Exception):
 _TOP_LEVEL_KEYS = frozenset({
     "years", "discount_rate", "condo", "house", "rent", "income",
     "simulation", "economic", "market_scenario", "province", "sources", "rates", "tax",
-    "renewal_rates",
+    "renewal_rates", "wait",
 })
 # Legacy/alias top-level names → the section that replaced them. There is no
 # top-level monte_carlo section (and never was in this engine); a config that
@@ -133,10 +149,11 @@ _RENT_KEYS = frozenset({
     "monthly_rent", "rent_escalation_rate", "invested_down_payment",
     "investment_return_rate", "events", "other_recurring_costs",
     "reset_hazard", "reset_to_monthly_rent", "reset_market_escalation_rate",
+    "move_out_year",
 })
 _ECONOMIC_KEYS = frozenset({"mode", "inflation_rate", "inflation_vol"})
 _INCOME_KEYS = frozenset({
-    "annual_income", "income_growth_rate", "affordability_threshold",
+    "annual_income", "monthly_take_home", "income_growth_rate", "affordability_threshold",
     "pay_drop_events",
 })
 _SIMULATION_KEYS = frozenset({
@@ -148,6 +165,8 @@ _SIMULATION_KEYS = frozenset({
 _MARKET_SCENARIO_KEYS = frozenset({"path", "geography"})
 # A renewal-rate path file (docs/specs/2026-10-01-renewal-rate-path-file.md).
 _RENEWAL_RATES_KEYS = frozenset({"path"})
+# Rent now, buy later: the `wait:` block, read and checked by wait.load_wait.
+_WAIT_KEYS = frozenset({"years", "option", "monthly_saving", "mortgage_rate", "buffer"})
 _PRICE_SHOCK_KEYS = frozenset({"annual_hazard", "severity_mean", "severity_vol"})
 # The tax treatment of the two sides' money (2026-09-05; tax_treatment.py).
 _TAX_KEYS = frozenset({
@@ -177,6 +196,7 @@ _SECTION_KEYS: Dict[str, frozenset] = {
     "market_scenario": _MARKET_SCENARIO_KEYS,
     "tax": _TAX_KEYS,
     "renewal_rates": _RENEWAL_RATES_KEYS,
+    "wait": _WAIT_KEYS,
 }
 
 
@@ -265,6 +285,115 @@ def _reject_unknown_keys(data: Dict[str, Any]) -> None:
         raise ConfigValidationError("\n".join(problems))
 
 
+def _is_rate_key(key: str) -> bool:
+    return key == "rate" or key.endswith(("_rate", "_rates"))
+
+
+# A fraction where the whole (1) is meaningful: all of each year's fee into the
+# reserve. Every other rate refuses 1 or more.
+_WHOLE_ALLOWED = frozenset({"reserve_contribution_rate"})
+# The volatility of a RATE (an annual growth, return or inflation figure) is a
+# decimal like the rate. The sigma of a lognormal shock (fees, maintenance,
+# other costs, events, a crash's severity: rev-r5 low c) is not guarded: 1 or
+# more there is a modelling choice.
+_RATE_VOLS = frozenset({"inflation_vol", "investment_return_vol", "rent_escalation_vol",
+                        "value_growth_vol"})
+# Keys whose null was read as the key left out somewhere (measured 2026-12-07):
+# now it is, everywhere — the key is dropped before parsing. Every other null
+# is refused by name instead of dying in float().
+_NULL_IS_OMITTED = frozenset({"land_transfer_tax", "mortgage_insurance", "municipality",
+                              "province", "monthly_take_home", "reset_to_monthly_rent",
+                              "option", "max_year",  # max_year: an event's (rev-r5 low d)
+                              "move_out_year"})
+_NULL_HINTS = {"rent.invested_down_payment": "type the renter's pile today (0 for a household "
+                                             "starting from nothing)"}
+_OWNED_MORTGAGE_RATES = frozenset({"condo.mortgage_rate", "house.mortgage_rate"})
+
+
+def _typed_values(data: Dict[str, Any]):
+    """Every `(dotted, key, value)` the config types at a key the loader knows:
+    the top level, each section, a section's nested blocks (a price shock, the
+    renter's capital, the FHSA) and each list entry (events, cost lines, a
+    maintenance curve, pay drops)."""
+    for key in sorted(_TOP_LEVEL_KEYS - set(_SECTION_KEYS)):
+        if key in data:
+            yield key, key, data[key]
+    nested = {"price_shock": _PRICE_SHOCK_KEYS, "renter_capital": _RENTER_CAPITAL_KEYS,
+              "fhsa": _FHSA_KEYS}
+    lists = {"events": _EVENT_KEYS, "other_recurring_costs": _RECURRING_COST_KEYS,
+             "maintenance_curve": _MAINTENANCE_CURVE_KEYS,
+             "pay_drop_events": _PAY_DROP_EVENT_KEYS}
+    for section, known in _SECTION_KEYS.items():
+        block = data.get(section)
+        if not isinstance(block, dict):
+            continue
+        for key in sorted(k for k in known if k in block):
+            value = block[key]
+            yield f"{section}.{key}", key, value
+            if key in nested and isinstance(value, dict):
+                for sub in sorted(k for k in nested[key] if k in value):
+                    yield f"{section}.{key}.{sub}", sub, value[sub]
+            if key in lists and isinstance(value, list):
+                for i, entry in enumerate(value):
+                    if isinstance(entry, dict):
+                        for sub in sorted(k for k in lists[key] if k in entry):
+                            yield f"{section}.{key}[{i}].{sub}", sub, entry[sub]
+
+
+def _refuse_misread_numbers(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Refuse a figure the engine would misread (2026-12-07; rev-r4): a rate
+    typed as a percent (`mortgage_rate: 5` priced a 500% loan, `-5` priced
+    125% once the semi-annual conversion squared the sign away), a rate's
+    volatility typed as a percent, an owned mortgage rate below 0 (the wait's
+    is refused the same way), and a null that is not the key left out (it
+    died in float() naming no key). The rate-valued keys are every key named
+    `rate` or `*_rate` / `*_rates`: 1 or more is refused (above 1 for a
+    reserve contribution), and so is -1 (-100%) or less.
+
+    Returns the config to parse: a copy without each null that means the key
+    left out, or the mapping itself when there is none."""
+    problems: List[str] = []
+    omitted: List[str] = []
+    for dotted, key, value in _typed_values(data):
+        if value is None:
+            if key in _NULL_IS_OMITTED:
+                omitted.append(dotted)
+            else:
+                hint = _NULL_HINTS.get(dotted, "type a value")
+                problems.append(f"{dotted} is null: {hint}, or leave the key out")
+            continue
+        values = value if isinstance(value, list) else [value]
+        for i, v in enumerate(values):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                continue
+            where = f"{dotted}[{i}]" if isinstance(value, list) else dotted
+            if _is_rate_key(key):
+                too_big = v > 1 if key in _WHOLE_ALLOWED else v >= 1
+                if too_big or v <= -1:
+                    problems.append(
+                        f"{where}={v} reads as {100 * v:g}%: rates are decimals — type 4.5% as "
+                        f"0.045")
+                elif dotted in _OWNED_MORTGAGE_RATES and v < 0:
+                    problems.append(f"{dotted} must be >= 0, got {v}")
+            elif key in _RATE_VOLS and v >= 1:
+                problems.append(
+                    f"{where}={v} reads as {100 * v:g}%: volatilities are decimals — type 15% "
+                    f"as 0.15")
+    if problems:
+        raise ConfigValidationError("\n".join(problems))
+    if not omitted:
+        return data
+    data = copy.deepcopy(data)  # a list entry's null too; the caller's mapping stays as typed
+    for dotted in omitted:
+        node: Any = data
+        *path, key = dotted.split(".")
+        for step in path:
+            name, _, index = step.partition("[")
+            node = node[name] if not index else node[name][int(index.rstrip("]"))]
+        node.pop(key)
+    return data
+
+
 # ---------------------------------------------------------------------------
 # Assumption provenance (audit U1)
 #
@@ -331,6 +460,30 @@ def _school_tax_cited(spec: ComparisonSpec, option_name: str) -> bool:
     return False
 
 
+def _wait_insurance_default(data: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str]]:
+    """With a `wait:` block, the bought option's premium schedule defaults to
+    `auto` when the config leaves it unset (cold trials 2026-12-07: a wait with
+    more than 20% down was refused until `auto` was added, and over 20% down
+    `auto` charges nothing). Buying now and buying later then read one
+    minimum-down rule. Only a financed option with a province to tax the
+    premium in is defaulted; an explicit choice is the config's own, and
+    `wait.load_wait` still refuses one that cannot serve both buy paths.
+
+    Returns the config to parse (a copy when defaulted; the caller's mapping
+    is never written to) and the defaulted dotted key, or None."""
+    wait = data.get("wait")
+    if not isinstance(wait, dict):
+        return data, None
+    owned = [name for name in ("condo", "house") if isinstance(data.get(name), dict)]
+    option = wait.get("option", owned[0] if len(owned) == 1 else None)
+    block = data.get(option) if option in owned else None
+    if (block is None or "mortgage_insurance" in block or block.get("all_cash") is True
+            or not (block.get("province") or data.get("province"))):
+        return data, None
+    data = {**data, option: {**block, "mortgage_insurance": "auto"}}
+    return data, f"{option}.mortgage_insurance"
+
+
 def _defaults_applied(data: Dict[str, Any]) -> List[str]:
     """Dotted names of assumption keys whose values came from defaults."""
     applied: List[str] = []
@@ -358,14 +511,23 @@ def _defaults_applied(data: Dict[str, Any]) -> List[str]:
         # answer resting on a market growth rate they never saw.
         if section == "rent" and isinstance(block, dict):
             hazard = block.get("reset_hazard")
-            if (isinstance(hazard, (int, float)) and not isinstance(hazard, bool)
-                    and hazard > 0 and "reset_market_escalation_rate" not in block):
+            live = (isinstance(hazard, (int, float)) and not isinstance(hazard, bool)
+                    and hazard > 0)
+            # A move-out year wires the same track (2026-12-08).
+            live = live or block.get("move_out_year") is not None
+            if live and "reset_market_escalation_rate" not in block:
                 applied.append("rent.reset_market_escalation_rate")
     # A capital the tax block derived from its shares is neither a default nor
     # a stated value (2026-09-08): the source echo carries it as derived.
     if derives_renter_capital(data) and "rent.invested_down_payment" in applied:
         applied.remove("rent.invested_down_payment")
     return applied
+
+
+def _typed(opt: Any) -> str:
+    """An option's contract rate as the user typed it, its form named (judge
+    round 8, item 6)."""
+    return typed_rate(opt.mortgage_rate, opt.mortgage_rate_compounding)
 
 
 def _rate_gap_clause(r_inv: float, dr: float) -> str:
@@ -390,8 +552,16 @@ def _capital_leg(pv: float, noun: str, lever: str) -> str:
     inputs, so a reader who moves the first must not be told the second will
     follow."""
     back = "" if pv > 0 else " credited back, not charged"
-    return f"${abs(pv):,.0f} of {noun}{back} (lever: {lever})"
+    return f"{money(abs(pv))} of {noun}{back} (lever: {lever})"
 
+
+
+def _lease_nominal(econ: Any) -> str:
+    """A continuing Québec lease's rate as a nominal run quotes it (trial 15
+    A K4), ahead of its real zero: " 2.10% a year,"; nothing in a real run."""
+    if econ.mode != "nominal":
+        return ""
+    return f" {percent(compose(0.0, econ.inflation_rate))} a year,"
 
 def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = None) -> List[str]:
     """
@@ -407,6 +577,15 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
     warns: List[str] = []
     econ = spec.economic
     sim = spec.simulation
+
+    # Living with family (2026-12-08): at $0 with no move-out year the rent
+    # option is staying home for the whole stay, a plan few households hold.
+    if spec.rent is not None and spec.rent.monthly_rent == 0 and spec.rent.move_out_year is None:
+        warns.append(
+            "rent.monthly_rent is $0 with no rent.move_out_year: the rent option is living "
+            "at home for the whole stay; state the last year at home (rent.move_out_year) and "
+            "what an apartment asks (rent.reset_to_monthly_rent) to price moving out instead"
+        )
 
     # Under the default convention inflation_rate is the DEFLATOR of every
     # typed rate in real mode (rates as quoted, 2026-09-05); only a config that
@@ -474,7 +653,9 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             # (2026-09-21).
             steps = renewals_priced_inside(opt, spec.simulation.years)
             shown = opt.mortgage_rate if opt.mortgage_rate_quoted is None else opt.mortgage_rate_quoted
-            line = (f"{name}: mortgage_rate {shown:.2%} as quoted is a contract rate and "
+            typed = ("as quoted" if opt.mortgage_rate_compounding == "semi_annual"
+                     else "effective annual, as typed")
+            line = (f"{name}: mortgage_rate {shown:.2%} {typed} is a contract rate and "
                     f"the lender's payment is fixed in dollars{' for each term' if steps else ''}")
             if econ.inflation_rate == 0:
                 declare = "" if spec.rates == "real" else "declare rates: real, "
@@ -495,11 +676,42 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 )
             warns.append(line)
 
-    if spec.rent is not None and "rent.rent_escalation_rate" in spec.defaults_applied:
+    # The continuing-lease rationale is Québec's (judge round 5: an Ontario run
+    # cited it): said only when an owned option sits in Québec.
+    in_quebec = any(
+        opt is not None and option_province(opt.province, opt.municipality) == "QC"
+        for opt in (spec.condo, spec.house))
+    home_default = spec.rent is not None and "rent.rent_escalation_rate" in spec.defaults_applied
+    if (spec.rent is not None and spec.rent.move_out_year is not None
+            and "rent.reset_market_escalation_rate" in spec.defaults_applied):
+        # Judge round 9, item 3: with a move-out year the at-home rate grows
+        # only the contribution, and the apartment's rent grows at this one —
+        # the rate the verdict moves on, so the warning sits here, in plain
+        # words, with its direction; the at-home default rides it.
+        from .deterministic import _effective_growth_rate
+        real = spec.rent.reset_market_escalation_rate
+        lease = f"; a continuing Québec lease rises at about inflation,{_lease_nominal(econ)} 0.0% real" \
+            if in_quebec else ""
+        also = "; the at-home contribution grows at the same default" if home_default else ""
         warns.append(
-            f"rent.rent_escalation_rate defaulted to "
-            f"{spec.rent.rent_escalation_rate:.1%} real (FP Canada 2026 "
-            f"shelter-cost growth; QC continuing leases ≈ CPI ⇒ 0.0% real) "
+            f"apartment rent growth defaulted to "
+            f"{percent(_effective_growth_rate(real, econ))} a year ({real:.1%} real, FP Canada 2026 "
+            f"shelter-cost growth{lease}) — it grows the apartment's rent from year "
+            f"{spec.rent.step_year}; slower growth favours renting{also} — set "
+            f"rent.reset_market_escalation_rate for your market view")
+        home_default = False
+    if home_default:
+        lease = f"; QC continuing leases ≈ CPI ⇒{_lease_nominal(econ)} 0.0% real" if in_quebec else ""
+        real = spec.rent.rent_escalation_rate
+        # trial 15 A K4: a nominal run says the rate its table shows, the real
+        # figure beside it, as the price-growth warning does; a real-only
+        # figure left the answer to convert it, and to label the sum its own
+        said = (f"{real:.1%} real" if econ.mode != "nominal" else
+                f"{percent(compose(real, econ.inflation_rate))} a year ({real:.1%} real,")
+        warns.append(
+            f"rent.rent_escalation_rate defaulted to {said}"
+            f"{' (' if econ.mode != 'nominal' else ' '}FP Canada 2026 "
+            f"shelter-cost growth{lease}) "
             f"— set explicitly for your market view"
         )
 
@@ -532,7 +744,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             )
         if 0 < opt.initial_value < 10_000:
             warns.append(
-                f"{name}.initial_value=${opt.initial_value:,.0f} — units? "
+                f"{name}.initial_value={money(opt.initial_value)} — units? "
                 f"dollars expected"
             )
 
@@ -548,7 +760,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
 
     if spec.rent is not None and spec.rent.monthly_rent > 20_000:
         warns.append(
-            f"rent.monthly_rent=${spec.rent.monthly_rent:,.0f}/mo above "
+            f"rent.monthly_rent={money(spec.rent.monthly_rent)}/mo above "
             f"$20,000 — units? dollars expected"
         )
 
@@ -576,7 +788,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         # `tests/fixtures/uncertainty_surface.yaml` records the same tension
         # from the other side.
         stated = [(name, down) for name, down in owned_downs if down > 0]
-        figures = " and ".join(f"${down:,.0f} ({name})" for name, down in stated)
+        figures = " and ".join(f"{money(down)} ({name})" for name, down in stated)
         which = (" — a single figure cannot match both, so the option you are weighing "
                  "sets it" if len(stated) > 1 else "")
         warns.append(
@@ -613,7 +825,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         tax_pv = net - spread
         legs = [_capital_leg(pv, noun, lever) for pv, noun, lever in (
             (terminal.drag / discounted, "drag on the taxable share", "tax.renter_capital"),
-            (terminal.haircut / discounted, "FHSA rollover haircut",
+            (terminal.haircut / discounted, "retirement tax on the FHSA money",
              "tax.retirement_marginal_rate"))
             if abs(pv) >= 0.5]
         # A dollar gate per CAUSE, not a rate one: the sentence claims dollars,
@@ -628,7 +840,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             # The blended rate is what the whole capital earned after every tax
             # the engine applied — the FHSA rollover haircut included, when
             # there is one, and the clause says so.
-            rollover = " and the FHSA rollover" if terminal.haircut else ""
+            rollover = " and the retirement tax on the FHSA money" if terminal.haircut else ""
             after_tax = (f" (after tax on the taxable share{rollover}: blended {terminal.blended_rate:.2%})"
                          if taxed else "")
             r_txt = rate_label(spec, 'rent.investment_return_rate', r_inv)
@@ -641,7 +853,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 net_clause = "net capital term under $1 either way"
             else:
                 side = "charged to" if net > 0 else "credited to"
-                net_clause = f"net capital term ${abs(net):,.0f} {side} the renter"
+                net_clause = f"net capital term {money(abs(net))} {side} the renter"
             if not spread_named:
                 # The rates carry none of the term, so the rate remedy is a
                 # no-op and the sentence says so: the levers are the ones each
@@ -660,13 +872,13 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                         "or keep the spread deliberately")
             else:
                 tail = (f"two causes, and fixing one moves only its own share: "
-                        f"${abs(spread):,.0f} {'charged' if spread > 0 else 'credited'} by the "
+                        f"{money(abs(spread))} {'charged' if spread > 0 else 'credited'} by the "
                         f"spread between the two rates, which investment_return_rate = "
-                        f"discount_rate removes, and ${abs(tax_pv):,.0f} "
+                        f"discount_rate removes, and {money(abs(tax_pv))} "
                         f"{'charged' if tax_pv > 0 else 'credited'} by the tax the engine "
                         f"applied" + (f" — {' and '.join(legs)}" if legs else ""))
             warns.append(
-                f"rent: invested capital ${terminal.capital:,.0f} earns "
+                f"rent: invested capital {money(terminal.capital)} earns "
                 f"{r_txt}{after_tax} vs discount_rate {dr_txt}{gap} — "
                 f"{net_clause} over {n_years} years; {tail}"
             )
@@ -676,7 +888,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         # answer's memory.
         if spec.tax is None:
             warns.append(
-                f"rent: invested capital ${capital:,.0f} earns "
+                f"rent: invested capital {money(capital)} earns "
                 f"{rate_label(spec, 'rent.investment_return_rate', r_inv)} untaxed — no tax: block, "
                 f"so tax on the taxable share is not modelled ({TOWARD_RENTING}); state where the "
                 f"savings sit (tax.renter_capital)"
@@ -711,20 +923,20 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                     continue
                 if opt.cash_available is not None:
                     pile = opt.cash_available + hbp
-                    stated = f"{name} cash_available ${opt.cash_available:,.0f} + HBP ${hbp:,.0f}"
+                    stated = f"{name} cash_available {money(opt.cash_available)} + HBP {money(hbp)}"
                     rule = "cash_available + hbp_withdrawal"
                 elif opt.down_payment is not None:
                     typed_down = opt.down_payment - spec.tax.day_one_additions
                     pile = typed_down + opt.purchase_costs + hbp
-                    stated = (f"{name} down payment ${typed_down:,.0f} + purchase_costs "
-                              f"${opt.purchase_costs:,.0f} + HBP ${hbp:,.0f}")
+                    stated = (f"{name} down payment {money(typed_down)} + purchase_costs "
+                              f"{money(opt.purchase_costs)} + HBP {money(hbp)}")
                     rule = "down_payment + purchase_costs + hbp_withdrawal"
                 else:
                     continue
                 if abs(pile - capital) > 1.0:
                     warns.append(
-                        f"tax: like-for-like — {stated} = ${pile:,.0f} while rent.invested_down_payment "
-                        f"is ${capital:,.0f}; the two sides do not hold the same money — like-for-like "
+                        f"tax: like-for-like — {stated} = {money(pile)} while rent.invested_down_payment "
+                        f"is {money(capital)}; the two sides do not hold the same money — like-for-like "
                         f"is {rule} = rent.invested_down_payment"
                     )
 
@@ -735,11 +947,12 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         if opt is None:
             continue
         missing = []
-        # What the USER typed: when the engine derived an insured mortgage on a
-        # stated down payment it put the premium tax into purchase_costs, and
-        # that tax alone must not silence the land-transfer/notary ask.
+        # What the USER typed: when the engine derived an insured mortgage it
+        # put the premium tax into purchase_costs (cash at closing, in either
+        # capital form), and that tax alone must not silence the
+        # land-transfer/notary ask.
         typed_purchase_costs = opt.purchase_costs
-        if opt.mortgage_insurance is not None and opt.cash_available is None:
+        if opt.mortgage_insurance is not None:
             typed_purchase_costs -= opt.mortgage_insurance.premium_tax
         # A DERIVED transfer tax is priced, not typed: it must not silence the
         # ask for the costs nobody has stated (2026-09-04 — the largest closing
@@ -755,8 +968,20 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                         if opt.land_transfer_tax is not None
                         else "land-transfer tax, notary")
             missing.append(f"purchase_costs ({transfer}{premium})")
+        # judge12 J8: no anchor prices a home's insurance (StatCan's average
+        # spreads it over renters at $0) or a condo's upkeep inside the unit
+        # (its fee covers the building), so an absent line is said, by name
+        unpriced = [] if any("insurance" in line.name.lower()
+                             for line in opt.other_recurring_costs) else ["insurance"]
+        if name == "condo" and not any(word in line.name.lower()
+                                       for line in opt.other_recurring_costs
+                                       for word in ("upkeep", "maintenance", "repair")):
+            unpriced.append("upkeep inside the unit")
         if not opt.other_recurring_costs:
-            missing.append("other_recurring_costs (property tax, insurance)")
+            missing.append(f"other_recurring_costs (property tax, {', '.join(unpriced)})")
+        elif unpriced:
+            missing.append(f"other_recurring_costs ({' and '.join(unpriced)}: no published "
+                           f"figure prices {'them' if len(unpriced) > 1 else 'it'})")
         if missing:
             warns.append(
                 f"{name}: not modelled — {'; '.join(missing)} — owner costs are "
@@ -768,9 +993,16 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             # sentence then named a rate nobody entered and asked for a view
             # that had been stated (2026-09-21). An omitted key has no quote
             # behind it and still reads "0.0%".
+            label = rate_label(spec, f"{name}.value_growth_rate", opt.value_growth_rate)
+            if (spec.economic.mode == "nominal"
+                    and converted_for(spec.converted_rates, f"{name}.value_growth_rate") is None):
+                # rev-r11 L3: a nominal run grows the omitted key at
+                # inflation, the "assumed 2.10%, just inflation" of its
+                # plain lines; "0.0%" alone read as no growth at all
+                label = (f"0.0% real ({percent(compose(0.0, spec.economic.inflation_rate))} "
+                         f"nominal, just inflation)")
             warns.append(
-                f"{name}.value_growth_rate="
-                f"{rate_label(spec, f'{name}.value_growth_rate', opt.value_growth_rate)}"
+                f"{name}.value_growth_rate={label}"
                 f" — no appreciation modelled ({NEUTRAL})"
                 + (", though the best guess still carries the expected crash loss"
                    if opt.price_shock is not None and opt.price_shock.annual_hazard > 0
@@ -811,7 +1043,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         if record is not None and record.required:
             # The engine priced it: say what it charged, not what to go compute.
             tax_clause = (
-                f", plus ${record.premium_tax:,.0f} of provincial tax on the premium paid in "
+                f", plus {money(record.premium_tax)} of provincial tax on the premium paid in "
                 f"cash at closing (it cannot be added to the loan)"
                 if record.premium_tax else ", with no provincial tax on the premium"
             )
@@ -819,16 +1051,16 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             # warning (2026-09-08): the financing line's clause, built once.
             ceiling = cover_clause(spec, name, raw)
             warns.append(
-                f"{name}: down payment {share:.2%} of price is under the 20% mortgage-insurance "
+                f"{name}: down payment {price_share_percent(share):.2f}% of price is under the 20% mortgage-insurance "
                 f"line — the engine priced the insured mortgage at {record.ltv:.2%} loan-to-value: "
-                f"{record.rate:.2%} = ${record.premium:,.0f} added to the loan{tax_clause} "
+                f"{record.rate:.2%} = {money(record.premium)} added to the loan{tax_clause} "
                 f"[{record.cite}]. The premium is non-refundable and carries interest for the "
                 f"whole amortization"
                 + (f"; {ceiling}" if ceiling else "")
             )
         elif opt.financed_purchase_costs == 0:
             warns.append(
-                f"{name}: down payment {share:.2%} of price is under the 20% "
+                f"{name}: down payment {price_share_percent(share):.2f}% of price is under the 20% "
                 f"mortgage-insurance line with no financed_purchase_costs — an insured mortgage carries a "
                 f"premium on the loan (CMHC/Sagen by loan-to-value band). Set mortgage_insurance: auto to "
                 f"have the engine price it from the anchored schedule, or compute it, put it in "
@@ -886,11 +1118,13 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                                           "condo_fee_vol, or a market_scenario prior)")
         else:
             carrier, still = "the owned option's PV", "the renter's PV"
+            # The lease reset is refused beside a move-out year (2026-12-08).
+            reset = ("" if spec.rent is not None and spec.rent.move_out_year is not None
+                     else "; or, for a sitting tenant below market, rent.reset_hazard with "
+                          "rent.reset_to_monthly_rent")
             listed, fix = owned_spread, ("give the renter's side its own uncertainty "
                                          "(simulation.investment_return_vol, 0.10 ≈ 60/40 "
-                                         "portfolio; simulation.rent_escalation_vol; or, for a "
-                                         "sitting tenant below market, rent.reset_hazard with "
-                                         "rent.reset_to_monthly_rent)")
+                                         f"portfolio; simulation.rent_escalation_vol{reset})")
         warns.append(
             f"one-sided uncertainty: {carrier} is the only stochastic side "
             f"({', '.join(listed)}) while {still} is a single path — P(cheapest) measures that "
@@ -916,6 +1150,62 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             f"{name}: no school-tax line — Québec levies {school.name} "
             f"({school.value:.5%} of assessed value) on top of the municipal rate; add it "
             f"or list it as not modelled ({TOWARD_BUYING})"
+        )
+
+    # The home-insurance floor (judge round 5): a home_insurance.* anchor is
+    # the average over EVERY household, renters at $0, so a line declared from
+    # it understates an owner's premium. The flow's clause saying so went with
+    # its guess cap; the warning is its one home, and reaches every answer.
+    floors: List[Tuple[str, str, float, str]] = []
+    if spec.sources is not None:
+        for entry in spec.sources.of_class("anchor"):
+            parts = entry.key.split(".")
+            if not (entry.anchor or "").startswith("home_insurance.") or len(parts) != 4 \
+                    or parts[1] != "other_recurring_costs" or parts[3] != "annual_amount":
+                continue
+            opt = getattr(spec, parts[0], None)
+            line = next((c for c in getattr(opt, "other_recurring_costs", None) or []
+                         if c.name == parts[2]), None)
+            if line is None:
+                continue
+            floors.append((parts[0], line.name, line.annual_amount, entry.anchor))
+    # Judge round 6: the same figure typed without the citation is the same
+    # floor; an insurance line equal to a home_insurance.* anchor says so too.
+    # The user's own quote stays theirs, even at the anchor's amount.
+    for match in reference_matches(spec):
+        if match["family"] != "home_insurance." or not match["citations"]:
+            continue
+        block = f"{match['option']}.other_recurring_costs"
+        leaf = (spec.sources.classify(f"{block}.{match['cost_name']}.annual_amount")
+                if spec.sources is not None else None)
+        if (leaf or (spec.sources.classify(block) if spec.sources is not None else None)) == "user":
+            continue
+        if any(f[:2] == (match["option"], match["cost_name"]) for f in floors):
+            continue
+        floors.append((match["option"], match["cost_name"], match["annual_amount"],
+                       match["citations"][0]["anchors"][0]))
+    # rev-r7 L5: a figure from another province's anchor says whose average
+    # it is, that it is borrowed, and the option's own province's figure.
+    names = {"QC": "Québec", "ON": "Ontario"}
+    for option_name, _, amount, anchor in floors:
+        opt = getattr(spec, option_name, None)
+        here = option_province(opt.province, opt.municipality) if opt is not None else None
+        theirs = (ANCHORS[anchor].province or "").upper() if anchor in ANCHORS else ""
+        whose = "the all-household average"
+        if here and theirs and here != theirs:
+            own = ANCHORS.get(f"home_insurance.{here.lower()}")
+            source = names.get(theirs, theirs)
+            whose = (f"{source}'s all-household average ({anchor}), borrowed for a "
+                     + (f"{option_name} in {names.get(here, here)}, whose own is "
+                        f"{money(own.value)} ({own.name});" if own is not None
+                        else f"{option_name} outside {source}, with no average of its own "
+                             f"registered;"))
+        else:
+            whose = f"{whose} ({anchor}),"
+        warns.append(
+            f"{option_name}: home insurance {money(amount)}/yr is {whose} renters counted at "
+            f"$0 — a floor, not a typical premium; a real quote raises owning costs "
+            f"({TOWARD_BUYING})"
         )
 
     # Renewal risk (slice 1, docs/specs/2026-09-03-mortgage-renewal-risk.md §6).
@@ -954,7 +1244,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 )
                 warns.append(
                     f"{name}: renewal risk is not modelled — mortgage_rate "
-                    f"{opt.mortgage_rate:.2%} is held for the whole "
+                    f"{_typed(opt)} is held for the whole "
                     f"{opt.mortgage_term_years}-year amortization; a 5-year Canadian fixed "
                     f"term covers it with no renewal at all, but any shorter term resets "
                     f"the rate before the loan is paid off; {remedy}"
@@ -962,7 +1252,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             else:
                 warns.append(
                     f"{name}: renewal risk is not modelled — mortgage_rate "
-                    f"{opt.mortgage_rate:.2%} is held for the whole "
+                    f"{_typed(opt)} is held for the whole "
                     f"{opt.mortgage_term_years}-year amortization, but a Canadian fixed term "
                     f"runs at most 5 years and the rate resets at every renewal; set "
                     f"mortgage_renewal_years + mortgage_renewal_rates to price a renewal path "
@@ -974,7 +1264,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
                 f"{name}.mortgage_renewal_years={opt.mortgage_renewal_years} is at or past "
                 f"the {opt.mortgage_term_years}-year amortization — the mortgage never "
                 f"renews inside its own life, so mortgage_renewal_rates are inert and the "
-                f"run prices mortgage_rate {opt.mortgage_rate:.2%} for the whole term"
+                f"run prices mortgage_rate {_typed(opt)} for the whole term"
             )
             continue
         horizon = spec.simulation.years
@@ -987,7 +1277,7 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
             warns.append(
                 f"{name}: the stated renewal ladder prices nothing in this run — the "
                 f"first renewal falls at year {first}, past the {horizon}-year horizon, "
-                f"so the verdict holds mortgage_rate {opt.mortgage_rate:.2%} for its whole "
+                f"so the verdict holds mortgage_rate {_typed(opt)} for its whole "
                 f"length and renewal risk is still not modelled ({TOWARD_BUYING} while rates "
                 f"rise); run at least {first} years to price the renewal path"
             )
@@ -1006,11 +1296,24 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         # engine cannot tell the readings apart, so it discloses rather than
         # resolves — and never refuses, because holding the contract rate
         # through the first renewal is a real thing to model (2026-09-21).
-        rates = opt.mortgage_renewal_rates or []
-        if rates and abs(rates[0] - opt.mortgage_rate) <= 1e-12:
+        rates = list(opt.mortgage_renewal_rates or [])
+        term = opt.mortgage_renewal_years
+        per_renewal = [opt.mortgage_rate, *rates]
+
+        def rate_in(ladder: List[float], year: int) -> float:
+            return ladder[min((year - 1) // term, len(ladder) - 1)]
+
+        # Judge round 7 (J9): where both readings price every year of the
+        # horizon alike (one renewal rate equal to today's), there is nothing
+        # to check, so nothing is said.
+        if rates and abs(rates[0] - opt.mortgage_rate) <= 1e-12 and any(
+                rate_in(per_renewal, year) != rate_in(rates, year)
+                for year in range(1, horizon + 1)):
             first_renewal = opt.mortgage_renewal_years + 1
+            # the figure as typed, its form named (judge round 8, item 6)
             warns.append(
-                f"{name}.mortgage_renewal_rates opens at {rates[0]:.2%}, the same figure as "
+                f"{name}.mortgage_renewal_rates opens at "
+                f"{typed_rate(rates[0], opt.mortgage_rate_compounding)}, the same figure as "
                 f"mortgage_rate: the engine reads this list as ONE RATE PER RENEWAL, so that "
                 f"entry prices year {first_renewal} and the opening term runs at mortgage_rate "
                 f"on its own — the first renewal therefore steps by nothing. Read as one rate "
@@ -1032,9 +1335,9 @@ def coherence_warnings(spec: ComparisonSpec, raw: Optional[Dict[str, Any]] = Non
         cheaper = round(flat_pv - laddered_pv)
         if cheaper >= 1:
             warns.append(
-                f"{name}: the stated renewal path prices the mortgage ${cheaper:,.0f} "
-                f"below its contract rate mortgage_rate {opt.mortgage_rate:.2%} held "
-                f"throughout (PV ${laddered_pv:,.0f} against ${flat_pv:,.0f} over the "
+                f"{name}: the stated renewal path prices the mortgage {money(cheaper)} "
+                f"below its contract rate mortgage_rate {_typed(opt)} held "
+                f"throughout (PV {money(laddered_pv)} against {money(flat_pv)} over the "
                 f"{horizon}-year horizon) — a renewal path that costs less than the "
                 f"contract biases the verdict {TOWARD_BUYING}; state the renewal path you "
                 f"want stressed, not the one you hope for"
@@ -1125,29 +1428,32 @@ def dispersion_sources(spec: ComparisonSpec) -> Tuple[List[str], List[str], List
 
 
 def _stochastic_events(option: Any) -> bool:
-    """True when any of an option's events carries timing or cost dispersion."""
-    for event in option.events:
-        if event.timing_std_years != 0 or event.cost_vol != 0:
-            return True
-        if event.timing_model == "hazard" and (event.hazard_base != 0
-                                               or event.hazard_growth != 0):
-            return True
-    return False
+    """True when any of an option's events carries timing or cost dispersion:
+    a key of `sources`' EVENT_WIDENERS set, a hazard key under hazard timing
+    only."""
+    return any(getattr(event, key) != 0
+               for event in option.events
+               for key in EVENT_WIDENERS
+               if key not in EVENT_HAZARD_ONLY or event.timing_model == "hazard")
 
 
 def affordability_warnings(det: "ComparisonDeterministicResult") -> List[str]:
     """Warnings that need the deterministic result: an option whose housing
     cost/income ratio breaches the threshold in any year (the report prints the
-    ratios, but a breach must also reach the `[warning]` channel)."""
+    ratios, but a breach must also reach the `[warning]` channel), the wait's
+    row among them when the run prices one."""
     warns: List[str] = []
     rpt = det.income_report
     if rpt is None:
         return warns
-    for name, ratios, exceeds in (
+    rows = [
         ("rent", rpt.rent_ratios, rpt.years_rent_exceeds),
         ("condo", rpt.condo_ratios, rpt.years_condo_exceeds),
         ("house", rpt.house_ratios, rpt.years_house_exceeds),
-    ):
+        ("wait", rpt.wait_ratios, rpt.years_wait_exceeds),
+    ]
+    k = rpt.wait_purchase_year
+    for name, ratios, exceeds in rows:
         if ratios and exceeds:
             # The numerator differs by option and so does the RULE behind the
             # threshold. A tenant carries no mortgage, no maintenance and no
@@ -1156,7 +1462,10 @@ def affordability_warnings(det: "ComparisonDeterministicResult") -> List[str]:
             # numerator is rent plus the renter's own recurring costs and
             # events — `_annual_costs_for_option`, which never reads a
             # maintenance rate or a mortgage payment for it.
-            if name == "rent":
+            if name == "wait":
+                shape = (f"the renter's ratio through the purchase in year {k}, then the "
+                         f"owner's GDS-shaped ratio with the year-{k} loan's payment")
+            elif name == "rent":
                 shape = ("rent plus the renter's own recurring costs over income, with no "
                          "mortgage and no maintenance in it: a tenant faces no lender test, "
                          "so this threshold is a budget line and not a qualifying rule")
@@ -1165,8 +1474,8 @@ def affordability_warnings(det: "ComparisonDeterministicResult") -> List[str]:
                          "other debts): CMHC's cap for that shape is 39% GDS, not the "
                          "44% TDS")
             warns.append(
-                f"affordability: {name} housing cost exceeds {rpt.threshold:.0%} of income "
-                f"in years {exceeds} (max {max(ratios):.1%}) — {shape} "
+                f"affordability: {name} housing cost exceeds {threshold_percent(rpt.threshold)} of income "
+                f"in years {exceeds} (max {share_beside(max(ratios), rpt.threshold)}%) — {shape} "
                 f"[income.affordability_threshold]"
             )
     return warns
@@ -1246,7 +1555,7 @@ def uncertainty_source_warnings(
     return [
         f"decisiveness rests on {lead}: {named} — "
         f"{line} {det_only.best} by "
-        f"${det_only.margin_pv:,.0f} ({det_only.margin_frac:.1%} of its PV — "
+        f"{money(det_only.margin_pv)} ({det_only.margin_frac:.1%} of its PV — "
         f"{'' if det_only.decisive else 'not '}decisive under the {band:.0%} band)"
     ]
 
@@ -1337,18 +1646,15 @@ def single_path_run(spec: ComparisonSpec) -> bool:
     True when every uncertainty input is off (audit U3): a Monte Carlo run
     would produce num_sims identical paths. Callers must then skip the
     uncertainty act like the no-MC path and stamp the run 'not a forecast'.
+
+    The key names are `sources`' one list (SIM_VOLS, EVENT_WIDENERS,
+    DROP_WIDENERS), read here off the typed spec: callers hold a spec with no
+    raw config behind it (sweeps, break-evens, the crash panel).
     """
     sim = spec.simulation
-    vols = (
-        sim.house_maintenance_vol,
-        sim.condo_fee_vol,
-        sim.other_cost_vol,
-        sim.rent_escalation_vol,
-        sim.investment_return_vol,
-        sim.value_growth_vol,
-        spec.economic.inflation_vol,
-    )
-    if any(v != 0 for v in vols):
+    if any(getattr(sim, key) != 0 for key in SIM_VOLS):
+        return False
+    if spec.economic.inflation_vol != 0:
         return False
     if spec.rent is not None and spec.rent.reset_hazard > 0:
         return False  # the tenancy can end on some paths and not others
@@ -1362,16 +1668,11 @@ def single_path_run(spec: ComparisonSpec) -> bool:
         shock = getattr(opt, "price_shock", None)
         if shock is not None and shock.annual_hazard > 0:
             return False
-        for event in opt.events:
-            if event.timing_std_years != 0 or event.cost_vol != 0:
-                return False
-            if event.timing_model == "hazard" and (
-                event.hazard_base != 0 or event.hazard_growth != 0
-            ):
-                return False
+        if _stochastic_events(opt):
+            return False
     if spec.income is not None:
         for drop in spec.income.pay_drop_events:
-            if drop.year_jitter_std != 0 or drop.magnitude_vol != 0:
+            if any(getattr(drop, key) != 0 for key in DROP_WIDENERS):
                 return False
     return True
 
@@ -1516,22 +1817,17 @@ def _parse_market_scenario(data: Dict[str, Any]) -> MarketScenario:
     return MarketScenario(path=data["path"], geography=data["geography"])
 
 
-def _net_down_payment(
-    data: Dict[str, Any], name: str, purchase_costs: float,
-) -> Tuple[Optional[float], Optional[float]]:
+def _typed_capital(data: Dict[str, Any], name: str) -> Tuple[Optional[float], Optional[float]]:
     """
-    The owned option's down payment and the cash pile it was netted from.
+    The owned option's typed down payment and cash pile — at most one of them.
 
     `cash_available` is the figure a buyer actually knows — the pile they bring
     to the closing table. The down payment is what survives paying the CASH
-    purchase costs out of it; `financed_purchase_costs` ride the loan and are
-    never netted. Stating both inputs is ambiguous intent, so it is refused by
-    name rather than resolved by precedence (2026-09-03: every threshold serve
-    hand-computed this subtraction for the user, unchecked).
-
-    `purchase_costs` is the RESOLVED figure — the dollar key or the one derived
-    from `purchase_costs_rate` — so a price sweep re-nets the pile at every grid
-    point instead of subtracting the seed price's closing costs throughout.
+    purchase costs out of it (`closing_at` nets them, at whatever price it is
+    called with); `financed_purchase_costs` ride the loan and are never netted.
+    Stating both inputs is ambiguous intent, so it is refused by name rather
+    than resolved by precedence (2026-09-03: every threshold serve hand-computed
+    this subtraction for the user, unchecked).
     """
     down = None if "down_payment" not in data else float(data["down_payment"])
     cash = None if "cash_available" not in data else float(data["cash_available"])
@@ -1540,8 +1836,6 @@ def _net_down_payment(
             f"{name}: down_payment and cash_available are both set — declare exactly one "
             f"(cash_available states the pile you bring and the engine nets purchase_costs "
             f"out of it; down_payment states the resulting figure directly)")
-    if cash is not None:
-        down = cash - purchase_costs
     return down, cash
 
 
@@ -1557,10 +1851,12 @@ def _net_down_payment(
 # stated once, re-derived every load.
 # ---------------------------------------------------------------------------
 
-def _purchase_costs(data: Dict[str, Any], name: str) -> float:
-    """`purchase_costs` in dollars, or `purchase_costs_rate` × the price."""
+def _purchase_costs(data: Dict[str, Any], name: str) -> Tuple[float, Optional[float]]:
+    """`(dollars, None)` for `purchase_costs`, or `(0.0, rate)` for
+    `purchase_costs_rate` — which `closing_at` multiplies by the price it is
+    called at, so the costs move with the price."""
     if "purchase_costs_rate" not in data:
-        return float(data.get("purchase_costs", 0.0))
+        return float(data.get("purchase_costs", 0.0)), None
     if "purchase_costs" in data:
         raise ConfigValidationError(
             f"{name}: purchase_costs and purchase_costs_rate are both set — declare exactly "
@@ -1571,7 +1867,7 @@ def _purchase_costs(data: Dict[str, Any], name: str) -> float:
         raise ConfigValidationError(
             f"{name}.purchase_costs_rate={rate} is negative — it is a fraction of the "
             f"purchase price (0.03 = 3%)")
-    return rate * float(data.get("initial_value", 0.0))
+    return 0.0, rate
 
 
 # A recurring cost whose name says "tax" IS the annual tax bill (property or
@@ -1618,64 +1914,119 @@ def _property_tax_cost(
     )
 
 
-def _apply_land_transfer_tax(
+def closing_inputs(
     data: Dict[str, Any], name: str, top_province: Optional[str],
-    initial_value: float, purchase_costs: float,
-) -> Tuple[float, Optional[LandTransferTax]]:
+) -> Tuple[ClosingTerms, Optional[float], Optional[float]]:
     """
-    Derive the transfer tax (src/hde/land_transfer_tax.py) and fold it into
-    `purchase_costs` — it is cash at closing, like the notary's bill.
+    Read one owned option's closing once: `(terms, typed down_payment,
+    cash_available)`. `closing_at(terms, price, …)` then prices the closing at
+    any price — today's purchase here in the loader, a later one elsewhere.
 
-    Called BEFORE `_net_down_payment`, so a stated `cash_available` has the tax
-    taken out of it with the rest of the closing costs; and derived HERE, in the
-    loader, so `--sweep` and `--break-even` re-derive it at every grid point
-    instead of freezing the seed price's brackets (a Montréal price scan crosses
-    the $552,300 knee from 1.5% to 2%).
+    The transfer tax (src/hde/land_transfer_tax.py) and the insurance premium
+    (src/hde/mortgage_insurance.py) are resolved HERE, in the loader, so
+    `--sweep` and `--break-even` — which re-run the loader at every grid point —
+    re-price them per point instead of freezing the seed price's brackets (a
+    Montréal price scan crosses the $552,300 knee from 1.5% to 2%) or its
+    premium (round-7 evaluation 2026-09-03: a scan held a 2.80% premium fixed
+    while the loan-to-value crossed into 3.10%).
+
+    Refusals keep the order the loader has always raised them in: the closing
+    costs, the transfer tax, the capital, the flags, the insurance schedule.
     """
+    dollars, rate = _purchase_costs(data, name)
+    # A non-numeric price fails here, ahead of the schedules, as it always has.
+    float(data.get("initial_value", 0.0))
     try:
-        tax, record = resolve_land_transfer_tax(
-            data, name,
-            top_province=top_province,
-            initial_value=initial_value,
-            purchase_costs=purchase_costs,
-        )
+        transfer = resolve_transfer_tax_schedules(data, name, top_province=top_province)
     except LandTransferTaxError as exc:
         raise ConfigValidationError(str(exc)) from exc
-    return purchase_costs + tax, record
-
-
-def _apply_mortgage_insurance(
-    data: Dict[str, Any], name: str, top_province: Optional[str],
-    initial_value: float, down_payment: Optional[float], cash_available: Optional[float],
-    purchase_costs: float,
-) -> Tuple[Optional[float], float, float, Optional[MortgageInsurance]]:
-    """
-    Derive the insured mortgage (src/hde/mortgage_insurance.py) and fold its two
-    money legs back into the option: the premium joins `financed_purchase_costs`
-    (it rides the loan, so nothing downstream needs to know), and the provincial
-    tax on it is cash — netted out of a stated `cash_available`, else added to
-    `purchase_costs`.
-
-    Derived HERE, in the loader, so `--sweep` and `--break-even` — which re-run
-    the loader at every grid point — re-derive the tier per point instead of
-    freezing the base config's premium (round-7 evaluation 2026-09-03: a price scan
-    held a 2.80% premium fixed while the loan-to-value crossed into 3.10%).
-    """
+    down, cash = _typed_capital(data, name)
+    first_time_buyer = _parse_bool(data.get("first_time_buyer", False), f"{name}.first_time_buyer")
+    financed = float(data.get("financed_purchase_costs", 0.0))
+    all_cash = _parse_bool(data.get("all_cash", False), f"{name}.all_cash")
+    term = None if "mortgage_term_years" not in data else int(data["mortgage_term_years"])
     try:
-        return resolve_mortgage_insurance(
-            data, name,
-            top_province=top_province,
-            initial_value=initial_value,
-            down_payment=down_payment,
-            cash_available=cash_available,
-            purchase_costs=purchase_costs,
-            financed_purchase_costs=float(data.get("financed_purchase_costs", 0.0)),
-            all_cash=_parse_bool(data.get("all_cash", False), f"{name}.all_cash"),
-            mortgage_term_years=(None if "mortgage_term_years" not in data
-                                 else int(data["mortgage_term_years"])),
-        )
+        premium = resolve_premium_schedule(data, name, top_province=top_province,
+                                           financed_purchase_costs=financed, all_cash=all_cash)
     except MortgageInsuranceError as exc:
         raise ConfigValidationError(str(exc)) from exc
+    terms = ClosingTerms(
+        name=name,
+        province=data.get("province", top_province),
+        purchase_costs=dollars,
+        purchase_costs_rate=rate,
+        financed_purchase_costs=financed,
+        first_time_buyer=first_time_buyer,
+        all_cash=all_cash,
+        mortgage_term_years=term,
+        transfer_tax=transfer,
+        premium=premium,
+    )
+    return terms, down, cash
+
+
+def _closing_today(
+    data: Dict[str, Any], name: str, top_province: Optional[str], tax: Optional[TaxParams],
+) -> Tuple[ClosingTerms, Optional[float], Closing]:
+    """`(terms, cash_available, the closing at initial_value)` for one owned option.
+
+    A first-time buyer's FHSA refunds and HBP withdrawal join the pile after the
+    closing costs are netted, before the insurance tier is chosen on the loan
+    that remains (2026-09-05). `cash_available` stays as typed; the financing
+    line shows the addition."""
+    terms, down, cash = closing_inputs(data, name, top_province)
+    additions = tax.day_one_additions if (tax is not None and terms.first_time_buyer) else 0.0
+    price = float(data.get("initial_value", 0.0))
+    try:
+        closing = closing_at(terms, price, pile=cash, down=down, additions=additions)
+    except MortgageInsuranceError as exc:
+        raise ConfigValidationError(str(exc)) from exc
+    _refuse_under_minimum_down(
+        name, price, closing.down, cash, down,
+        lambda pile: closing_at(terms, price, pile=pile, additions=additions).down)
+    return terms, cash, closing
+
+
+def _refuse_under_minimum_down(name: str, price: float, paid: Optional[float],
+                               cash: Optional[float], typed: Optional[float],
+                               down_from: Callable[[float], float]) -> None:
+    """A financed purchase below Canada's minimum down payment is one no lender
+    can make (`down_payment.minimum`; the lead's item A): refused with the
+    minimum and the cash it needs, as the 95% loan-to-value cap refuses. The
+    95% cap alone let 5.06% down on $600,000 through (the minimum is 5.83%).
+    An all-cash purchase states no down payment or pile, so `paid` is None; a
+    negative one is the range check's, which names the pile and the costs."""
+    if paid is None or paid < 0 or price <= 0:
+        return
+    minimum = minimum_down_payment(price)
+    short = minimum - paid
+    if short <= 0.005:
+        return
+    if typed is not None:
+        fix = f"Raise down_payment to {money(math.ceil(typed + short))}"
+    else:
+        # the least whole-dollar pile whose down payment reaches the minimum:
+        # a premium tax paid from the pile moves with the down payment, so
+        # the shortfall alone is not the cash it needs
+        lo, hi = cash, cash + 2 * short
+        while down_from(hi) < minimum:
+            hi += short
+        while hi - lo > 0.5:
+            mid = (lo + hi) / 2
+            lo, hi = (lo, mid) if down_from(mid) >= minimum else (mid, hi)
+        need = math.ceil(hi)
+        need = need - 1 if down_from(need - 1) >= minimum else need
+        fix = f"Raise cash_available by {money(need - cash)} (to {money(need)})"
+    tiers = ("20% of a price of $1.5 million or more" if price >= MINIMUM_DOWN_FULL_PRICE
+             else "5% of the first $500,000 of the price and 10% of the portion above it")
+    # rev-r11: a shortfall under a dollar printed "$54,753 is under ... $54,753"
+    places = 2 if f"{paid:,.0f}" == f"{minimum:,.0f}" else 0
+    raise MinimumDownError(
+        f"{name}: down payment {money(paid, places)} ({paid / price:.2%} of the {money(price)} "
+        f"price) is under Canada's minimum down payment of {money(minimum, places)} "
+        f"({minimum / price:.2%} of "
+        f"the {money(price)} price: {tiers}) [down_payment.minimum] — no lender can make this "
+        f"loan. {fix}, or lower the price", name)
 
 
 def _mortgage_rate(data: Dict[str, Any], name: str) -> Tuple[Optional[float], str, Optional[float]]:
@@ -1781,14 +2132,6 @@ def _mortgage_renewal(
     return years, [effective_mortgage_rate(r, compounding) for r in quoted], quoted
 
 
-def _day_one_additions(data: Dict[str, Any], name: str, tax: Optional[TaxParams]) -> Tuple[bool, float]:
-    """(first_time_buyer, what the `tax:` block adds to this option's day-one
-    cash — the FHSA refunds and the HBP withdrawal, for a first-time buyer)."""
-    first_time = _parse_bool(data.get("first_time_buyer", False), f"{name}.first_time_buyer")
-    additions = tax.day_one_additions if (tax is not None and first_time) else 0.0
-    return first_time, additions
-
-
 def _parse_condo(condo_data: Dict[str, Any], years: int, conv: RateConverter,
                  top_province: Optional[str] = None,
                  tax: Optional[TaxParams] = None,
@@ -1819,23 +2162,9 @@ def _parse_condo(condo_data: Dict[str, Any], years: int, conv: RateConverter,
     if property_tax is not None:
         other_costs.append(property_tax)
 
-    purchase_costs = _purchase_costs(condo_data, "condo")
-    purchase_costs, transfer_tax = _apply_land_transfer_tax(
-        condo_data, "condo", top_province,
-        float(condo_data.get("initial_value", 0.0)), purchase_costs)
-    down_payment, cash_available = _net_down_payment(condo_data, "condo", purchase_costs)
-    # A first-time buyer's FHSA refunds and HBP withdrawal join the pile HERE —
-    # after the netting, before the insurance tier is chosen on the loan that
-    # remains (2026-09-05). `cash_available` stays as typed; the financing line
-    # shows the addition.
-    first_time_buyer, additions = _day_one_additions(condo_data, "condo", tax)
-    (down_payment, purchase_costs, financed_purchase_costs,
-     insurance) = _apply_mortgage_insurance(
-        condo_data, "condo", top_province,
-        float(condo_data.get("initial_value", 0.0)),
-        None if down_payment is None else down_payment + additions,
-        None if cash_available is None else cash_available + additions,
-        purchase_costs)
+    terms, cash_available, (down_payment, purchase_costs, financed_purchase_costs,
+                            (transfer_tax, insurance)) = _closing_today(
+        condo_data, "condo", top_province, tax)
 
     return CondoParams(
         monthly_fee=float(condo_data["monthly_fee"]),
@@ -1852,20 +2181,20 @@ def _parse_condo(condo_data: Dict[str, Any], years: int, conv: RateConverter,
         cash_available=cash_available,
         mortgage_rate=mortgage_rate, mortgage_rate_quoted=mortgage_rate_quoted,
         mortgage_rate_compounding=mortgage_rate_compounding,
-        mortgage_term_years=(None if "mortgage_term_years" not in condo_data else int(condo_data["mortgage_term_years"])),
+        mortgage_term_years=terms.mortgage_term_years,
         mortgage_renewal_years=renewal_years,
         mortgage_renewal_rates=renewal_rates,
         mortgage_renewal_rates_quoted=renewal_rates_quoted,
-        all_cash=_parse_bool(condo_data.get("all_cash", False), "condo.all_cash"),
+        all_cash=terms.all_cash,
         # WOWA 2026: seller-side commissions ≈ 4–5% + notary ⇒ 5% all-in
         selling_cost_rate=float(condo_data.get("selling_cost_rate", ANCHORS["condo.house.selling_cost_rate"].value)),
         purchase_costs=purchase_costs,
         financed_purchase_costs=financed_purchase_costs,
-        province=condo_data.get("province", top_province),
+        province=terms.province,
         municipality=_municipality(condo_data),
         mortgage_insurance=insurance,
         land_transfer_tax=transfer_tax,
-        first_time_buyer=first_time_buyer,
+        first_time_buyer=terms.first_time_buyer,
         price_shock=(
             _parse_price_shock(condo_data["price_shock"], "condo")
             if "price_shock" in condo_data else None
@@ -1911,19 +2240,9 @@ def _parse_house(house_data: Dict[str, Any], years: int, conv: RateConverter,
     if property_tax is not None:
         other_costs.append(property_tax)
 
-    purchase_costs = _purchase_costs(house_data, "house")
-    purchase_costs, transfer_tax = _apply_land_transfer_tax(
-        house_data, "house", top_province,
-        float(house_data["initial_value"]), purchase_costs)
-    down_payment, cash_available = _net_down_payment(house_data, "house", purchase_costs)
-    first_time_buyer, additions = _day_one_additions(house_data, "house", tax)
-    (down_payment, purchase_costs, financed_purchase_costs,
-     insurance) = _apply_mortgage_insurance(
-        house_data, "house", top_province,
-        float(house_data["initial_value"]),
-        None if down_payment is None else down_payment + additions,
-        None if cash_available is None else cash_available + additions,
-        purchase_costs)
+    terms, cash_available, (down_payment, purchase_costs, financed_purchase_costs,
+                            (transfer_tax, insurance)) = _closing_today(
+        house_data, "house", top_province, tax)
 
     return HouseParams(
         initial_value=float(house_data["initial_value"]),
@@ -1936,20 +2255,20 @@ def _parse_house(house_data: Dict[str, Any], years: int, conv: RateConverter,
         cash_available=cash_available,
         mortgage_rate=mortgage_rate, mortgage_rate_quoted=mortgage_rate_quoted,
         mortgage_rate_compounding=mortgage_rate_compounding,
-        mortgage_term_years=(None if "mortgage_term_years" not in house_data else int(house_data["mortgage_term_years"])),
+        mortgage_term_years=terms.mortgage_term_years,
         mortgage_renewal_years=renewal_years,
         mortgage_renewal_rates=renewal_rates,
         mortgage_renewal_rates_quoted=renewal_rates_quoted,
-        all_cash=_parse_bool(house_data.get("all_cash", False), "house.all_cash"),
+        all_cash=terms.all_cash,
         # WOWA 2026: seller-side commissions ≈ 4–5% + notary ⇒ 5% all-in
         selling_cost_rate=float(house_data.get("selling_cost_rate", ANCHORS["condo.house.selling_cost_rate"].value)),
         purchase_costs=purchase_costs,
         financed_purchase_costs=financed_purchase_costs,
-        province=house_data.get("province", top_province),
+        province=terms.province,
         municipality=_municipality(house_data),
         mortgage_insurance=insurance,
         land_transfer_tax=transfer_tax,
-        first_time_buyer=first_time_buyer,
+        first_time_buyer=terms.first_time_buyer,
         price_shock=(
             _parse_price_shock(house_data["price_shock"], "house")
             if "price_shock" in house_data else None
@@ -1971,6 +2290,39 @@ def _parse_tax(data: Dict[str, Any]) -> Optional[TaxParams]:
         )
     except TaxTreatmentError as exc:
         raise ConfigValidationError(str(exc)) from exc
+
+
+def _parse_move_out(data: Dict[str, Any], years: int, reset_hazard: float) -> Optional[int]:
+    """`rent.move_out_year` (docs/specs/2026-12-08-living-with-family.md): the
+    last year at home, 1..H-1, with the apartment's rent beside it and never
+    beside a chance of the tenancy ending (two steps on one tenancy)."""
+    if "move_out_year" not in data:
+        return None
+    value = data["move_out_year"]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or value != int(value) or not 1 <= value <= years - 1:
+        head = (f"rent.move_out_year must be a whole year from 1 to {years - 1} (the last "
+                f"year at home, inside the {years}-year horizon), ")
+        if isinstance(value, str):
+            # A quoted "2" would otherwise read as if 2 itself were wrong.
+            text = value.strip()
+            example = int(text) if text.isdigit() and 1 <= int(text) <= years - 1 else 1
+            raise ConfigValidationError(
+                f'{head}got the text "{value}"; give a whole number, e.g. {example}')
+        remedy = ("; if you have already moved out, state the apartment rent as "
+                  "monthly_rent and leave move_out_year out"
+                  if not isinstance(value, bool) and isinstance(value, (int, float))
+                  and value < 1 else "")
+        raise ConfigValidationError(f"{head}got {value}{remedy}")
+    if data.get("reset_to_monthly_rent") is None:
+        raise ConfigValidationError(
+            "rent.move_out_year is set but rent.reset_to_monthly_rent is missing: state what "
+            "the apartment asks per month today (the engine will not guess it)")
+    if reset_hazard > 0:
+        raise ConfigValidationError(
+            "rent.move_out_year and rent.reset_hazard are two rent steps on one tenancy, "
+            "which this engine does not model together: state one")
+    return int(value)
 
 
 def _parse_rent(data: Dict[str, Any], years: int, conv: RateConverter,
@@ -2006,16 +2358,18 @@ def _parse_rent(data: Dict[str, Any], years: int, conv: RateConverter,
             "engine will not guess what a comparable unit asks. State the monthly "
             "market rent, or remove reset_hazard."
         )
-    if "reset_market_escalation_rate" in data and reset_hazard <= 0:
+    move_out = _parse_move_out(data, years, reset_hazard)
+    if "reset_market_escalation_rate" in data and reset_hazard <= 0 and move_out is None:
         raise ConfigValidationError(
             "rent.reset_market_escalation_rate is set but rent.reset_hazard is 0, so "
             "there is no market track for it to grow and the figure would be ignored."
         )
-    if reset_to is not None and reset_hazard <= 0:
+    if reset_to is not None and reset_hazard <= 0 and move_out is None:
         raise ConfigValidationError(
-            "rent.reset_to_monthly_rent is set but rent.reset_hazard is 0, so the "
-            "reset can never happen and the figure would be ignored. State the annual "
-            "probability the tenancy ends, or remove reset_to_monthly_rent."
+            "rent.reset_to_monthly_rent is set but neither rent.reset_hazard nor "
+            "rent.move_out_year is, so the reset can never happen and the figure would be "
+            "ignored. State the annual probability the tenancy ends, or the last year at "
+            "home (move_out_year), or remove reset_to_monthly_rent."
         )
     # Finite AND positive. `inf > 0` is True, so a bare positivity test lets an
     # infinite figure through validation and the run then dies in the read-back
@@ -2041,16 +2395,21 @@ def _parse_rent(data: Dict[str, Any], years: int, conv: RateConverter,
         reset_market_escalation_rate=conv.real(
             data, "reset_market_escalation_rate", "rent.reset_market_escalation_rate",
             ANCHORS["rent.rent_escalation_rate"].value),
+        move_out_year=move_out,
     )
 
 
 def _parse_income(data: Dict[str, Any], conv: RateConverter) -> IncomeParams:
     """Parse IncomeParams from YAML data."""
-    if "annual_income" not in data:
-        raise ConfigValidationError("income section missing required field: annual_income")
+    if "annual_income" not in data and "monthly_take_home" not in data:
+        raise ConfigValidationError(
+            "income section missing required field: annual_income (or monthly_take_home, "
+            "which alone prices money left each month but no affordability ratio)")
     events = [_parse_pay_drop_event(e) for e in data.get("pay_drop_events", [])]
+    take_home = data.get("monthly_take_home")
     return IncomeParams(
-        annual_income=float(data["annual_income"]),
+        annual_income=float(data["annual_income"]) if "annual_income" in data else None,
+        monthly_take_home=float(take_home) if take_home is not None else None,
         # FP Canada 2026 PAG salary growth 3.1% − 2.1% = 1.0% real
         income_growth_rate=conv.real(data, "income_growth_rate", "income.income_growth_rate",
                                      ANCHORS["income.income_growth_rate"].value),
@@ -2121,11 +2480,11 @@ def _capital_bound_message(name: str, opt: Any) -> str:
     if opt.cash_available is None:
         return f"{name}: down_payment must be in [0, initial_value]"
     if opt.down_payment < 0:
-        return (f"{name}: cash_available ${opt.cash_available:,.0f} does not cover "
-                f"purchase_costs ${opt.purchase_costs:,.0f} — nothing is left for a down payment")
-    return (f"{name}: cash_available ${opt.cash_available:,.0f} less purchase_costs "
-            f"${opt.purchase_costs:,.0f} nets a down payment of ${opt.down_payment:,.0f}, "
-            f"above the price ${opt.initial_value:,.0f}")
+        return (f"{name}: cash_available {money(opt.cash_available)} does not cover "
+                f"purchase_costs {money(opt.purchase_costs)} — nothing is left for a down payment")
+    return (f"{name}: cash_available {money(opt.cash_available)} less purchase_costs "
+            f"{money(opt.purchase_costs)} nets a down payment of {money(opt.down_payment)}, "
+            f"above the price {money(opt.initial_value)}")
 
 
 def _event_refusals(option_name: str, events: List[EventConfig], years: int) -> List[str]:
@@ -2298,8 +2657,9 @@ def validate_config(spec: ComparisonSpec) -> List[str]:
 
     if spec.rent is not None:
         rent = spec.rent
-        if rent.monthly_rent <= 0:
-            warnings.append(f"rent.monthly_rent must be positive, got {rent.monthly_rent}")
+        # 0 is a household living with family (2026-12-08); below 0 is no rent
+        if rent.monthly_rent < 0:
+            warnings.append(f"rent.monthly_rent must be >= 0, got {rent.monthly_rent}")
         # Hard units tripwire (20%/yr rent escalation reads as a percent typed
         # as a decimal); the plausibility band is the anchor's (0–2% real). The
         # spec holds REAL figures, and a sticker rate below inflation is a small
@@ -2314,8 +2674,10 @@ def validate_config(spec: ComparisonSpec) -> List[str]:
 
     if spec.income is not None:
         income = spec.income
-        if income.annual_income <= 0:
+        if income.annual_income is not None and income.annual_income <= 0:
             warnings.append(f"income.annual_income must be positive, got {income.annual_income}")
+        if income.monthly_take_home is not None and income.monthly_take_home <= 0:
+            warnings.append(f"income.monthly_take_home must be positive, got {income.monthly_take_home}")
         if not (0 < income.affordability_threshold < 1):
             warnings.append(f"income.affordability_threshold must be between 0 and 1, got {income.affordability_threshold}")
         for event in income.pay_drop_events:
@@ -2466,7 +2828,13 @@ def _build_spec(data: Dict[str, Any]) -> ComparisonSpec:
     # Unknown-key diff runs before required-field checks so a typo (e.g.
     # 'yeers') gets a did-you-mean instead of a bare "missing field" refusal.
     _reject_unknown_keys(data)
+    # The echo reads the config as typed, a null left out included: its
+    # source declaration stands (rev-r5 low a); the parsers read it omitted.
+    as_typed = data
+    data = _refuse_misread_numbers(data)
     _refuse_boolean_jurisdictions(data)
+    stated = as_typed
+    data, insurance_default = _wait_insurance_default(data)
 
     # Required top-level fields
     if "years" not in data:
@@ -2501,6 +2869,8 @@ def _build_spec(data: Dict[str, Any]) -> ComparisonSpec:
     spec = ComparisonSpec(simulation=sim, economic=econ, condo=condo, house=house, rent=rent, income=income,
                           market_scenario=market_scenario, tax=tax)
     spec.defaults_applied = _defaults_applied(data)
+    if insurance_default is not None:
+        spec.defaults_applied.append(insurance_default)
     spec.rates = rates
     spec.converted_rates = conv.converted
     # Source classes: who stated each value (2026-09-03). Parsed against the
@@ -2508,7 +2878,9 @@ def _build_spec(data: Dict[str, Any]) -> ComparisonSpec:
     # rather than echoed as an attribution of nothing.
     derived_values = ({"rent.invested_down_payment": (derived_capital, "tax.renter_capital")}
                       if derived_capital is not None else None)
-    spec.sources, source_problems = build_source_echo(data, derived_values=derived_values)
+    # The source echo reads the config as stated: a defaulted schedule is no
+    # one's typed value.
+    spec.sources, source_problems = build_source_echo(stated, derived_values=derived_values)
     if source_problems:
         raise ConfigValidationError("\n".join(source_problems))
     # Before validation: the reading options' renewal rates come from the file.
@@ -2516,6 +2888,11 @@ def _build_spec(data: Dict[str, Any]) -> ComparisonSpec:
     warnings = validate_config(spec)
     if warnings:
         raise ConfigValidationError("Configuration validation failed:\n" + "\n".join(warnings))
+    # Rent now, buy later: checked against the loaded spec, so its refusals
+    # never pre-empt the options' own. Imported here: wait.py imports this module.
+    if "wait" in data:
+        from .wait import load_wait
+        spec.wait = load_wait(data, spec)
 
     return spec
 

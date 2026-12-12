@@ -10,9 +10,11 @@ assistant-typed volatility inputs the user never saw — with those off, the
 deterministic line was decisive.
 
 The remedy is an optional top-level ``sources:`` block mapping a dotted config
-key to ``user`` / ``assistant`` / ``anchor:<registry name>``. It changes NO
-computation: it is provenance for the echo and for one warning. Keys the block
-omits are echoed as ``unattributed`` — silence is reported, never inferred.
+key to ``user`` / ``assistant`` / ``anchor:<registry name>``. It changes no
+figure the engine computes: it is provenance for the echo and for one warning.
+Keys the block omits are echoed as ``unattributed`` — silence is reported, never
+inferred — except a typed figure the answer's table prints, or would once
+listed: with a block, that one is refused (``run.unlisted_keys``).
 
 Import-light on purpose (anchors only): ``models`` imports the echo type, so
 nothing here may import ``models`` or ``config``.
@@ -23,6 +25,7 @@ import difflib
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from .money import money
 from .anchors import ANCHORS, Anchor, match_reference_sum, match_window
 from .land_transfer_tax import anchor_families
 from .rates import RateConventionError, deflate, is_convertible, resolve_convention
@@ -168,13 +171,16 @@ def raw_value(data: Dict[str, Any], dotted: str) -> Any:
 # 2026-09-21: without it the read-back printed a bare `2,100` immediately
 # beside `reset_hazard=6.0%`, so the one number on the line that is money did
 # not say so while the one that is a rate did.
-_MONTHLY_MONEY = frozenset({"monthly_rent", "monthly_fee", "reset_to_monthly_rent"})
+_MONTHLY_MONEY = frozenset({"monthly_rent", "monthly_fee", "reset_to_monthly_rent",
+                            "monthly_take_home", "monthly_saving"})
 _MONEY = frozenset({
     "initial_value", "down_payment", "cash_available", "purchase_costs",
     "financed_purchase_costs", "invested_down_payment", "annual_income",
     "reserve_initial_balance", "annual_amount", "base_cost",
     # the tax block's dollar leaves (2026-09-05)
     "tfsa", "rrsp", "fhsa", "taxable", "balance", "annual_contribution", "hbp_withdrawal",
+    # the wait's cushion above the down payment and closing (today's dollars)
+    "buffer",
 })
 # Every dollar leaf, by name — the one answer to "is this key money?" that the
 # sweep and break-even formatters and default brackets read too (2026-09-08:
@@ -216,9 +222,9 @@ def format_source_value(key: str, value: Any) -> str:
     if value is None:
         return "null"
     if leaf in _MONTHLY_MONEY:
-        return f"${value:,.0f}/mo"
+        return f"{money(value)}/mo"
     if leaf in _MONEY:
-        return f"${value:,.0f}"
+        return f"{money(value)}"
     if leaf in _COUNTS or leaf.endswith(("_year", "_years")):
         return _number(value)
     if _is_rate_leaf(leaf):
@@ -252,15 +258,19 @@ def _percent(value: float) -> str:
 # Uncertainty inputs: what widens the Monte Carlo distribution
 # ---------------------------------------------------------------------------
 #
-# This list MIRRORS `config.single_path_run` — the engine's own definition of
-# "a path draws something". A test pins the mirror: turn off every key named
-# here and `single_path_run` must be True, so the warning cannot miss an input
-# the engine treats as uncertainty.
+# The key names below are the ONE list of what widens a path: this module
+# reads them from the raw config (the source echo), `config.single_path_run`
+# reads the same names off the typed spec (the engine's own "a path draws
+# something"). A test toggles each uncertainty input on its own and asserts
+# the two readers agree, so a structural input added to one reader and not
+# the other turns red.
 
-_SIM_VOLS = ("house_maintenance_vol", "condo_fee_vol", "other_cost_vol",
-             "rent_escalation_vol", "investment_return_vol", "value_growth_vol")
-_EVENT_WIDENERS = ("timing_std_years", "cost_vol", "hazard_base", "hazard_growth")
-_DROP_WIDENERS = ("year_jitter_std", "magnitude_vol")
+SIM_VOLS = ("house_maintenance_vol", "condo_fee_vol", "other_cost_vol",
+            "rent_escalation_vol", "investment_return_vol", "value_growth_vol")
+EVENT_WIDENERS = ("timing_std_years", "cost_vol", "hazard_base", "hazard_growth")
+# Widen only under `timing_model: hazard`.
+EVENT_HAZARD_ONLY = ("hazard_base", "hazard_growth")
+DROP_WIDENERS = ("year_jitter_std", "magnitude_vol")
 
 
 def _nonzero(value: Any) -> bool:
@@ -288,7 +298,7 @@ def uncertainty_inputs(data: Dict[str, Any]) -> List[Tuple[str, Optional[str]]]:
     out: List[Tuple[str, Optional[str]]] = []
     sim = data.get("simulation")
     if isinstance(sim, dict):
-        for key in _SIM_VOLS:
+        for key in SIM_VOLS:
             if _nonzero(sim.get(key)):
                 out.append((f"simulation.{key}", None))
     econ = data.get("economic")
@@ -311,13 +321,12 @@ def uncertainty_inputs(data: Dict[str, Any]) -> List[Tuple[str, Optional[str]]]:
                     out.append((f"rent.{sub}", None))
         events = block.get("events")
         if isinstance(events, list):
-            detail = _entry_detail(events, _EVENT_WIDENERS,
-                                   hazard_only=("hazard_base", "hazard_growth"))
+            detail = _entry_detail(events, EVENT_WIDENERS, hazard_only=EVENT_HAZARD_ONLY)
             if detail:
                 out.append((f"{option}.events", detail))
     income = data.get("income")
     if isinstance(income, dict) and isinstance(income.get("pay_drop_events"), list):
-        detail = _entry_detail(income["pay_drop_events"], _DROP_WIDENERS)
+        detail = _entry_detail(income["pay_drop_events"], DROP_WIDENERS)
         if detail:
             out.append(("income.pay_drop_events", detail))
     scenario = data.get("market_scenario")
@@ -554,7 +563,7 @@ def _anchor_declaration(
                 f"states no initial_value"
             )
         figure = float(stated) / float(price)
-        figure_text = f"${float(stated):,.0f} = {figure:g} of initial_value"
+        figure_text = f"{money(float(stated))} = {figure:g} of initial_value"
 
     window = max(match_window(a.name) for a in anchors)
     # A sum is checked against the sum of the published figures; a single
@@ -806,3 +815,15 @@ def unstated_uncertainty(echo: Optional[SourceEcho]) -> List[SourceEntry]:
         return []
     return [e for e in echo.uncertainty_entries()
             if e.source in ("assistant", "unattributed")]
+
+
+def best_guess_leads(spec: Any, verdict: Any) -> bool:
+    """Whether the best guess, not the Monte Carlo, leads the answer (spec
+    A.11, ruled 2026-12-05): whenever any uncertainty input is assistant-typed
+    or unattributed (`unstated_uncertainty`: a swept key counts with the
+    user's), and whenever no futures decided the verdict at all (a single-path
+    run, or none), where the verdict IS the best guess. Read by the doors and
+    by the tie headline alike."""
+    if verdict is None or verdict.rule != "mc_floor":
+        return True
+    return bool(unstated_uncertainty(spec.sources))

@@ -592,6 +592,7 @@ class ReversalRegister:
 
 # Design: docs/specs/2026-09-22-which-risk-decides-it.md §8.
 REFUSAL_CODES: Tuple[str, ...] = (
+    "beside_wait",
     "no_futures",
     "too_few_futures",
     "single_option",

@@ -8,11 +8,12 @@ configurations, and results throughout the simulation.
 import math
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Dict, FrozenSet, List, Optional, Literal, Tuple
+from typing import TYPE_CHECKING, Any, Dict, FrozenSet, List, Literal, Mapping, Optional, Tuple
 
 import numpy as np
 import numpy.typing as npt
 
+from .money import money
 from .anchors import ANCHORS
 from .land_transfer_tax import LandTransferTax
 from .mortgage_insurance import MortgageInsurance
@@ -21,6 +22,9 @@ from .rate_paths import LoadedRatePaths
 from .rates import ConvertedRate
 from .sources import SourceEcho
 from .tax_treatment import TaxParams
+
+if TYPE_CHECKING:
+    from .wait import WaitPlan
 
 
 @dataclass
@@ -232,6 +236,14 @@ class CondoParams:
     # the transfer-tax rebate reads the raw flag itself; this copy is what the
     # `tax:` block's FHSA refunds and Home Buyers' Plan withdrawal attach to.
     first_time_buyer: bool = False
+
+    @property
+    def purchase_credit(self) -> float:
+        """Québec's first-time-buyer credit, cash in year 0 (the transfer-tax
+        record's; 0 where it is not in play). It is not in `purchase_costs`:
+        it never joins the down payment."""
+        return self.land_transfer_tax.credit if self.land_transfer_tax is not None else 0.0
+
     # --- S4b Slot 3: price-drawdown channel (default None = off) ---
     price_shock: Optional[PriceShockParams] = None
     # --- The renewal ladder (slice 1, docs/specs/2026-09-03-mortgage-renewal-risk.md) ---
@@ -312,6 +324,14 @@ class HouseParams:
     # the transfer-tax rebate reads the raw flag itself; this copy is what the
     # `tax:` block's FHSA refunds and Home Buyers' Plan withdrawal attach to.
     first_time_buyer: bool = False
+
+    @property
+    def purchase_credit(self) -> float:
+        """Québec's first-time-buyer credit, cash in year 0 (the transfer-tax
+        record's; 0 where it is not in play). It is not in `purchase_costs`:
+        it never joins the down payment."""
+        return self.land_transfer_tax.credit if self.land_transfer_tax is not None else 0.0
+
     # --- S4b Slot 3: price-drawdown channel (default None = off) ---
     price_shock: Optional[PriceShockParams] = None
     # --- The renewal ladder (slice 1, docs/specs/2026-09-03-mortgage-renewal-risk.md) ---
@@ -457,17 +477,35 @@ class RentParams:
     # price. Defaults to the anchored shelter-projection figure, which is a
     # cited market rate rather than the user's protected one.
     reset_market_escalation_rate: float = ANCHORS["rent.rent_escalation_rate"].value
+    # Living with family (docs/specs/2026-12-08-living-with-family.md): the
+    # last year at home, Y. From year Y + 1 the renter pays the market track
+    # (`reset_to_monthly_rent` carried forward), the lease reset at a known
+    # year rather than a chance each year. None: one tenancy the whole stay.
+    move_out_year: Optional[int] = None
+
+    @property
+    def step_year(self) -> Optional[int]:
+        """The first year on the market track when it is known, Y + 1."""
+        return None if self.move_out_year is None else self.move_out_year + 1
 
 
 @dataclass
 class IncomeParams:
-    """Employment cash flow parameters for affordability modeling."""
-    annual_income: float
+    """Employment cash flow parameters for affordability modeling.
+
+    `annual_income` is the gross figure the affordability ratio and the
+    stretch's housing share divide by; None when only take-home pay is known,
+    and then neither is computed. `monthly_take_home` is the user's own
+    after-tax, after-deduction pay a month, today's dollars: the engine cannot
+    compute it (bracket tax before credits, no payroll deductions), and money
+    left each month reads it, carried on the same trajectory."""
+    annual_income: Optional[float]
     # FP Canada 2026 PAG salary growth 3.1% − 2.1% inflation = 1.0% real
     income_growth_rate: float = ANCHORS["income.income_growth_rate"].value
     # Legacy GDS guideline 32% — below CMHC's 39% cap; hde's numerator is broader than PITH
     affordability_threshold: float = ANCHORS["income.affordability_threshold"].value
     pay_drop_events: List[PayDropEvent] = field(default_factory=list)
+    monthly_take_home: Optional[float] = None
 
 
 @dataclass
@@ -510,6 +548,10 @@ class ComparisonSpec:
     # loader. None = no file, every figure as before. A dataclass field, so
     # `dataclasses.replace` carries it into every copy of the spec.
     renewal_rate_paths: Optional[LoadedRatePaths] = None
+    # --- Rent N years, then buy (2026-12-05): the resolved `wait:` plan
+    # (`wait.WaitPlan`). None = no wait, every figure as before. The one home
+    # of the plan: the deterministic engine and the Monte Carlo both read it.
+    wait: Optional["WaitPlan"] = None
 
 
 # ----- Result Dataclasses -----
@@ -603,6 +645,12 @@ class AffordabilityReport:
     years_rent_exceeds: List[int] = field(default_factory=list)
     years_condo_exceeds: List[int] = field(default_factory=list)
     years_house_exceeds: List[int] = field(default_factory=list)
+    # Rent now, buy later: the renter's ratio through its purchase year k,
+    # then the owner's with the year-k loan's payment (`wait_cost_series`).
+    # None on a run that prices no wait.
+    wait_ratios: Optional[List[float]] = None
+    years_wait_exceeds: List[int] = field(default_factory=list)
+    wait_purchase_year: Optional[int] = None
 
 
 @dataclass
@@ -614,6 +662,11 @@ class ComparisonDeterministicResult:
     income_report: Optional[AffordabilityReport] = None
     # S4b provenance: present only when a ScenarioPrior was loaded
     market_scenario: Optional[Dict[str, str]] = None
+    # Rent N years, then buy: present only when the spec carries a wait. `wait`
+    # is its OptionResult, ranked with the others; `wait_central` the central
+    # line's `wait.CentralWait` (the record, the warnings, the read-back lines).
+    wait: Optional[OptionResult] = None
+    wait_central: Optional[Any] = None
 
 
 @dataclass
@@ -631,6 +684,9 @@ class AffordabilityMCReport:
     prob_rent_exceeds: Optional[float] = None
     prob_condo_exceeds: Optional[float] = None
     prob_house_exceeds: Optional[float] = None
+    # Each path's wait at its own purchase year: renting through k, owning
+    # from k+1; the renter throughout on a path that never buys.
+    prob_wait_exceeds: Optional[float] = None
 
 
 @dataclass
@@ -649,6 +705,37 @@ class ComparisonMonteCarloResult:
     # with no file (docs/specs/2026-10-01-renewal-rate-path-file.md §4). An
     # index array, like a PV array, never crosses a surface boundary.
     renewal_rate_rows: Optional[np.ndarray] = None
+    # Rent N years, then buy: present only when the run priced a wait.
+    wait: Optional[MonteCarloOptionResult] = None
+    prob_wait_cheapest: Optional[float] = None
+    wait_paths: Optional["WaitPaths"] = None
+
+
+@dataclass
+class WaitPaths:
+    """The wait's purchase on each path, by path index: the year k (−1 on a
+    path that never buys), and at k the price, the pile, the target, the
+    loan's opening rate and the path's own price level (its drawn inflation
+    compounded to k in nominal mode, 1 in real mode) — NaN on a path that
+    never buys, or an all-cash one for the rate. Arrays, like the PV arrays,
+    never cross a surface boundary."""
+    planned_year: int
+    purchase_year: np.ndarray
+    price: np.ndarray
+    pile: np.ndarray
+    target: np.ndarray
+    opening_rate: np.ndarray
+    level: np.ndarray
+
+    @property
+    def prob_late(self) -> float:
+        """The share of paths that buy after the planned year."""
+        return float(np.mean(self.purchase_year > self.planned_year))
+
+    @property
+    def prob_never(self) -> float:
+        """The share of paths that never buy by the year before the horizon."""
+        return float(np.mean(self.purchase_year < 0))
 
 
 # ----- Verdict (2026-09-01) -----
@@ -705,6 +792,17 @@ class Verdict:
     mc_prob_best: Optional[float] = None
 
 
+def gap_fraction(a: float, b: float) -> float:
+    """The gap between two present values as a share of the cheaper one's
+    magnitude, as the verdict's margin is measured (the ruled tie band is
+    stated that way); a zero cheaper PV falls back to the dearer one's, and
+    two zeros are no gap. One home: the verdict, the 20%-down sentence and
+    the ranking all call it."""
+    low, high = min(a, b), max(a, b)
+    denom = abs(low) if low != 0 else abs(high)
+    return (high - low) / denom if denom > 0 else 0.0
+
+
 def compute_verdict(
     det: "ComparisonDeterministicResult",
     mc: Optional["ComparisonMonteCarloResult"] = None,
@@ -725,7 +823,8 @@ def compute_verdict(
     """
     costs = {
         key: opt.total_pv
-        for key, opt in (("condo", det.condo), ("house", det.house), ("rent", det.rent))
+        for key, opt in (("condo", det.condo), ("house", det.house), ("rent", det.rent),
+                         ("wait", det.wait))
         if opt is not None
     }
     if not costs:
@@ -742,8 +841,7 @@ def compute_verdict(
     # Fraction of the WINNER's total PV (the ruled tie band is stated that way);
     # a zero winner PV (net wealth exactly offsetting cost) falls back to the
     # runner-up's magnitude so the ratio stays finite.
-    denom = abs(best_pv) if best_pv != 0 else abs(runner_pv)
-    margin_frac = margin / denom if denom > 0 else 0.0
+    margin_frac = gap_fraction(best_pv, runner_pv)
     monthly = (
         pv_to_monthly_savings(margin, discount_rate, years)
         if discount_rate > 0 and years > 0 else None
@@ -776,7 +874,7 @@ def compute_verdict(
         rule = "mc_floor"
         state = "disagreement"
         reason = (
-            f"best guess says {best} by ${margin:,.0f} ({margin_frac:.1%} of {best} PV); "
+            f"best guess says {best} by {money(margin)} ({margin_frac:.1%} of {best} PV); "
             f"most futures say {mc_best} ({probs[mc_best]:.0%} cheapest) — "
             f"the two disagree, not decisive [hde verdict rule]"
         )
@@ -801,8 +899,42 @@ def compute_verdict(
         )
     if mc_mean_best is not None and mc_mean_best != best:
         reason += (f"; Monte Carlo mean favours {mc_mean_best} "
-                   f"(${means[mc_mean_best]:,.0f} vs ${means[best]:,.0f})")
+                   f"({money(means[mc_mean_best])} vs {money(means[best])})")
     return Verdict(best=best, runner_up=runner_up, margin_pv=margin, margin_frac=margin_frac,
                    monthly_equivalent=monthly, prob_best=prob_best, decisive=decisive,
                    state=state, rule=rule, reason=reason, mc_mean_best=mc_mean_best,
                    mc_best=mc_best, mc_prob_best=probs.get(mc_best) if mc_best else None)
+
+
+def rent_gap_pv(costs: Mapping[str, float], owned: str) -> Optional[float]:
+    """
+    The tie headline's figure (spec A.11, ruled 2026-12-05): renting's PV less
+    the dearer of buying now (`owned`) and waiting, when — and only when — those
+    two are the two cheapest options in `costs`, sit inside the tie band of
+    each other, and renting is clear of the band from each. None otherwise, so
+    it is positive whenever present.
+
+    Every gap is a fraction of the verdict's best PV — the cheapest option's
+    |PV|, the runner-up's when that is 0 — as `compute_verdict` states its
+    margin (ruled 2026-12-06), and "inside the band" is that rule's
+    not-decisive (< band): renting at exactly the band from a buy option is
+    clear of it. `costs` are best-guess PVs; which verdict leads is the
+    caller's to say.
+    """
+    if not {owned, "wait", "rent"} <= set(costs):
+        return None
+    ranked = sorted(costs, key=lambda name: costs[name])
+    if set(ranked[:2]) != {owned, "wait"}:
+        return None
+    band = ANCHORS["verdict.tie_band"].value
+    best, runner = costs[ranked[0]], costs[ranked[1]]
+    denom = abs(best) if best != 0 else abs(runner)
+
+    def gap(a: str, b: str) -> float:
+        return abs(costs[b] - costs[a]) / denom if denom > 0 else 0.0
+
+    if gap(owned, "wait") >= band:
+        return None
+    if gap(owned, "rent") < band or gap("wait", "rent") < band:
+        return None
+    return costs["rent"] - max(costs[owned], costs["wait"])

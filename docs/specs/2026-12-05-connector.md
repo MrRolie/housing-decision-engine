@@ -30,7 +30,7 @@ All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=Tru
    the first trial. `section="house"` (any block) returns that block as `--print-schema` prints it; the two blocks
    that read a file add a line that their path is refused here. The blocks that read a file are named once as not
    accepted. A client that reads nothing else still meets the missing-information gate here.
-2. `housing_compare(config, sweep=None, break_even=None, crash_panel=None, read_back="full", document="short")`:
+2. `housing_compare(config, sweep=None, break_even=None, break_even_done=None, crash_panel=None, read_back="full", document="short")`:
    - `config` is the mapping a scenario YAML parses to, as a JSON object. The engine validates it exactly as the
      CLI does (unknown keys, missing figures and unsupported provinces are refused with the engine's own message).
    - The response, in this order: the not-financial-advice line; the answer flow's lead paragraph; the read-back
@@ -44,7 +44,10 @@ All three: `read_only_hint=True`, `destructive_hint=False`, `idempotent_hint=Tru
      one result and under the 49.5 KB a chat client was measured delivering whole; with `document="full"` those
      calls measured 103-105 KB. The caps do not bound a config's list lengths: with 60 and 100 condo recurring
      costs the same call measured 50.7 and 52.7 KB.
-   - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged.
+   - `sweep`, `break_even` and `crash_panel` take the CLI flags' own grammar and reach `run_document` unchanged;
+     `break_even_done` (rev-r16 S2) is the keys earlier calls of the answer broke even on, which the
+     `[next call]` lines leave out (the CLI's `--break-even-done`): a list, or a line's comma string as
+     printed; a key no break-even could search is refused by name (rev-r17 B1).
    - Not exposed: `--story`, `--plots` (they write files), `--decompose` (an interpretation-bound block that
      needs the skill's reading rules; a later version may add it).
 3. `housing_source(key)`: one anchor record from the provenance registry, by name (`--print-anchors` is about
@@ -63,7 +66,8 @@ served, in three places, so no single client feature has to hold them:
 
 Their text has one home: `src/hde/answer_flow.md`, packaged. It holds the intake gate, the honesty contract (every
 number carries its source class: the user's figure, an engine anchor, or the assistant's labelled estimate),
-"quote the read-back and every warning", "a cost comparison under the user's numbers, never a recommendation",
+every warning restated in everyday words with the read-back on request (amended 2026-12-07 for the casual answer
+shape), "a cost comparison under the user's numbers, never a recommendation",
 and the jurisdiction line (Canada; Québec and Ontario taxes priced; elsewhere the user's own figures with the gaps
 named). In v0 the skill is left as it is; the overlap between `answer_flow.md` and `SKILL.md` is listed, and folding
 the skill onto it is a later, measured change (the skill's hot path was tuned over measured rounds).
@@ -75,12 +79,12 @@ A public endpoint takes its config from a stranger's model.
 - **No file reads.** `market_scenario.path` and `renewal_rates.path` open local files. The connector refuses any
   config carrying either key, before the run, with its own message. No demographic prior ships in v0.
 - **Bounded work.** Caps, each refused with a message naming the cap: `simulation.num_sims` ≤ 10,000
-  (the engine's default); `years` ≤ 40; sweep points ≤ 3 in total; at most 3 break-even keys; crash-panel cells ≤ 1
+  (the engine's default); `years` ≤ 40; sweep points ≤ 3 in total; at most 5 break-even keys (3 until judge10 T3, 2026-12-09; at every other cap a call measured 19.6 s with 3 keys, 22.4 s with 5, 28.3 s with 8, against the 30 s limit); beside a sweep, break-even keys × (sweep points + 1) ≤ 15, since each key is re-solved at every sweep point (judge11 S4, 2026-12-10: 5 keys beside 3 points overran 30 s on the late wait at every other cap; 3 keys beside 3 points ran 22.3 s, 5 beside 2 ran 19.3–19.8 s); crash-panel cells ≤ 1
   (set 2026-12-05; a call that still overruns the run limit is stopped and refused). The caps bind EVERY run a call makes, read after defaults are applied (a config that omits `num_sims` gets the default, and a sweep
   point over a cap, e.g. `years=5,80`, is refused), never only the keys as typed. The caps are stated before a call,
-  from the settings the server runs with: in the instructions and the contract's intake (the answer flow's `{caps}`)
-  and in the compare description. A refusal at a cap that adds up across calls (sweep points, break-even keys,
-  crash cells) says to split the call; one at the paths or years cap does not. At most 2 runs at
+  from the settings the server runs with, in the compare description (the answer flow dropped its copy on
+  2026-12-07: flow text the engine enforces by refusal goes first). A refusal at a cap that adds up across calls (sweep points, break-even keys,
+  their solves beside a sweep, crash cells) says to split the call; one at the paths or years cap does not. At most 2 runs at
   once, with two budgets each refused for its own cause: the wait for a slot (30 s, refused as busy) and the run
   itself (30 s, whole; a run over it is stopped and refused as an overrun). A client that disconnects stops its run.
 - **No file writes.** Nothing the connector exposes writes a file.

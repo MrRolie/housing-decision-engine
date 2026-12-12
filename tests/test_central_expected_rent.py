@@ -184,9 +184,11 @@ def test_the_story_curve_ends_at_the_central_line(hazard):
 
 
 @pytest.mark.parametrize("hazard, gap, best, state", [
-    (0.05, 11182, "rent", "tie"),
-    (0.10, -3760, "condo", "tie"),
-    (0.20, -23397, "condo", "option"),
+    # each gap $4,860.50 below §4's (12,139, −2,803, −22,440): Québec's
+    # first-time-buyer credit, counted since; the states are the table's
+    (0.05, 7279, "rent", "tie"),
+    (0.10, -7664, "condo", "tie"),
+    (0.20, -27300, "condo", "option"),
 ])
 def test_the_verdict_follows_the_table(hazard, gap, best, state):
     """T32. §4's second table, a tenant far enough below market that the old central
@@ -216,7 +218,7 @@ def test_a_market_rent_below_your_own_is_priced_downward():
     verdict = _verdict(copy.deepcopy(above))
     assert (verdict.best, verdict.state) == ("rent", "option")
     det = compute_deterministic(load_config_dict(above))
-    assert round(det.condo.total_pv - det.rent.total_pv) == 35576
+    assert round(det.condo.total_pv - det.rent.total_pv) == 31673   # 36,533 before the credit
 
 
 def test_a_hazard_with_no_market_figure_raises():

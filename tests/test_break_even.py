@@ -221,12 +221,32 @@ class TestRefusedPoints:
         raw = _base()
         raw["condo"]["down_payment"] = 120_000
         raw["rent"]["invested_down_payment"] = 125_000
-        out = solve_break_even(raw, "condo.initial_value")  # default bracket 100k–1.6M; 100k < down payment
+        # default bracket 100k–1.6M; 100k < down payment, and $120,000 is under
+        # the minimum down payment at 1.6M (20% at $1.5 million or more)
+        out = solve_break_even(raw, "condo.initial_value")
         assert out["bracket"] == [100_000.0, 1_600_000.0]
-        assert out["refused"]["count"] == 1 and "down_payment" in out["refused"]["reason"]
-        assert out["searched"] == [[287_500.0, 1_600_000.0]]
+        assert out["refused"]["count"] == 2 and out["refused"]["values"] == [100_000.0, 1_600_000.0]
+        reason = out["refused"]["reason"]
+        assert "down_payment must be in [0, initial_value]" in reason
+        # rev-r11 B1/L2: the search runs to each refusal edge, and the reason
+        # is the refusal just past it (here a cent short of the minimum)
+        assert ("down payment $120,000.00 (8.28% of the $1,450,001 price) is under Canada's "
+                "minimum down payment of $120,000.10") in reason, reason
+        assert out["searched"] == [[120_000.0, 1_450_000.0]]
         text = format_break_even(out)
-        assert "refuses 1 point(s)" in text and "searched 287,500–1,600,000" in text
+        assert "refuses 2 point(s)" in text and "searched 120,000–1,450,000" in text
+
+    def test_a_refused_low_tail_is_named_by_its_edge(self):
+        """Three low prices are refused, each for its own figures; the reason
+        is the one nearest the search, where the refusal begins."""
+        raw = _base()
+        raw["condo"].pop("down_payment", None)
+        raw["condo"]["cash_available"] = 325_000
+        raw["rent"]["invested_down_payment"] = 325_000
+        out = solve_break_even(raw, "condo.initial_value", lo=10_000, hi=1_000_000)
+        assert out["refused"]["values"] == [10_000.0, 133_750.0, 257_500.0]
+        assert out["refused"]["reason"].endswith("above the price $319,999"), out["refused"]
+        assert out["searched"] == [[320_000.0, 1_000_000.0]]
 
     def test_every_point_refused_is_a_clear_error(self):
         raw = _base()
@@ -366,8 +386,14 @@ class TestRateKeyBrackets:
         assert "bracket -2.00%–5.00%" in format_break_even(out)
 
     def test_a_key_that_is_neither_money_nor_rate_still_asks_for_one(self):
+        # judge10 T3: the amortization and renewal term now have year brackets
         with pytest.raises(ValueError, match="lo:hi"):
-            solve_break_even(_base(), "condo.mortgage_term_years")
+            solve_break_even(_base(), "years")
+
+    def test_a_guessed_year_count_searches_its_declared_bracket(self):
+        from hde.break_even import YEAR_BRACKETS
+        out = solve_break_even(_base(), "condo.mortgage_term_years")
+        assert tuple(out["searched"][0]) == YEAR_BRACKETS["mortgage_term_years"] == (10, 30)
 
 
 class TestDeclaredSourcesAtGridPoints:
@@ -711,39 +737,41 @@ class TestTheNoCrossingGuardsPriceWhatTheSolverSearched:
 
     def test_a_refused_bracket_is_priced_at_the_ends_it_searched_not_the_ends_asked(self):
         """`=0:300000` refuses 0, 37,500 and 75,000 (the cash nets a down
-        payment above the price), so the search runs 112,500–300,000. The
-        asked low end of 0 is a price the loader refuses: priced there, the
+        payment above the price), so the search runs from the refusal edge,
+        75,450, to 300,000 (rev-r11 B1: it ran from the grid point 112,500).
+        The asked low end of 0 is a price the loader refuses: priced there, the
         whole record would read as no income block and nothing would print."""
         raw = _montreal()
         out = solve_break_even(raw, self.KEY, lo=0.0, hi=300_000.0)
         assert out["break_evens"] == [] and out["refused"]["count"] == 3
         record = out["no_crossing"]
-        assert (record["lo"], record["hi"]) == (112_500.0, 300_000.0)
+        assert (record["lo"], record["hi"]) == (75_450.0, 300_000.0)
         assert record["affordability"] == {
-            "threshold": 0.32, "lo": _priced_at(raw, self.KEY, 112_500.0),
+            "threshold": 0.32, "lo": _priced_at(raw, self.KEY, 75_450.0),
             "hi": _priced_at(raw, self.KEY, 300_000.0)}
         lines = format_break_even(out).splitlines()
-        start = lines.index("  no crossing between 112,500 and 300,000: condo is cheaper at both ends — "
-                            "widen with --break-even condo.initial_value=112500:487500")
-        assert lines[start - 1].endswith("; searched 112,500–300,000")
+        start = lines.index("  no crossing between 75,450 and 300,000: condo is cheaper at both ends — "
+                            "widen with --break-even condo.initial_value=75450:524550")
+        assert lines[start - 1].endswith("; searched 75,450–300,000")
         assert lines[start + 1:start + 5] == [
             "  affordability at both searched ends (highest cost/income ratio; years above the 32% threshold):",
             self.RENT,
-            "    at the low end 112,500: condo 11.0% (0 yr(s) over)",
+            "    at the low end 75,450: condo 8.3% (0 yr(s) over)",
             "    at the high end 300,000: condo 24.5% (0 yr(s) over)",
         ]
 
     def test_an_end_the_config_refuses_beyond_still_carries_both_ends(self):
         """`widen` is None when the gap narrows toward an end the config
-        refuses beyond (95% loan-to-value past 1,075,000 here): the record
+        refuses beyond (the minimum down payment past 855,650 here, the edge
+        itself since rev-r11 B1, not the last grid point, 725,000): the record
         still carries the affordability, on the base line and on an `across`
         row alike."""
         from hde.break_even import read_back_block
-        refused_beyond = ("no crossing between 200,000 and 1,075,000: condo is cheaper at both ends — "
+        refused_beyond = ("no crossing between 200,000 and 855,650: condo is cheaper at both ends — "
                           "the gap narrows toward the high end, which the config refuses beyond; "
                           "no wider bracket reaches a crossing")
         ends = ("at the low end 200,000: condo 17.3% (0 yr(s) over) · "
-                "at the high end 1,075,000: condo 84.0% (10 yr(s) over)")
+                "at the high end 855,650: condo 67.3% (10 yr(s) over)")
         raw = _montreal()
         out = solve_break_even(raw, self.KEY, lo=200_000.0, hi=1_600_000.0)
         out["across"] = [solve_break_even_across(raw, self.KEY, 200_000.0, 1_600_000.0,
@@ -753,7 +781,7 @@ class TestTheNoCrossingGuardsPriceWhatTheSolverSearched:
         hot = with_value(raw, "condo.value_growth_rate", 0.051)
         assert flat["no_crossing"]["affordability"] == {
             "threshold": 0.32, "lo": _priced_at(hot, self.KEY, 200_000.0),
-            "hi": _priced_at(hot, self.KEY, 1_075_000.0)}
+            "hi": _priced_at(hot, self.KEY, 855_650.0)}
         row = next(line for line in format_break_even(out).splitlines()
                    if line.startswith("    condo.value_growth_rate=5.10% (2.94% real): "))
         assert refused_beyond in row and row.endswith(" · " + ends)
@@ -762,24 +790,30 @@ class TestTheNoCrossingGuardsPriceWhatTheSolverSearched:
 
         base = solve_break_even(hot, self.KEY, lo=200_000.0, hi=1_600_000.0)
         assert base["break_evens"] == [] and base["no_crossing"]["widen"] is None
+        # the refused tail is named by its edge, the first price refused past
+        # the search, not by a farther one
+        assert "of the $855,651 price)" in base["refused"]["reason"], base["refused"]
+        assert "$1,600,000" not in base["refused"]["reason"]
         lines = format_break_even(base).splitlines()
         start = lines.index(f"  {refused_beyond}")
         assert lines[start + 1:start + 5] == [
             "  affordability at both searched ends (highest cost/income ratio; years above the 32% threshold):",
             self.RENT,
             "    at the low end 200,000: condo 17.3% (0 yr(s) over)",
-            "    at the high end 1,075,000: condo 84.0% (10 yr(s) over)",
+            "    at the high end 855,650: condo 67.3% (10 yr(s) over)",
         ]
         assert read_back_block(base)[1] == (
             f"break-even condo.initial_value: {refused_beyond}; affordability {ends}")
 
     def test_a_band_edge_outside_the_bracket_leaves_the_crossing_and_the_other_edge_priced(self):
-        """The band's low edge, 438,607, lies below a bracket that starts at
-        440,000, so it is None. The crossing and the high edge are still
-        priced: one missing point does not withhold the two that exist."""
+        """The band's low edge, 452,037, lies below a bracket that starts at
+        460,000, so it is None. The crossing and the high edge are still
+        priced: one missing point does not withhold the two that exist. (The
+        edge was 435,461 and the bracket 440,000 before Québec's first-time-buyer
+        credit was counted.)"""
         from hde.break_even import read_back_block
         raw = _montreal()
-        out = solve_break_even(raw, self.KEY, lo=440_000.0, hi=900_000.0)
+        out = solve_break_even(raw, self.KEY, lo=460_000.0, hi=900_000.0)
         [be] = out["break_evens"]
         assert be["tie_band"][0] is None and be["tie_band"][1] is not None
         aff = be["affordability"]
@@ -791,12 +825,12 @@ class TestTheNoCrossingGuardsPriceWhatTheSolverSearched:
                             "ratio; years above the 32% threshold):")
         assert lines[start + 1:start + 4] == [
             self.RENT,
-            "    at the crossing 468,398: condo 37.7% (7 yr(s) over)",
-            "    at the band's high edge 503,436: condo 40.3% (9 yr(s) over)",
+            "    at the crossing 481,713: condo 38.7% (8 yr(s) over)",
+            "    at the band's high edge 516,859: condo 41.3% (10 yr(s) over)",
         ]
         assert read_back_block(out)[1].endswith(
-            "; affordability at the crossing 468,398: condo 37.7% (7 yr(s) over) · "
-            "at the band's high edge 503,436: condo 40.3% (9 yr(s) over)")
+            "; affordability at the crossing 481,713: condo 38.7% (8 yr(s) over) · "
+            "at the band's high edge 516,859: condo 41.3% (10 yr(s) over)")
 
 
 class TestAnIntegerEndIsPricedAndLabelledAtTheWholeNumberTheSolverPriced:
@@ -807,43 +841,57 @@ class TestAnIntegerEndIsPricedAndLabelledAtTheWholeNumberTheSolverPriced:
     figure is 101.6%. The record now carries the whole number at both ends, and
     the sentence, the affordability lines and the JSON all name it. The refusal
     line's `searched` span and the widen hint are not the record's and do not
-    move."""
+    move.
+
+    rev-r11 B1: a refused low tail is now searched to its edge, the first
+    whole number the config accepts, so `0:30` runs from 1, not from the grid
+    point 3.75; a fractional end is witnessed where no refusal moves it."""
 
     KEY = "condo.mortgage_term_years"
-    LINE = ("no crossing between 4 and 30: condo is cheaper at both ends — the gap narrows toward "
+    LINE = ("no crossing between 1 and 30: condo is cheaper at both ends — the gap narrows toward "
             "the low end, which the config refuses beyond; no wider bracket reaches a crossing")
 
-    def test_the_low_end_is_the_four_year_term_the_solver_priced(self):
+    def test_a_refused_low_end_is_the_first_term_the_config_accepts(self):
         raw = _montreal()
         out = solve_break_even(raw, self.KEY, lo=0.0, hi=30.0)
-        assert out["break_evens"] == [] and out["searched"] == [[3.75, 30.0]]
+        assert out["break_evens"] == [] and out["searched"] == [[1.0, 30.0]]
         record = out["no_crossing"]
-        assert (record["lo"], record["hi"]) == (4, 30)
+        assert (record["lo"], record["hi"]) == (1, 30)
         assert all(type(record[end]) is int for end in ("lo", "hi"))
-        four = _priced_at(raw, self.KEY, 4)
-        assert four["condo"]["years_exceeding"] == [1, 2, 3, 4]
-        assert four != _priced_at(raw, self.KEY, 3.75)
-        assert record["affordability"] == {"threshold": 0.32, "lo": four,
+        one = _priced_at(raw, self.KEY, 1)
+        assert record["affordability"] == {"threshold": 0.32, "lo": one,
                                            "hi": _priced_at(raw, self.KEY, 30)}
         lines = format_break_even(out).splitlines()
         start = lines.index(f"  {self.LINE}")
-        assert lines[start - 1].endswith("; searched 3.75–30.0")
+        assert lines[start - 1].endswith("; searched 1.0–30.0")
         assert lines[start + 1:start + 5] == [
             "  affordability at both searched ends (highest cost/income ratio; years above the 32% threshold):",
             "    rent 23.4% (0 yr(s) over) at every quoted point",
-            "    at the low end 4: condo 101.6% (4 yr(s) over)",
+            "    at the low end 1: condo 357.6% (1 yr(s) over)",
             "    at the high end 30: condo 29.0% (0 yr(s) over)",
         ]
 
-    @pytest.mark.parametrize("hi, searched, ends", [
-        (10.0, [1.25, 10.0], (1, 10)),
-        (3.5, [1.1666666666666667, 3.5], (1, 4)),
-        (2.5, [1.25, 2.5], (1, 2)),
-        (20.0, [2.5, 20.0], (2, 20)),
-        (28.0, [3.5, 28.0], (4, 28)),
+    def test_a_fractional_low_end_is_the_term_the_solver_priced(self):
+        raw = _montreal()
+        out = solve_break_even(raw, self.KEY, lo=3.75, hi=30.0)
+        assert out["searched"] == [[3.75, 30.0]]
+        record = out["no_crossing"]
+        assert record["lo"] == 4 and type(record["lo"]) is int
+        four = _priced_at(raw, self.KEY, 4)
+        assert four["condo"]["years_exceeding"] == [1, 2, 3, 4]
+        assert four != _priced_at(raw, self.KEY, 3.75)
+        assert record["affordability"]["lo"] == four
+        assert "    at the low end 4: condo 101.6% (4 yr(s) over)" in format_break_even(out)
+
+    @pytest.mark.parametrize("lo, hi, searched, ends", [
+        (1.25, 10.0, [1.25, 10.0], (1, 10)),
+        (0.0, 3.5, [1.0, 3.5], (1, 4)),
+        (0.0, 2.5, [1.0, 2.5], (1, 2)),
+        (2.5, 20.0, [2.5, 20.0], (2, 20)),
+        (3.5, 28.0, [3.5, 28.0], (4, 28)),
     ], ids=["low-end-a-quarter", "high-end-odd-half", "high-end-even-half", "low-end-even-half",
             "low-end-odd-half"])
-    def test_the_ends_are_rounded_by_the_solvers_own_rule(self, hi, searched, ends):
+    def test_the_ends_are_rounded_by_the_solvers_own_rule(self, lo, hi, searched, ends):
         """The record's whole numbers are the solver's `int(round(v))`: the
         nearest whole number, and a half to the even one, at either end. The
         witnesses hold a point off a half and a half rounding up and down at each
@@ -854,7 +902,7 @@ class TestAnIntegerEndIsPricedAndLabelledAtTheWholeNumberTheSolverPriced:
         *Kills it:* rounding up, rounding inward, truncating, a half rounded up,
         down, away from the bracket or to the odd number."""
         raw = _montreal()
-        out = solve_break_even(raw, self.KEY, lo=0.0, hi=hi)
+        out = solve_break_even(raw, self.KEY, lo=lo, hi=hi)
         assert out["break_evens"] == [] and out["searched"] == [searched]
         record = out["no_crossing"]
         assert (record["lo"], record["hi"]) == ends
@@ -923,13 +971,14 @@ class TestAnIntegerEndIsPricedAndLabelledAtTheWholeNumberTheSolverPriced:
         return raw
 
     def test_a_bracket_split_into_runs_names_the_first_runs_low_and_the_last_runs_high(self):
-        """`1:30` searches 1–4.625 and 22.75–30: the record's ends are the
-        first run's low end and the last run's high end, as priced.
+        """`1:30` searches 1–5 and 21–30 (each run to its refusal edges since
+        rev-r11 B1): the record's ends are the first run's low end and the
+        last run's high end, as priced.
         *Kills it:* naming the first run's high end (5) or the last run's low
         end (23)."""
         raw = self._ladder()
         out = solve_break_even(raw, self.KEY, lo=1.0, hi=30.0)
-        assert out["searched"] == [[1.0, 4.625], [22.75, 30.0]]
+        assert out["searched"] == [[1.0, 5.0], [21.0, 30.0]]
         record = out["no_crossing"]
         assert (record["lo"], record["hi"]) == (1, 30)
         assert record["affordability"]["lo"] == _priced_at(raw, self.KEY, 1)
@@ -939,17 +988,18 @@ class TestAnIntegerEndIsPricedAndLabelledAtTheWholeNumberTheSolverPriced:
         assert "    at the low end 1: condo 357.6% (1 yr(s) over)" in text
         assert "    at the high end 30: condo 29.0% (0 yr(s) over)" in text
 
-    def test_a_lone_accepted_point_outside_every_run_is_not_an_end(self):
-        """`0:30` accepts 3.75 alone, between refused points, and searches only
-        22.5–30: the record names 22 and 30, not the lone point's 4.
-        *Kills it:* taking the ends from every accepted point rather than the
-        searched runs."""
+    def test_a_lone_accepted_point_is_searched_to_its_edges(self):
+        """`0:30` accepts the grid point 3.75 alone, between refused points;
+        since rev-r11 B1 it is carried to its refusal edges, 1 and 5, as a run
+        of its own, and the record names 1 and 30 (it named 22 and 30 when a
+        lone point was dropped).
+        *Kills it:* dropping a run of one grid point."""
         raw = self._ladder()
         out = solve_break_even(raw, self.KEY, lo=0.0, hi=30.0)
-        assert out["searched"] == [[22.5, 30.0]]
+        assert out["searched"] == [[1.0, 5.0], [21.0, 30.0]]
         record = out["no_crossing"]
-        assert (record["lo"], record["hi"]) == (22, 30)
-        assert "  no crossing between 22 and 30: condo is cheaper at both ends" in format_break_even(out)
+        assert (record["lo"], record["hi"]) == (1, 30)
+        assert "  no crossing between 1 and 30: condo is cheaper at both ends" in format_break_even(out)
 
     @pytest.mark.parametrize("rent, lo, hi, ends, widen, line", [
         (None, 5.45, 30.0, (5, 30), [2.0, 30.0],
@@ -983,9 +1033,125 @@ class TestAnIntegerEndIsPricedAndLabelledAtTheWholeNumberTheSolverPriced:
         out["across"] = [solve_break_even_across(raw, self.KEY, 0.0, 30.0,
                                                  "rent.monthly_rent", [1_500, 1_850])]
         cheap = out["across"][0]["rows"][0]
-        assert (cheap["no_crossing"]["lo"], cheap["no_crossing"]["hi"]) == (4, 30)
+        assert (cheap["no_crossing"]["lo"], cheap["no_crossing"]["hi"]) == (1, 30)
         assert ("break-even condo.mortgage_term_years at rent.monthly_rent=1,500: no crossing "
-                "between 4 and 30: rent is cheaper at both ends — widen with --break-even "
-                "condo.mortgage_term_years=4:56; affordability rent 18.9% (0 yr(s) over) at every "
-                "quoted point · at the low end 4: condo 101.6% (4 yr(s) over) · at the high end 30: "
+                "between 1 and 30: rent is cheaper at both ends — widen with --break-even "
+                "condo.mortgage_term_years=1:59; affordability rent 18.9% (0 yr(s) over) at every "
+                "quoted point · at the low end 1: condo 357.6% (1 yr(s) over) · at the high end 30: "
                 "condo 29.0% (0 yr(s) over)") in read_back_block(out)
+
+
+def _renewal_cfg(monthly_rent):
+    """A house that renews from 3% to 5% after `mortgage_renewal_years`: the
+    earlier the renewal, the dearer the house, so an integer threshold on that
+    key has a tie band of whole years; 0 years is refused."""
+    return {
+        "years": 10, "discount_rate": 0.03, "province": "QC", "rates": "real",
+        "house": {"initial_value": 600_000, "value_growth_rate": 0.0,
+                  "cash_available": 130_000, "purchase_costs": 5_000,
+                  "mortgage_rate": 0.03, "mortgage_term_years": 25,
+                  "mortgage_rate_compounding": "effective_annual",
+                  "mortgage_renewal_years": 5, "mortgage_renewal_rates": [0.05]},
+        "rent": {"monthly_rent": monthly_rent, "rent_escalation_rate": 0.0,
+                 "invested_down_payment": 125_000, "investment_return_rate": 0.03},
+        "simulation": {"num_sims": 50, "random_seed": 42},
+    }
+
+
+def test_an_integer_lower_band_edge_on_a_refusal_is_named():
+    """An integer key's lower band edge is probed across the two whole values
+    below it (edge − 1, edge): at an edge of 1 year the value below, 0, is
+    refused, so the band is bounded by the refusal, not by near-ties. Probing
+    the edge against itself, or against the value above it, never sees that."""
+    key = "house.mortgage_renewal_years"
+    result = solve_break_even(_renewal_cfg(2_200), key, 0, 9)
+    (entry,) = result["break_evens"]
+    assert entry["tie_band"][0] == 1 and entry["value"] > 1
+    assert ("the tie band's lower edge at 1 sits on the edge of what the config accepts: "
+            "values just below it are refused") in result["note"], result.get("note")
+
+
+def test_an_integer_lower_band_edge_clear_of_a_refusal_stays_quiet():
+    """The same key with the band's lower edge at 3: both whole values across
+    it are accepted and price the same mortgage, so no step is named."""
+    result = solve_break_even(_renewal_cfg(2_100), "house.mortgage_renewal_years", 0, 9)
+    (entry,) = result["break_evens"]
+    assert entry["tie_band"][0] == 3
+    assert "lower edge" not in (result.get("note") or ""), result.get("note")
+
+
+def test_a_refused_value_below_an_integer_band_is_never_called_cheaper():
+    """The band starts at 1 year and 0 is refused: no option is cheaper
+    "up to 0", so that clause goes; the note states the refusal."""
+    key = "house.mortgage_renewal_years"
+    result = solve_break_even(_renewal_cfg(2_200), key, 0, 9)
+    (entry,) = result["break_evens"]
+    assert entry["tie_band"][0] == 1
+    assert "cheaper up to" not in entry["sentence"], entry["sentence"]
+    assert entry["sentence"].startswith(f"too close to call from {key}=1 to {key}=5; ")
+    assert "values just below it are refused" in result["note"]
+
+
+def test_an_accepted_value_below_an_integer_band_keeps_its_clause():
+    key = "house.mortgage_renewal_years"
+    (entry,) = solve_break_even(_renewal_cfg(2_100), key, 0, 9)["break_evens"]
+    assert entry["sentence"].startswith(f"rent is cheaper up to {key}=2; "), entry["sentence"]
+
+
+def _stepped_totals(refuse_from):
+    """Synthetic integer totals: house 100 + 10·v against rent 155, so the
+    crossing is 5.5 and the 5% band holds the whole values 4 to 7; the loader
+    refuses every whole value from `refuse_from` up."""
+    def totals_at(v):
+        v = int(round(v))
+        return None if v >= refuse_from else (100.0 + 10 * v, 155.0)
+    return totals_at
+
+
+@pytest.mark.parametrize("refuse_from, kept", [(8, False), (20, True)])
+def test_a_refused_value_above_an_integer_band_is_never_called_cheaper(refuse_from, kept):
+    from hde.break_even import solve_crossings
+    key = "house.mortgage_term_years"
+    (entry,) = solve_crossings(key, ("house", "rent"), 1, 9, _stepped_totals(refuse_from),
+                               is_int=True, refused=[])["break_evens"]
+    assert entry["tie_band"] == [4, 7]
+    assert (f"; rent is cheaper from {key}=8 " in entry["sentence"]) is kept, entry["sentence"]
+    assert entry["sentence"].startswith(f"house is cheaper up to {key}=3; too close to call from "
+                                        f"{key}=4 to {key}=7")
+
+
+@pytest.mark.parametrize("rent, lo, hi, sentence", [
+    # rev-r3 D4: 0 is refused, the band runs from 1 to the bracket's end
+    (2_200, 0, 4, "too close to call from {k}=1 to the bracket's high end "
+                  "(house first cheaper at {k}=4)"),
+    # the band starts at 3, not at 2 where rent is still cheaper
+    (2_100, 0, 5, "rent is cheaper up to {k}=2; too close to call from {k}=3 to the bracket's "
+                  "high end (house first cheaper at {k}=5)"),
+    (2_100, 4, 9, "too close to call from the bracket's low end to {k}=6; house is cheaper "
+                  "from {k}=7 (house first cheaper at {k}=5)"),
+])
+def test_an_integer_band_open_at_one_end_is_worded_by_its_own_edges(rent, lo, hi, sentence):
+    """rev-r3 D4: with one band edge at the bracket's end, the band text used
+    the whole values outside the band (edge − 1, edge + 1), so a refused 0 or
+    a value where rent is still cheaper sat inside "too close to call"; and a
+    side whose band reaches the bracket's end called an option cheaper beyond
+    it, where nothing was searched."""
+    key = "house.mortgage_renewal_years"
+    (entry,) = solve_break_even(_renewal_cfg(rent), key, lo, hi)["break_evens"]
+    assert entry["sentence"] == sentence.format(k=key)
+
+
+@pytest.mark.parametrize("lo, hi, sentence", [
+    (5, 9, "too close to call between the bracket's low end and 6; rent is cheaper above 6 "
+           "(crossing 6)"),
+    (1, 5.6, "house is cheaper below 5; too close to call between 5 and the bracket's high end "
+             "(crossing 6)"),
+])
+def test_a_band_open_at_one_end_calls_nothing_cheaper_past_the_bracket(lo, hi, sentence):
+    """The float sibling of D4: "cheaper below the bracket's low end" is a
+    claim about values never searched."""
+    from hde.break_even import solve_crossings
+    (entry,) = solve_crossings("house.initial_value", ("house", "rent"), lo, hi,
+                               lambda v: (100.0 + 10 * v, 155.0), is_int=False,
+                               refused=[])["break_evens"]
+    assert entry["sentence"] == sentence

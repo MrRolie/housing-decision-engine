@@ -340,9 +340,10 @@ class TestMoneyLeavesIsComplete:
         "financed_purchase_costs", "invested_down_payment", "annual_income",
         "reserve_initial_balance", "annual_amount", "base_cost",
         "tfsa", "rrsp", "fhsa", "taxable", "balance", "annual_contribution",
-        "hbp_withdrawal",
+        "hbp_withdrawal", "buffer",
         # figures the user states per MONTH
         "monthly_rent", "monthly_fee", "reset_to_monthly_rent",
+        "monthly_take_home", "monthly_saving",
     }
 
     def test_the_roster_is_exactly_what_the_engine_treats_as_money(self):

@@ -24,6 +24,11 @@ BASE = {
 }
 
 
+def _full(lines=(("tax", 3_000), ("insurance", 400), ("in-unit maintenance", 600))):
+    return {**BASE, "condo": {**BASE["condo"], "other_recurring_costs": [
+        {"name": n, "annual_amount": a, "escalation_rate": 0.0} for n, a in lines]}}
+
+
 class TestPurchaseCosts:
     def test_charged_once_at_year_zero_in_breakdown_and_total(self):
         spec = load_config_dict(BASE)
@@ -70,7 +75,36 @@ class TestDiscountRateDefault:
 
 class TestOwnerCostWarnings:
     def test_fully_specified_owned_option_is_quiet(self):
-        assert not any("not modelled" in w for w in coherence_warnings(load_config_dict(BASE)))
+        assert not any("not modelled" in w for w in coherence_warnings(load_config_dict(_full())))
+
+    def test_an_unpriced_insurance_and_unit_upkeep_are_said_by_name(self):
+        """judge12 J8 (trial 14 D): a condo with its property tax priced
+        and no insurance or upkeep line got no word on either, which favours
+        buying. No published figure prices them (StatCan's insurance average
+        counts renters at $0; a condo fee covers the building, not the unit),
+        so each absent one is said, by name, toward buying."""
+        (warn,) = [w for w in coherence_warnings(load_config_dict(BASE))
+                   if w.startswith("condo: not modelled")]
+        assert warn == ("condo: not modelled — other_recurring_costs (insurance and upkeep "
+                        "inside the unit: no published figure prices them) — owner costs are "
+                        "understated, which biases the verdict toward buying")
+        insured = _full(lines=[("tax", 3_000), ("unit_insurance", 400)])
+        (warn,) = [w for w in coherence_warnings(load_config_dict(insured))
+                   if w.startswith("condo: not modelled")]
+        assert "(upkeep inside the unit: no published figure prices it)" in warn
+        # a house prices its upkeep (annual_maintenance_rate): its insurance alone
+        house = {**BASE, "house": {**BASE["condo"], "monthly_fee": None}}
+        del house["condo"]
+        house["house"].pop("monthly_fee")
+        (warn,) = [w for w in coherence_warnings(load_config_dict(house))
+                   if w.startswith("house: not modelled")]
+        assert "(insurance: no published figure prices it)" in warn
+        # with no line at all, the one list names all three
+        bare = {**BASE, "condo": {k: v for k, v in BASE["condo"].items()
+                                  if k != "other_recurring_costs"}}
+        (warn,) = [w for w in coherence_warnings(load_config_dict(bare))
+                   if w.startswith("condo: not modelled")]
+        assert "other_recurring_costs (property tax, insurance, upkeep inside the unit)" in warn
 
     def test_missing_purchase_and_carrying_costs_named(self):
         cfg = {**BASE, "condo": {"monthly_fee": 300, "initial_value": 400_000, "all_cash": True,

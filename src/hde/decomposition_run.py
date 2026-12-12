@@ -417,6 +417,9 @@ def _refusal_before_pricing(spec, mc, verdict, paths: int) -> Optional[Decomposi
     item 35) — a fact about this run, never an account of why it holds and
     never a route to another run.
     """
+    # A wait is a fourth option no channel or register here prices.
+    if spec.wait is not None:
+        return _refuse("beside_wait", "this run prices a wait")
     if mc is None or single_path_run(spec):
         return _refuse("no_futures", "this run has no futures")
     priced = sum(getattr(spec, option) is not None for option in ("condo", "house", "rent"))

@@ -55,7 +55,10 @@ def test_every_flag_the_skill_names_is_a_real_option(monkeypatch, capsys):
 
 
 def test_json_keys_the_skill_promises_are_the_document(tmp_path, monkeypatch, capsys):
-    promised = {"engine_version", "warnings", "assumptions", "verdict", "deterministic", "monte_carlo"}
+    # ranking and warning_notes ride every run pricing two or more plans
+    # (the friend's voice, 2026-12-09)
+    promised = {"engine_version", "warnings", "assumptions", "verdict", "deterministic",
+                "monte_carlo", "ranking", "warning_notes"}
     for key in promised:
         assert f"`{key}`" in TEXT, key
     cfg = tmp_path / "c.yaml"

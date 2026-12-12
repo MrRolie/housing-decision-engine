@@ -22,6 +22,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .money import money, percent
 from .anchors import (
     ANCHORS,
     REFRESH_PROCEDURE,
@@ -52,7 +53,7 @@ from .market_scenario import SCENARIOS, LoadedScenarioPrior
 from .monte_carlo import (_load_prior_if_any, crash_hazard, crash_tilt, expected_crash_step,
                           expected_severity)
 from .land_transfer_tax import option_province, purchase_costs_clause
-from .mortgage_insurance import financing_clause
+from .mortgage_insurance import costs_before_premium_tax, financing_clause
 from .models import (
     AffordabilityReport,
     ComparisonDeterministicResult,
@@ -65,6 +66,7 @@ from .models import (
 from .rate_paths import LoadedRatePaths
 from .rates import ConvertedRate, converted_for, deflate, inflation_anchor_name
 from .sources import SourceEcho, source_echo_to_dict, source_lines, stated_tag
+from .unpriced import price_share_percent, threshold_percent
 from .tax_treatment import (
     fhsa_clause, financing_additions, hbp_line, tax_line, tax_summary_line, tax_to_dict,
 )
@@ -352,14 +354,14 @@ def _nearest_text(family: str, near: Dict[str, Any]) -> str:
         gap = f"{near['delta'] * 100:+.4f} pt"
         figure = f"{near['value']:.4%}"
     else:
-        gap = f"{'+' if near['delta'] >= 0 else '−'}${abs(near['delta']):,.0f}"
-        figure = f"${near['value']:,.0f}"
+        gap = f"{'+' if near['delta'] >= 0 else '−'}{money(abs(near['delta']))}"
+        figure = f"{money(near['value'])}"
     return f"nearest: {near['name']} {figure} (Δ {gap}) — not a match"
 
 
 def _reference_line(entry: Dict[str, Any]) -> str:
     """One recurring-cost line for the assumption echo."""
-    head = f"{entry['cost_name']} ${entry['annual_amount']:,.0f}/yr"
+    head = f"{entry['cost_name']} {money(entry['annual_amount'])}/yr"
     if entry["implied_rate"] is not None:
         head += f" = {entry['implied_rate']:.3%} of price"
     if not entry["citations"]:
@@ -395,7 +397,10 @@ def echo_value(spec: ComparisonSpec, dotted: str) -> str:
     if key == "mode":
         return repr(value)
     if key == "invested_down_payment":
-        return f"${value:,.0f}"
+        return f"{money(value)}"
+    if key == "mortgage_insurance":
+        # Defaulted only beside a wait, and only ever to the anchored schedule.
+        return "auto"
     return f"{value:.1%}"
 
 
@@ -519,7 +524,7 @@ def renewal_line(name: str, opt, spec: ComparisonSpec) -> Optional[str]:
         header += f", {priced} of {renewals} inside the {horizon}-year horizon"
     parts = [header]
     for s in segments:
-        row = f"year {s.start_year} {s.rate:.3%} ${s.payment:,.0f}/yr"
+        row = f"year {s.start_year} {s.rate:.3%} {money(s.payment)}/yr"
         if s.start_year > horizon:
             row += " (not priced — past the horizon)"
         parts.append(row)
@@ -529,7 +534,7 @@ def renewal_line(name: str, opt, spec: ComparisonSpec) -> Optional[str]:
         pct = step / first.payment if first.payment else 0.0
         sign = "+" if step >= 0 else "-"
         parts.append(
-            f"first renewal at year {second.start_year}: {sign}${abs(step):,.0f}/yr "
+            f"first renewal at year {second.start_year}: {sign}{money(abs(step))}/yr "
             f"({pct:+.1%})")
     elif renewals:
         parts.append(
@@ -776,17 +781,20 @@ def cover_clause(spec: ComparisonSpec, name: str, raw: Optional[Dict[str, Any]])
         solved = cover_price(raw, name)
     if solved is not None:
         price, costs_at = solved
-        return (f"this cash covers 20% down up to a price of ${price:,.0f} "
-                f"(purchase_costs ${costs_at:,.0f} at that price; above it the "
+        return (f"this cash covers 20% down up to a price of {money(price)} "
+                f"(purchase_costs {money(costs_at)} at that price; above it the "
                 f"mortgage is insured)")
     # A first-time buyer's FHSA refunds and HBP withdrawal join the pile
     # (2026-09-05), so they cover part of the 20%.
     additions = spec.tax.day_one_additions if (spec.tax is not None and opt.first_time_buyer) else 0.0
-    covered = (opt.cash_available + additions - opt.purchase_costs) / 0.20
+    # At 20% down there is no premium, so no premium tax: the costs held
+    # fixed are the rest of purchase_costs.
+    held = costs_before_premium_tax(opt)
+    covered = (opt.cash_available + additions - held) / 0.20
     if covered <= 0:
         return ""
-    return (f"this cash covers 20% down up to a price of ${covered:,.0f} "
-            f"(purchase_costs held at ${opt.purchase_costs:,.0f}; above it the "
+    return (f"this cash covers 20% down up to a price of {money(covered)} "
+            f"(purchase_costs held at {money(held)}; above it the "
             f"mortgage is insured)")
 
 
@@ -887,8 +895,7 @@ def format_assumptions(
         if opt is None or opt.land_transfer_tax is None:
             continue
         premium_tax = (opt.mortgage_insurance.premium_tax
-                       if opt.mortgage_insurance is not None and opt.cash_available is None
-                       else 0.0)
+                       if opt.mortgage_insurance is not None else 0.0)
         lines.append(
             f"{name} purchase costs: "
             + purchase_costs_clause(opt.land_transfer_tax, opt.purchase_costs, premium_tax)
@@ -915,40 +922,39 @@ def format_assumptions(
         ltv = loan / opt.initial_value if opt.initial_value else 0.0
         if record is not None:
             ltv = record.ltv
-        # The premium tax is cash at closing, so it is a term of BOTH cash
-        # sentences: it comes out of the pile before the down payment, and it is
-        # part of the year-0 cash a stated down payment commits. An equation
-        # that silently omits it does not balance (round 7).
+        # The premium tax is cash at closing, inside purchase_costs in both
+        # capital forms: both cash sentences name it, so the reader sees the
+        # pile (or the year-0 cash) pays it (round 7).
         taxed = record is not None and record.premium_tax
         # A first-time buyer's FHSA refunds and HBP withdrawal join the pile
         # (2026-09-05): the head shows the addition so the equation balances.
         adds = financing_additions(spec.tax, opt.first_time_buyer)
         additions = spec.tax.day_one_additions if (spec.tax is not None and opt.first_time_buyer) else 0.0
         if opt.cash_available is not None:
-            tax_term = f" − premium tax ${record.premium_tax:,.0f}" if taxed else ""
-            head = (f"cash available ${opt.cash_available:,.0f}{adds} − purchase_costs "
-                    f"${opt.purchase_costs:,.0f}{tax_term} = down payment "
-                    f"${opt.down_payment:,.0f}")
+            tax_term = f" (premium tax {money(record.premium_tax)} included)" if taxed else ""
+            head = (f"cash available {money(opt.cash_available)}{adds} − purchase_costs "
+                    f"{money(opt.purchase_costs)}{tax_term} = down payment "
+                    f"{money(opt.down_payment)}")
             # year-0 cash IS the pile in this form; naming it twice is noise.
             year0_clause = ""
         else:
-            head = (f"down payment ${opt.down_payment - additions:,.0f}{adds} = ${opt.down_payment:,.0f}"
-                    if adds else f"down payment ${opt.down_payment:,.0f}")
+            head = (f"down payment {money(opt.down_payment - additions)}{adds} = {money(opt.down_payment)}"
+                    if adds else f"down payment {money(opt.down_payment)}")
             parts = "down payment + purchase_costs" + (" + premium tax" if taxed else "")
-            year0_clause = f" · year-0 cash ${year0:,.0f} ({parts})"
+            year0_clause = f" · year-0 cash {money(year0)} ({parts})"
         # Where the pile stops covering 20% down — the clause the under-20%
         # warning ends with too (`cover_clause`, the one builder). Stated with
         # what it holds fixed: a dollar purchase_costs figure — a derived
         # transfer tax included — does not rescale with the price.
         cover = cover_clause(spec, name, raw)
         lines.append(
-            f"{name} financing: {head} = {down_frac:.2%} of price, "
-            f"${abs(gap):,.0f} {side} the 20% mortgage-insurance line (${line:,.0f}) · "
+            f"{name} financing: {head} = {price_share_percent(down_frac):.2f}% of price, "
+            f"{money(abs(gap))} {side} the 20% mortgage-insurance line ({money(line)}) · "
             f"loan-to-value {ltv:.2%}"
             + year0_clause
             # The premium the engine derived is never echoed as a typed
             # financed_purchase_cost: the user did not type it.
-            + (f" · financed_purchase_costs ${opt.financed_purchase_costs:,.0f} on the loan"
+            + (f" · financed_purchase_costs {money(opt.financed_purchase_costs)} on the loan"
                if opt.financed_purchase_costs and record is None else "")
             + (f" · {financing_clause(record)}" if record is not None else "")
             + (f" · {cover}" if cover else "")
@@ -986,7 +992,7 @@ def format_assumptions(
                    and spec.tax.renter_capital.total_derived else "")
         lines.append(
             f"rent: escalation {_g(spec.rent.rent_escalation_rate, 'rent.rent_escalation_rate')} · "
-            f"invested capital ${spec.rent.invested_down_payment:,.0f}{derived} at "
+            f"invested capital {money(spec.rent.invested_down_payment)}{derived} at "
             f"{_g(spec.rent.investment_return_rate, 'rent.investment_return_rate')}"
         )
     # The tax treatment of the two sides' money (2026-09-05): the rate and its
@@ -1069,7 +1075,7 @@ def assumptions_to_dict(
     pi = spec.economic.inflation_rate
     for key in spec.defaults_applied:
         field = key.rsplit(".", 1)[1]
-        resolved = spec_value(spec, key)
+        resolved = "auto" if field == "mortgage_insurance" else spec_value(spec, key)
         anchor = default_anchor(spec, key)
         if anchor is not None:
             kind = anchor.kind
@@ -1342,6 +1348,10 @@ def det_to_dict(det: ComparisonDeterministicResult) -> dict:
         "house": _opt(det.house),
         "rent": _opt(det.rent),
     }
+    # Rent N years, then buy: the key exists only on a run that priced one.
+    if det.wait is not None:
+        result["wait"] = {**_opt(det.wait),
+                          "purchase_year": det.wait_central.record.purchase_year}
     if det.income_report is not None:
         rpt = det.income_report
 
@@ -1357,6 +1367,10 @@ def det_to_dict(det: ComparisonDeterministicResult) -> dict:
             "condo": _opt_afford(rpt.condo_ratios, rpt.years_condo_exceeds),
             "house": _opt_afford(rpt.house_ratios, rpt.years_house_exceeds),
         }
+        if rpt.wait_ratios is not None:
+            result["affordability"]["wait"] = {
+                **_opt_afford(rpt.wait_ratios, rpt.years_wait_exceeds),
+                "purchase_year": rpt.wait_purchase_year}
     else:
         result["affordability"] = None
     if det.market_scenario is not None:
@@ -1381,6 +1395,9 @@ def mc_to_dict(mc: ComparisonMonteCarloResult) -> dict:
         "prob_house_cheapest": mc.prob_house_cheapest,
         "prob_rent_cheapest": mc.prob_rent_cheapest,
     }
+    if mc.wait is not None:
+        result["wait"] = _opt(mc.wait)
+        result["prob_wait_cheapest"] = mc.prob_wait_cheapest
     if mc.affordability_mc is not None:
         result["affordability_mc"] = {
             "threshold": mc.affordability_mc.threshold,
@@ -1388,6 +1405,8 @@ def mc_to_dict(mc: ComparisonMonteCarloResult) -> dict:
             "prob_house_exceeds": mc.affordability_mc.prob_house_exceeds,
             "prob_rent_exceeds": mc.affordability_mc.prob_rent_exceeds,
         }
+        if mc.wait is not None:
+            result["affordability_mc"]["prob_wait_exceeds"] = mc.affordability_mc.prob_wait_exceeds
     else:
         result["affordability_mc"] = None
     if mc.market_scenario is not None:
@@ -1437,7 +1456,7 @@ def affordability_lines(report: Optional[AffordabilityReport]) -> List[str]:
     if report is None:
         return []
     lines = [
-        f"Affordability (threshold: {report.threshold:.0%} — a GDS-shaped ratio, housing cost incl. "
+        f"Affordability (threshold: {threshold_percent(report.threshold)} — a GDS-shaped ratio, housing cost incl. "
         f"maintenance over income; the 32% figure is the legacy guideline, CMHC caps GDS at 39%, "
         f"TDS at 44%)"
     ]
@@ -1449,6 +1468,13 @@ def affordability_lines(report: Optional[AffordabilityReport]) -> List[str]:
         if ratios is not None:
             exceed_str = str(exceeds) if exceeds else "none"
             lines.append(f"{name}: max ratio {max(ratios):.1%}  years exceeding: {exceed_str}")
+    if report.wait_ratios is not None:
+        exceed_str = str(report.years_wait_exceeds) if report.years_wait_exceeds else "none"
+        # Headed like every other option's row, so the one-fact-once filter
+        # drops it beside the wait's own breach warning.
+        lines.append(f"Wait: max ratio {max(report.wait_ratios):.1%}  years exceeding: "
+                     f"{exceed_str} (renting through year {report.wait_purchase_year}, "
+                     f"then owning)")
     return lines
 
 
@@ -1472,9 +1498,9 @@ def year1_cash_lines(
     for name, r in (("Condo", det.condo), ("House", det.house), ("Rent", det.rent)):
         if r is None or r.cash_year1 is None:
             continue
-        line = f"{name}: ${r.cash_year1:>10,.0f}/yr (${r.cash_year1 / 12:,.0f}/mo)"
+        line = f"{name}: ${r.cash_year1:>10,.0f}/yr ({money(r.cash_year1 / 12)}/mo)"
         if r.principal_year1:
-            line += (f" — of which ${r.principal_year1:,.0f} principal repaid; "
+            line += (f" — of which {money(r.principal_year1)} principal repaid; "
                      f"the rest is unrecoverable")
         if r.appreciation_year1:
             # Round 5b: at 0 real growth in nominal mode this is inflation carry
@@ -1485,8 +1511,17 @@ def year1_cash_lines(
             if r.appreciation_net_of_crash_loss:
                 how = f"{how}; net of the expected crash loss"
             sign = "−" if r.appreciation_year1 < 0 else ""
-            line += (f"; expected appreciation {sign}${abs(r.appreciation_year1):,.0f} ({how})")
+            line += (f"; expected appreciation {sign}{money(abs(r.appreciation_year1))} ({how})")
         rows.append(line)
+    if det.wait is not None and det.wait.cash_year1 is not None:
+        # Year 1 of a wait is always a renting year. The saving is set aside,
+        # not spent: it stays the household's own money, so it is named apart.
+        saving = det.wait_central.savings[0]
+        renting = det.wait.cash_year1 - saving
+        rows.append(f"Wait: ${det.wait.cash_year1:>10,.0f}/yr ({money(det.wait.cash_year1 / 12)}/mo)"
+                    f" — renting's {money(renting)} plus the {money(saving)} saved toward the "
+                    f"year-{det.wait_central.record.purchase_year} purchase, which stays the "
+                    f"household's own money")
     if not rows:
         return []
     return ["Year-1 cash (undiscounted; PV totals above credit equity at sale)"] + rows
@@ -1511,6 +1546,26 @@ def _share(p: float) -> str:
     if p > 0 and text == "0.0%":
         return "under 0.1%"
     return text
+
+
+def move_out_lines(spec: ComparisonSpec) -> List[str]:
+    """The rent's step for a household living with family: its own rent to the
+    last year at home, then the apartment's asking rent today, carried forward
+    at the market rate the run uses (docs/specs/2026-12-08-living-with-family.md)."""
+    rent = spec.rent
+    if rent is None or rent.move_out_year is None:
+        return []
+    from .deterministic import _effective_growth_rate
+    real = rent.reset_market_escalation_rate
+    if spec.economic.mode == "nominal":
+        # the table's form (money.percent): the row says 3.12%, so does this
+        rate = (f"{percent(_effective_growth_rate(real, spec.economic))} a year "
+                f"({real:.1%} real, rent.reset_market_escalation_rate)")
+    else:
+        rate = f"{percent(real)} a year, real (rent.reset_market_escalation_rate)"
+    return [f"rent: {money(rent.monthly_rent)}/month to year {rent.move_out_year}, then "
+            f"{money(rent.reset_to_monthly_rent)}/month (today's asking rent) from year "
+            f"{rent.step_year}, carried forward at {rate}"]
 
 
 def best_guess_lines(spec: ComparisonSpec,
@@ -1543,7 +1598,7 @@ def best_guess_lines(spec: ComparisonSpec,
                 f"it fires within the {years} years is {_share(p)}, {when}")
     if spec.rent is not None and spec.rent.reset_hazard > 0:
         hazard = spec.rent.reset_hazard
-        market = f"${spec.rent.reset_to_monthly_rent:,.0f}/mo (rent.reset_to_monthly_rent)"
+        market = f"{money(spec.rent.reset_to_monthly_rent)}/mo (rent.reset_to_monthly_rent)"
         reaches = "it reaches the rent's present value, not affordability or year-1 cash"
         if hazard >= 1:
             lines.append(f"best guess: the rent is priced at the market rent of {market} from "
@@ -1659,7 +1714,7 @@ def next_step_line(
 # tuple is the order the short block prints its sections in — the two summary
 # lines sit between the source lines and `decisiveness:`, whatever position
 # their full sections hold in the full block.
-_SHORT_ORDER = ("warnings", "sources", "you said", "tax", "decisiveness")
+_SHORT_ORDER = ("warnings", "sources", "you said", "tax", "move out", "decisiveness")
 
 
 def you_said_line(echo: Optional[SourceEcho]) -> Optional[str]:
@@ -1736,6 +1791,10 @@ def _read_back_sections(
         # line, so the block has it.
         ("mode", [line for line in echo if line.startswith("mode:")]
                  if spec.economic.mode == "nominal" else [], []),
+        # Living with family (ruling 2026-12-08): the step the rent takes,
+        # in both blocks, only with a move-out year; before `decisiveness:`,
+        # which the `best guess:` lines follow directly.
+        ("move out", move_out_lines(spec), move_out_lines(spec)),
         ("decisiveness", decisive, decisive),
         ("best guess", best_guess_lines(spec, prior), []),
         ("financing", _option_lines(echo, "financing:"), []),
@@ -1766,6 +1825,10 @@ def _read_back_sections(
         # figure.
         ("year-1 cash", year1_cash_lines(det, spec.economic), []),
         ("other costs", _option_lines(echo, "other costs:"), []),
+        # Rent now, buy later: the saving, the purchase year, the loan's rate
+        # and whose it is, and the conventions that move the wait's figure.
+        ("wait", list(det.wait_central.read_back)
+                 if det is not None and det.wait_central is not None else [], []),
     ]
     affordability: List[str] = []
     if det is not None:
@@ -1836,11 +1899,12 @@ def read_back_lines(
     under and each one in both forms, as quoted and in use; in nominal mode the
     `mode:` line, which names the discount rate stated and the rate in use
     (a real figure composed, or a quoted figure used as typed); the
-    decisiveness rule; the `best guess:` lines;
+    rent's step, with a move-out year; the decisiveness rule; the `best guess:` lines;
     each option's financing line, its `renewals:` line, the `crash panel:`
     line when `crash_panel` (that line) is given, and its
     `purchase costs:` line; the year-1 cash view; each option's other-costs
-    line with its citation or `no anchor match`; the affordability summary;
+    line with its citation or `no anchor match`; with a wait, its own `wait …:`
+    lines; the affordability summary;
     each break-even's sentence, its re-solutions across a sweep, and the
     block's note; each sweep's flip lines; and, on a coin flip under a prior,
     the run that would resolve it.
@@ -1855,7 +1919,8 @@ def read_back_lines(
     beyond the short body and naming their sections (`full read-back: <n>
     more lines (defaults applied, financing, …) — rerun with --read-back
     full`); no closing line when nothing was left out. Every warning reaches
-    the user either way.
+    the user either way. With `rent.move_out_year` both blocks carry the
+    rent's step, before `decisiveness:` (2026-12-08).
     """
     sections = _read_back_sections(
         spec, warnings=warnings, verdict=verdict, det=det, prior=prior,

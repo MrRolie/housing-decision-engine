@@ -20,6 +20,7 @@ showcase in ``docs/story/`` stays regenerable.
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, TypedDict
 
+from .money import money
 from .config import single_path_run
 from .deterministic import renewal_segments_for
 from .market_scenario import LoadedScenarioPrior
@@ -36,6 +37,7 @@ from .story_plots import (
     _verdict_subtitle,
     find_crossovers,
     market_line_sentence,
+    refuse_a_wait,
     render_decision_story,
     verdict_sentence,
 )
@@ -130,7 +132,7 @@ def _act_sentences(
         which = "the first renewal" if index == 0 else "its own first renewal"
         race_sentence += (
             f" The {name} payment steps in year {year}, {which}: "
-            f"{'+' if amount >= 0 else '-'}${abs(amount):,.0f}/yr ({fraction:+.1%})."
+            f"{'+' if amount >= 0 else '-'}{money(abs(amount))}/yr ({fraction:+.1%})."
         )
     acts.append(("act2_the_race", "The race", race_sentence))
 
@@ -256,6 +258,7 @@ def render_story_package(
     """
     if deterministic_result is None:
         raise ValueError("render_story_package requires deterministic results")
+    refuse_a_wait(spec)
 
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)

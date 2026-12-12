@@ -55,6 +55,9 @@ from tests.decomposition_runs import (
     _sweep_states, not_printable_at_every_figure)
 from tests.test_decomposition_liveness import RESET_TO_OWN_RENT_ALONE
 from tests.test_decomposition_sentences import TWINS
+from tests.test_wait_central import _base as _waiting
+
+WAITING = _waiting(**{"rent.invested_down_payment": 900_000})
 
 
 @pytest.fixture(scope="module")
@@ -595,6 +598,17 @@ def test_a_refusal_is_one_key_and_prints_its_code_and_reason(tmp_path):
     assert text == f"which risk decides it — not split (one_channel): {refusal['reason']}"
 
 
+@claims("| `beside_wait` | the config has a `wait:` block")
+def test_beside_wait(tmp_path):
+    """A wait is refused whatever else the run has; the same config without
+    the block is not."""
+    doc, _, _, _ = _refusal(tmp_path, WAITING)
+    assert doc["refusal"] == {"code": "beside_wait", "reason": "this run prices a wait"}
+    without = {k: v for k, v in WAITING.items() if k != "wait"}
+    doc, _, _, _ = _refusal(tmp_path, without)
+    assert doc["refusal"]["code"] != "beside_wait"
+
+
 @claims("| `no_futures` | the run has no futures")
 def test_no_futures(tmp_path):
     """A single-path run and a `--no-monte-carlo` run, two options or three."""
@@ -1031,6 +1045,7 @@ def test_the_refusal_order(tmp_path, monkeypatch):
     gated; the channel refusals once the re-draws are priced.
     *Kills it:* reordering any two checks."""
     pairs = [
+        (WAITING, ("--no-monte-carlo",), "beside_wait"),     # and no futures
         (CONDO_ONLY, ("--no-monte-carlo",), "no_futures"),   # and one option
         (CONDO_ONLY, (), "single_option"),                   # and one live channel
         (_load(INCOME), ("39",), "too_few_futures"),         # and one live channel
@@ -1591,7 +1606,7 @@ _WIDTH_WITNESSES = {
                               "(calibrated)]"}),
     "reset_zero": (RESET_ZERO, {
         "your tenancy": "simulation.rent_escalation_vol=3.0% [unattributed]; rent.events=1 "
-                        "entry [assistant]; rent.reset_hazard=0.0% [unattributed]"}),
+                        "entry [assistant]; rent.reset_hazard=0.0% [assistant]"}),
     "value_vol_zero": (VALUE_VOL_ZERO, {
         "the housing market": "simulation.value_growth_vol=0.0% [unattributed]; "
                               "condo.price_shock.annual_hazard=5.0% [assistant]; "
@@ -3462,13 +3477,13 @@ def test_the_partition_of_the_numbers_is_whole(runs, tmp_path):
     assert {r["refusal"]["code"] for r in refusals} >= {
         "no_futures", "single_option", "too_few_futures", "budget", "no_spread",
         "one_channel", "degenerate_resample"}
-    # the refusals filed with the sample: every code but the three decided
+    # the refusals filed with the sample: every code but the four decided
     # before anything is priced
     words = section[section.index("Of the fields that are words"):]
     start = words.index("once the block's futures are priced (")
     priced = words[start:words.index(")", start)]
     assert set(re.findall(r"`(\w+)`", priced)) - {"k"} == set(dc.REFUSAL_CODES) - {
-        "no_futures", "single_option", "too_few_futures"}
+        "beside_wait", "no_futures", "single_option", "too_few_futures"}
     leaves = sorted({path for block in refusals for path, _, _ in _numeric_leaves(block)})
     assert leaves == ["refusal.channel_id"]
     assert sorted(set(leaves) - set(filed)) == []

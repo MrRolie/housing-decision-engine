@@ -394,8 +394,9 @@ class TestNominalZeroGrowthWarning:
         del cfg["house"]["value_growth_rate"]
         warnings = coherence_warnings(load_config_dict(cfg))
         assert not any("REAL decline" in w for w in warnings)
-        assert any("house.value_growth_rate=0.0% — no appreciation modelled (neutral)" in w
-                   for w in warnings)
+        # rev-r11 L3: the nominal run grows it at inflation, and says so
+        assert any("house.value_growth_rate=0.0% real (2.10% nominal, just inflation) — no "
+                   "appreciation modelled (neutral)" in w for w in warnings)
 
     def test_silent_in_real_mode_and_under_rates_real(self):
         real = self._house(economic={"mode": "real", "inflation_rate": PI})

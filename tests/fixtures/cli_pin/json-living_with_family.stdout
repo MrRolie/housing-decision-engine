@@ -1,0 +1,1066 @@
+{
+  "engine_version": "0.4.0",
+  "warnings": [
+    "apartment rent growth defaulted to 3.12% a year (1.0% real, FP Canada 2026 shelter-cost growth; a continuing Québec lease rises at about inflation, 2.10% a year, 0.0% real) — it grows the apartment's rent from year 3; slower growth favours renting — set rent.reset_market_escalation_rate for your market view",
+    "rent: invested capital $35,000 earns 5.2% (after tax on the taxable share and the retirement tax on the FHSA money: blended 3.28%) vs discount_rate 5.2% — net capital term $5,779 charged to the renter over 10 years; the rate spread carries none of it, so setting investment_return_rate = discount_rate changes nothing here — the whole term is the tax the engine charged: $5,779 of retirement tax on the FHSA money (lever: tax.retirement_marginal_rate)",
+    "condo: not modelled — other_recurring_costs (upkeep inside the unit: no published figure prices it) — owner costs are understated, which biases the verdict toward buying",
+    "condo.value_growth_rate=0.0% real (2.10% nominal, just inflation) — no appreciation modelled (neutral); the verdict is sensitive to it: state a view or bracket it (a market_scenario prior adds drift in the Monte Carlo only)",
+    "condo: down payment 5.91% of price is under the 20% mortgage-insurance line — the engine priced the insured mortgage at 94.09% loan-to-value: 4.00% = $16,935 added to the loan, plus $1,524 of provincial tax on the premium paid in cash at closing (it cannot be added to the loan) [CMHC 2026 premium schedule]. The premium is non-refundable and carries interest for the whole amortization; this cash covers 20% down up to a price of $158,640 (purchase_costs $3,272 at that price; above it the mortgage is insured)",
+    "condo: renewal risk is not modelled — mortgage_rate 4.50% quoted is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+    "affordability: condo housing cost exceeds 32% of income in years [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] (max 51.1%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
+    "affordability: wait housing cost exceeds 32% of income in years [3, 4, 5, 6, 7, 8, 9, 10] (max 50.1%) — the renter's ratio through the purchase in year 2, then the owner's GDS-shaped ratio with the year-2 loan's payment [income.affordability_threshold]",
+    "wait: the earliest loan, in year 3, opens at today's quote (4.50% quoted) — the engine forecasts no rate; a higher rate then makes saving then buying cost more, a lower one less. State wait.mortgage_rate, or a renewal ladder on condo, for the rate you expect then",
+    "wait FHSA: no yearly FHSA contribution is stated, so the refunds on what you'd put into an FHSA while waiting, and their tax-free withdrawal for the home, are not counted; leaving them out leans against waiting",
+    "condo: unpriced — at the minimum qualifying rate a lender would test you at (6.50% as quoted, against your contract 4.50%), year-1 housing cost runs 60.3% of income against this run's own 51.1% — 9.2 points the run does not show, toward buying. Your loan is insured, so that rate is the federal government's, not OSFI's [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+    "wait: unpriced — at the minimum qualifying rate a lender would test the wait's loan at, opened at the year-2 purchase (6.50% as quoted, against the 4.50% that condo's rate path holds in year 3), year-3 housing cost runs 59.1% of income against this run's own 50.1% — 9.0 points the run does not show, toward waiting. That loan would be insured, so the rate is the federal government's, not OSFI's as the rule stands today; the engine does not forecast the rule in year 2 [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+    "lender test: a lender checks you at 6.50%: buying now would take 60.3% of your income, saving then buying 59.1%. An insured loan is held to 39%, so a lender may say no to either. The comparison leaves this test out, which flatters buying now and saving then buying."
+  ],
+  "assumptions": {
+    "mode": "nominal",
+    "years": 10,
+    "discount_rate": 0.05162999999999984,
+    "discount_rate_note": "composed at parse: (1 + 3.0% real)(1 + 2.1% inflation_rate) − 1 = 5.16% nominal",
+    "rates": "as_quoted",
+    "inflation_rate": 0.021,
+    "converted_rates": [
+      {
+        "key": "condo.other_recurring_costs.municipal_tax.escalation_rate",
+        "quoted": 0.021,
+        "effective": 0.021
+      },
+      {
+        "key": "condo.other_recurring_costs.school_tax.escalation_rate",
+        "quoted": 0.021,
+        "effective": 0.021
+      },
+      {
+        "key": "condo.other_recurring_costs.unit_insurance.escalation_rate",
+        "quoted": 0.021,
+        "effective": 0.021
+      },
+      {
+        "key": "rent.rent_escalation_rate",
+        "quoted": 0.031,
+        "effective": 0.031
+      }
+    ],
+    "mortgage_rates": [
+      {
+        "option": "condo",
+        "quoted": 0.045,
+        "compounding": "semi_annual",
+        "effective": 0.04550624999999986
+      }
+    ],
+    "mortgage_renewals": [],
+    "lines": [
+      "mode: nominal terms · discount_rate 3.0% real default → 5.2% nominal (incl. 2.1% inflation) (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is converted by its compounding, not by inflation — see the rates: line)",
+      "condo: value growth +0.0%/yr real → +2.1%/yr nominal (incl. 2.1% inflation) · fee escalation +0.0%/yr real → +2.1%/yr nominal (incl. 2.1% inflation) · selling_cost_rate 5.0%",
+      "condo purchase costs: land transfer tax $4,860 (Québec droits sur les mutations immobilières 2026); first_time_buyer: true — no rebate at closing in Québec; Québec first-time-buyer credit $4,860, counted as cash in year 0 (paid on the tax return or as an advance; the source names no end date, so a later purchase assumes it still exists) (land_transfer_tax.qc.first_time_buyer_credit_max) · purchase_costs $8,385 in cash at closing ($2,000 stated + transfer tax $4,860 + premium tax $1,524)",
+      "condo financing: cash available $35,000 − purchase_costs $8,385 (premium tax $1,524 included) = down payment $26,615 = 5.91% of price, $63,385 below the 20% mortgage-insurance line ($90,000) · loan-to-value 94.09% · insured: 94.09% LTV → 4.00% tier = $16,935 financed; premium tax 9% (QC) = $1,524 cash → loan $440,320 = 97.85% LTV · this cash covers 20% down up to a price of $158,640 (purchase_costs $3,272 at that price; above it the mortgage is insured) · fhsa: balance $16,000, no saving years — no refunds to add",
+      "condo other costs: municipal_tax $2,400/yr = 0.533% of price [no anchor match — hde --print-anchors] · unit_insurance $400/yr [no anchor match — hde --print-anchors]",
+      "rent: escalation +3.1%/yr nominal, as quoted (1.0% real) · invested capital $35,000 (derived from tax.renter_capital) at +3.0%/yr real → +5.2%/yr nominal (incl. 2.1% inflation)",
+      "tax: marginal rate 36.12% resolved from income $72,000 in QC — federal 20.5% × (1 − 16.5% Québec abatement) + QC 19% [tax.federal.*, tax.qc.* 2026] · renter capital $35,000 = sheltered $35,000 (TFSA $19,000 + RRSP $0 + FHSA $16,000) + taxable $0 (+ FHSA refunds $0) · taxable share: 5.16% × (1 − 36.12% × 50% inclusion, capital gains — default) = 4.23% after tax [tax.capital_gains_inclusion_rate]; blended 3.28%; drag $0 at year 10 (PV $0) charged to rent · owner: principal-residence exemption — no tax on the equity gain at sale [tax.principal_residence_exempt_fraction] · FHSA share $16,000 rolls tax-free to an RRSP for the renter (within 15 years of opening [fhsa.max_years_open]) — taxed when withdrawn in retirement: 36.12% retirement marginal rate (= current, default) on $26,470 at year 10 = $9,560 (PV $5,779) charged to rent [tax.retirement_marginal_rate]",
+      "conventions: end-of-year cash flows discounted at (1+dr)^-t · fees, rent and other costs escalate before year 1, maintenance from year 1 · mortgage = level annual payment at an effective annual rate · $/mo equivalent at (1+dr)^(1/12)−1 (docs/reference/ARCHITECTURE.md figure glossary)",
+      "defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], condo.fee_escalation_rate=0.0% [ref: FP Canada 2026 PAG], condo.value_growth_rate=0.0% [neutral, uncited], condo.selling_cost_rate=5.0% [WOWA 2026], rent.investment_return_rate=3.0% [FP Canada 2026 PAG], rent.reset_market_escalation_rate=1.0% [FP Canada 2026 PAG], income.income_growth_rate=1.0% [FP Canada 2026 PAG], income.affordability_threshold=32.0% [CMHC GDS/TDS]",
+      "rates: as quoted · condo.other_recurring_costs.municipal_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · condo.other_recurring_costs.school_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · condo.other_recurring_costs.unit_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 3.1% as quoted = 3.1% nominal = 1.0% real · condo.mortgage_rate 4.50% as quoted (semi-annual) = 4.551% effective annual",
+      "user-stated: years=10, province='QC', condo.initial_value=$450,000, condo.monthly_fee=$320/mo, condo.cash_available=$35,000, condo.mortgage_rate=4.5%, condo.first_time_buyer=true, condo.other_recurring_costs=3 entries, rent.monthly_rent=$300/mo, rent.move_out_year=2, rent.reset_to_monthly_rent=$1,600/mo, rent.invested_down_payment=$35,000 (derived from tax.renter_capital), income.annual_income=$72,000, income.monthly_take_home=$4,400/mo, tax.renter_capital.tfsa=$19,000, tax.fhsa.balance=$16,000, tax.fhsa.years_until_purchase=0, wait.years=2, wait.monthly_saving=$1,500/mo",
+      "assistant-typed: economic.mode='nominal', condo.mortgage_term_years=25, condo.mortgage_insurance='auto', condo.land_transfer_tax='auto', condo.purchase_costs=$2,000, simulation.num_sims=5,000, simulation.random_seed=42",
+      "anchor-sourced: economic.inflation_rate=2.1% [economic.inflation_rate.nominal_planning], rent.rent_escalation_rate=3.1% [rent.rent_escalation_rate]"
+    ],
+    "defaults_applied": [
+      {
+        "key": "simulation.discount_rate",
+        "value": 0.05162999999999984,
+        "formatted": "5.2%",
+        "cite": "FP Canada 2026 PAG (60/40 real)",
+        "kind": "derivation",
+        "note": "composed at parse: (1 + 3.0% real)(1 + 2.1% inflation_rate) − 1 = 5.16% nominal",
+        "anchor": {
+          "name": "simulation.discount_rate",
+          "value": 0.03,
+          "as_of": "2026",
+          "source": "derivation: equals rent.investment_return_rate — FP Canada 2026 PAG 60/40 balanced ≈ 3.0% real, the household's opportunity cost",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "A present-value comparison discounts at the return the household could otherwise earn. With the renter's alternative anchored at 3.0% real, the same figure is the coherent default: a renter earning the default return then nets exactly zero on the capital leg, and neither side is handed a spread by construction. A stronger personal time preference overrides it; the coherence tripwire warns outside [0, 15%] (units typo).",
+          "band": [0.02, 0.06],
+          "short_cite": "FP Canada 2026 PAG (60/40 real)",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "derivation",
+          "restatements": [
+            {
+              "value": 0.051,
+              "why": "the same figure AS QUOTED, before deflation — rent.investment_return_rate's quoted form: the PAG 60/40 components 0.6 × 6.4% + 0.4 × 3.2% ≈ 5.1% nominal, and 3.0% real is that less the PAG's 2.1% inflation"
+            }
+          ],
+          "replaces": null,
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "condo.fee_escalation_rate",
+        "value": 0.0,
+        "formatted": "0.0%",
+        "cite": "ref: FP Canada 2026 PAG",
+        "kind": "reference",
+        "note": "REAL rate; the engine composes inflation_rate on top at compute time: (1 + 0.0%)(1 + 2.1%) − 1 = 2.10% nominal",
+        "anchor": {
+          "name": "condo.fee_escalation_rate",
+          "value": 0.0,
+          "as_of": "2026",
+          "source": "FP Canada 2026 PAG §5 'Shelter Projection Considerations' 3.1% nominal (≈ 1.0% real) as the upper reference",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "Condo fees track inflation absent aging-building pressure ⇒ 0.0% real. FP Canada 2026 shelter-cost growth 1.0% real is the upper reference — a fee growing faster than that in real terms is an aging-building judgment the user should set explicitly.",
+          "band": [0.0, 0.01],
+          "short_cite": "FP Canada 2026 PAG",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "reference",
+          "restatements": [],
+          "replaces": null,
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "condo.value_growth_rate",
+        "value": 0.0,
+        "formatted": "0.0%",
+        "cite": "neutral, uncited",
+        "kind": "neutral",
+        "note": "REAL rate; the engine composes inflation_rate on top at compute time: (1 + 0.0%)(1 + 2.1%) − 1 = 2.10% nominal",
+        "anchor": {
+          "name": "condo.value_growth_rate",
+          "value": 0.0,
+          "as_of": "2026",
+          "source": "hde neutrality ruling — deliberately uncited",
+          "url": "none (deliberately uncited)",
+          "rationale": "Neutral by construction: no defensible universal long-run real appreciation default exists for Canadian home prices. Users should set their own view or wire a market_scenario prior (ISQ-grounded demographic drift). Band is an illustrative neutrality range, not a citation.",
+          "band": [-0.01, 0.02],
+          "short_cite": "neutral, uncited",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "",
+          "kind": "neutral",
+          "restatements": [],
+          "replaces": null,
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "condo.selling_cost_rate",
+        "value": 0.05,
+        "formatted": "5.0%",
+        "cite": "WOWA 2026",
+        "kind": "cited",
+        "note": null,
+        "anchor": {
+          "name": "condo.house.selling_cost_rate",
+          "value": 0.05,
+          "as_of": "2026",
+          "source": "WOWA.ca, 'Cost of Selling a House in Canada 2026'; PropertyMesh 2026 Ontario example (5% total commission)",
+          "url": "https://wowa.ca/calculators/cost-selling-house",
+          "rationale": "WOWA 2026: combined commission 3.5–5% in Ontario, BC graduated (3–4% on the first $100k, 1–2% above), seller legal fees $1,000–$1,600; WOWA's own Ontario worked example totals 5.9% including 13% HST on the commission. 5% is the commission-plus-notary figure before sales tax; the band (3–8%) brackets a discount brokerage at the low end and a taxed full-commission sale at the high end. One anchor serves both condo and house so the citation cannot drift between options.",
+          "band": [0.03, 0.08],
+          "short_cite": "WOWA 2026",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [],
+          "replaces": null,
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "rent.investment_return_rate",
+        "value": 0.03,
+        "formatted": "3.0%",
+        "cite": "FP Canada 2026 PAG",
+        "kind": "cited",
+        "note": "REAL rate; the engine composes inflation_rate on top at compute time: (1 + 3.0%)(1 + 2.1%) − 1 = 5.16% nominal",
+        "anchor": {
+          "name": "rent.investment_return_rate",
+          "value": 0.03,
+          "as_of": "2026",
+          "source": "FP Canada Standards Council / Institute of Financial Planning, 2026 Projection Assumption Guidelines (April 2026), §5 Financial assumptions: U.S. equities 6.4%, fixed income 3.2%, inflation 2.1% (nominal geometric means, before fees)",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "60/40 balanced portfolio ≈ 0.6×6.4% (US equities) + 0.4×3.2% (fixed income) ≈ 5.1% nominal; deflated by 2.1% PAG inflation ≈ 3.0% real. The old 0.07 real default exceeded even the PAG 100%-equity real ceiling (emerging markets 7.5% nominal ⇒ ≈ 5.3% real), i.e. it assumed an all-stock portfolio beating every PAG asset class in real terms.",
+          "band": [0.02, 0.05],
+          "short_cite": "FP Canada 2026 PAG",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [
+            {
+              "value": 0.051,
+              "why": "the same figure AS QUOTED, before deflation: the PAG components 0.6 × 6.4% + 0.4 × 3.2% = 5.12% nominal, quoted as 5.1%; 3.0% real is that figure less the PAG's 2.1% inflation — a config typing the quoted 5.1% under the as-quoted convention cites this anchor"
+            }
+          ],
+          "replaces": {
+            "value": 0.07,
+            "why": "uncited default above any PAG-derived real return; re-anchored to the 60/40 real figure"
+          },
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "rent.reset_market_escalation_rate",
+        "value": 0.01,
+        "formatted": "1.0%",
+        "cite": "FP Canada 2026 PAG",
+        "kind": "cited",
+        "note": null,
+        "anchor": {
+          "name": "rent.rent_escalation_rate",
+          "value": 0.01,
+          "as_of": "2026",
+          "source": "FP Canada 2026 PAG §5 'Shelter Projection Considerations' 3.1% (inflation + 1%), new in the 2026 edition; NBER Digest Oct 2025 on Ball & Koh, NBER WP 34113 (21% pass-through to continuing tenants, nber.org/digest/202510/understanding-lag-between-cpi-shelter-inflation-and-market-rents); Québec TAL 2026 base rate 3.1% = 3-year CPI average (tal.gouv.qc.ca, 'Pourcentages applicables à la fixation de loyer 2026')",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "PAG shelter projection 3.1% nominal − 2.1% inflation = 1.0% real. Québec continuing-tenant leases renew at the TAL base rate, which since 2026 is the 3-year CPI average (3.1% for Apr 2026–Apr 2027 renewals) ⇒ ≈ 0.0% real; landlords pass through only ~21% of market-rent movements at renewal (Ball & Koh 2025), so 0.0% real is the floor of the plausible band.",
+          "band": [0.0, 0.02],
+          "short_cite": "FP Canada 2026 PAG",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [
+            {
+              "value": 0.031,
+              "why": "the same figure AS QUOTED: the PAG prints shelter-cost growth as 3.1% nominal (2.1% inflation + 1%); 1.0% real is that figure less the 2.1% inflation — a config typing the quoted 3.1% under the as-quoted convention cites this anchor"
+            }
+          ],
+          "replaces": {
+            "value": 0.03,
+            "why": "old default read like a nominal escalation applied in real mode; re-anchored to the PAG real shelter-cost figure"
+          },
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "income.income_growth_rate",
+        "value": 0.01,
+        "formatted": "1.0%",
+        "cite": "FP Canada 2026 PAG",
+        "kind": "cited",
+        "note": "REAL rate; the engine composes inflation_rate on top at compute time: (1 + 1.0%)(1 + 2.1%) − 1 = 3.12% nominal",
+        "anchor": {
+          "name": "income.income_growth_rate",
+          "value": 0.01,
+          "as_of": "2026",
+          "source": "FP Canada 2026 PAG §5 'YMPE, MPE growth rate or salary' 3.1% (inflation + 1% for productivity, merit and advancement)",
+          "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
+          "rationale": "PAG Salary Growth 3.1% nominal − 2.1% inflation = 1.0% real. Individual lifecycle salary growth (promotions, career changes) is a user input, not an engine default; this anchor is the population-level planning figure.",
+          "band": [0.0, 0.02],
+          "short_cite": "FP Canada 2026 PAG",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [
+            {
+              "value": 0.031,
+              "why": "the same figure AS QUOTED: the PAG prints salary growth as 3.1% nominal (2.1% inflation + 1% productivity, merit and advancement); 1.0% real is that figure less the 2.1% inflation — a config typing the quoted 3.1% under the as-quoted convention cites this anchor"
+            }
+          ],
+          "replaces": {
+            "value": 0.03,
+            "why": "old default conflated nominal salary growth with real terms; re-anchored to the PAG real salary-growth figure"
+          },
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      },
+      {
+        "key": "income.affordability_threshold",
+        "value": 0.32,
+        "formatted": "32.0%",
+        "cite": "CMHC GDS/TDS",
+        "kind": "cited",
+        "note": null,
+        "anchor": {
+          "name": "income.affordability_threshold",
+          "value": 0.32,
+          "as_of": "2026",
+          "source": "CMHC 'Calculating GDS/TDS': 'CMHC restricts debt service ratios to 39% (GDS) and 44% (TDS)'; industry guideline 32% GDS / 40% TDS per Ratehub 'Debt Service Ratios' (ratehub.ca/debt-service-ratios) — the 32% is NOT on the CMHC page",
+          "url": "https://cmhc-schl.gc.ca/professionals/project-funding-and-mortgage-financing/mortgage-loan-insurance/calculating-gds-tds",
+          "rationale": "Legacy GDS guideline 32%, deliberately below CMHC's current 39% GDS cap: hde's numerator is broader than GDS PITH (full condo fees, maintenance, stochastic events), so the same-income ratio runs higher than a lender's GDS — 32% on the broader numerator is the conservative reading. Band spans the legacy 32% guideline to CMHC's 44% TDS ceiling.",
+          "band": [0.32, 0.44],
+          "short_cite": "CMHC GDS/TDS",
+          "quoted": "",
+          "unit": "",
+          "province": "",
+          "retrieved_on": "2026-09-01",
+          "kind": "cited",
+          "restatements": [],
+          "replaces": {
+            "value": 0.35,
+            "why": "uncited midpoint between the legacy and CMHC caps; re-anchored to the legacy 32% GDS guideline"
+          },
+          "valid_until": "",
+          "refresh_group": ""
+        }
+      }
+    ],
+    "reference_matches": [
+      {
+        "option": "condo",
+        "cost_name": "municipal_tax",
+        "annual_amount": 2400.0,
+        "family": "property_tax.",
+        "implied_rate": 0.005333333333333333,
+        "province": "QC",
+        "matches": [],
+        "citations": [],
+        "nearest": null
+      },
+      {
+        "option": "condo",
+        "cost_name": "unit_insurance",
+        "annual_amount": 400.0,
+        "family": "home_insurance.",
+        "implied_rate": null,
+        "province": "QC",
+        "matches": [],
+        "citations": [],
+        "nearest": null
+      }
+    ],
+    "sources": {
+      "declared": true,
+      "user": [
+        {
+          "key": "years",
+          "value": 10,
+          "formatted": "10"
+        },
+        {
+          "key": "province",
+          "value": "QC",
+          "formatted": "'QC'"
+        },
+        {
+          "key": "condo.initial_value",
+          "value": 450000,
+          "formatted": "$450,000"
+        },
+        {
+          "key": "condo.monthly_fee",
+          "value": 320,
+          "formatted": "$320/mo"
+        },
+        {
+          "key": "condo.cash_available",
+          "value": 35000,
+          "formatted": "$35,000"
+        },
+        {
+          "key": "condo.mortgage_rate",
+          "value": 0.045,
+          "formatted": "4.5%"
+        },
+        {
+          "key": "condo.first_time_buyer",
+          "value": true,
+          "formatted": "true"
+        },
+        {
+          "key": "condo.other_recurring_costs",
+          "value": [
+            {
+              "name": "municipal_tax",
+              "annual_amount": 2400,
+              "escalation_rate": 0.021
+            },
+            {
+              "name": "school_tax",
+              "annual_amount": 300,
+              "escalation_rate": 0.021
+            },
+            {
+              "name": "unit_insurance",
+              "annual_amount": 400,
+              "escalation_rate": 0.021
+            }
+          ],
+          "formatted": "3 entries"
+        },
+        {
+          "key": "rent.monthly_rent",
+          "value": 300,
+          "formatted": "$300/mo"
+        },
+        {
+          "key": "rent.move_out_year",
+          "value": 2,
+          "formatted": "2"
+        },
+        {
+          "key": "rent.reset_to_monthly_rent",
+          "value": 1600,
+          "formatted": "$1,600/mo"
+        },
+        {
+          "key": "rent.invested_down_payment",
+          "value": 35000.0,
+          "formatted": "$35,000 (derived from tax.renter_capital)"
+        },
+        {
+          "key": "income.annual_income",
+          "value": 72000,
+          "formatted": "$72,000"
+        },
+        {
+          "key": "income.monthly_take_home",
+          "value": 4400,
+          "formatted": "$4,400/mo"
+        },
+        {
+          "key": "tax.renter_capital.tfsa",
+          "value": 19000,
+          "formatted": "$19,000"
+        },
+        {
+          "key": "tax.fhsa.balance",
+          "value": 16000,
+          "formatted": "$16,000"
+        },
+        {
+          "key": "tax.fhsa.years_until_purchase",
+          "value": 0,
+          "formatted": "0"
+        },
+        {
+          "key": "wait.years",
+          "value": 2,
+          "formatted": "2"
+        },
+        {
+          "key": "wait.monthly_saving",
+          "value": 1500,
+          "formatted": "$1,500/mo"
+        }
+      ],
+      "assistant": [
+        {
+          "key": "economic.mode",
+          "value": "nominal",
+          "formatted": "'nominal'"
+        },
+        {
+          "key": "condo.mortgage_term_years",
+          "value": 25,
+          "formatted": "25"
+        },
+        {
+          "key": "condo.mortgage_insurance",
+          "value": "auto",
+          "formatted": "'auto'"
+        },
+        {
+          "key": "condo.land_transfer_tax",
+          "value": "auto",
+          "formatted": "'auto'"
+        },
+        {
+          "key": "condo.purchase_costs",
+          "value": 2000,
+          "formatted": "$2,000"
+        },
+        {
+          "key": "simulation.num_sims",
+          "value": 5000,
+          "formatted": "5,000"
+        },
+        {
+          "key": "simulation.random_seed",
+          "value": 42,
+          "formatted": "42"
+        }
+      ],
+      "anchor": {
+        "economic.inflation_rate": "economic.inflation_rate.nominal_planning",
+        "rent.rent_escalation_rate": "rent.rent_escalation_rate"
+      },
+      "unattributed": [],
+      "sweep": []
+    },
+    "tax": {
+      "marginal_rate": 0.361175,
+      "marginal_rate_source": "resolved",
+      "marginal_rate_detail": "federal 20.5% × (1 − 16.5% Québec abatement) + QC 19% [tax.federal.*, tax.qc.* 2026]",
+      "province": "QC",
+      "income": 72000.0,
+      "taxable_return_treatment": "capital_gains",
+      "inclusion_rate": 0.5,
+      "inclusion_applied": 0.5,
+      "retirement_marginal_rate": 0.361175,
+      "retirement_rate_source": "default",
+      "renter_capital": {
+        "tfsa": 19000.0,
+        "rrsp": 0.0,
+        "fhsa": 16000.0,
+        "taxable": 0.0,
+        "fhsa_derived": true,
+        "total": 35000.0,
+        "total_derived": true,
+        "refunds_added": 0.0
+      },
+      "after_tax_factor": 1.0423062673749999,
+      "blended_rate": 0.03282315775177258,
+      "drag_at_horizon": 0.0,
+      "drag_pv": 0.0,
+      "haircut_at_horizon": 9560.20779698916,
+      "haircut_pv": 5778.8,
+      "fhsa": {
+        "balance": 16000.0,
+        "years_until_purchase": 0,
+        "contributions": [],
+        "refunds": 0.0,
+        "share_at_year0": 16000.0,
+        "lifetime_remaining": 24000.0
+      },
+      "hbp": null,
+      "principal_residence_exempt_fraction": 1.0
+    },
+    "demographic_prior": null,
+    "read_back": [
+      "[warning] apartment rent growth defaulted to 3.12% a year (1.0% real, FP Canada 2026 shelter-cost growth; a continuing Québec lease rises at about inflation, 2.10% a year, 0.0% real) — it grows the apartment's rent from year 3; slower growth favours renting — set rent.reset_market_escalation_rate for your market view",
+      "[warning] rent: invested capital $35,000 earns 5.2% (after tax on the taxable share and the retirement tax on the FHSA money: blended 3.28%) vs discount_rate 5.2% — net capital term $5,779 charged to the renter over 10 years; the rate spread carries none of it, so setting investment_return_rate = discount_rate changes nothing here — the whole term is the tax the engine charged: $5,779 of retirement tax on the FHSA money (lever: tax.retirement_marginal_rate)",
+      "[warning] condo: not modelled — other_recurring_costs (upkeep inside the unit: no published figure prices it) — owner costs are understated, which biases the verdict toward buying",
+      "[warning] condo.value_growth_rate=0.0% real (2.10% nominal, just inflation) — no appreciation modelled (neutral); the verdict is sensitive to it: state a view or bracket it (a market_scenario prior adds drift in the Monte Carlo only)",
+      "[warning] condo: down payment 5.91% of price is under the 20% mortgage-insurance line — the engine priced the insured mortgage at 94.09% loan-to-value: 4.00% = $16,935 added to the loan, plus $1,524 of provincial tax on the premium paid in cash at closing (it cannot be added to the loan) [CMHC 2026 premium schedule]. The premium is non-refundable and carries interest for the whole amortization; this cash covers 20% down up to a price of $158,640 (purchase_costs $3,272 at that price; above it the mortgage is insured)",
+      "[warning] condo: renewal risk is not modelled — mortgage_rate 4.50% quoted is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] affordability: condo housing cost exceeds 32% of income in years [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] (max 51.1%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
+      "[warning] affordability: wait housing cost exceeds 32% of income in years [3, 4, 5, 6, 7, 8, 9, 10] (max 50.1%) — the renter's ratio through the purchase in year 2, then the owner's GDS-shaped ratio with the year-2 loan's payment [income.affordability_threshold]",
+      "[warning] wait: the earliest loan, in year 3, opens at today's quote (4.50% quoted) — the engine forecasts no rate; a higher rate then makes saving then buying cost more, a lower one less. State wait.mortgage_rate, or a renewal ladder on condo, for the rate you expect then",
+      "[warning] wait FHSA: no yearly FHSA contribution is stated, so the refunds on what you'd put into an FHSA while waiting, and their tax-free withdrawal for the home, are not counted; leaving them out leans against waiting",
+      "[warning] condo: unpriced — at the minimum qualifying rate a lender would test you at (6.50% as quoted, against your contract 4.50%), year-1 housing cost runs 60.3% of income against this run's own 51.1% — 9.2 points the run does not show, toward buying. Your loan is insured, so that rate is the federal government's, not OSFI's [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+      "[warning] wait: unpriced — at the minimum qualifying rate a lender would test the wait's loan at, opened at the year-2 purchase (6.50% as quoted, against the 4.50% that condo's rate path holds in year 3), year-3 housing cost runs 59.1% of income against this run's own 50.1% — 9.0 points the run does not show, toward waiting. That loan would be insured, so the rate is the federal government's, not OSFI's as the rule stands today; the engine does not forecast the rule in year 2 [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+      "[warning] lender test: a lender checks you at 6.50%: buying now would take 60.3% of your income, saving then buying 59.1%. An insured loan is held to 39%, so a lender may say no to either. The comparison leaves this test out, which flatters buying now and saving then buying.",
+      "assistant-typed: economic.mode='nominal', condo.mortgage_term_years=25, condo.mortgage_insurance='auto', condo.land_transfer_tax='auto', condo.purchase_costs=$2,000, simulation.num_sims=5,000, simulation.random_seed=42",
+      "anchor-sourced: economic.inflation_rate=2.1% [economic.inflation_rate.nominal_planning], rent.rent_escalation_rate=3.1% [rent.rent_escalation_rate]",
+      "defaults applied: simulation.discount_rate=5.2% [FP Canada 2026 PAG (60/40 real)], condo.fee_escalation_rate=0.0% [ref: FP Canada 2026 PAG], condo.value_growth_rate=0.0% [neutral, uncited], condo.selling_cost_rate=5.0% [WOWA 2026], rent.investment_return_rate=3.0% [FP Canada 2026 PAG], rent.reset_market_escalation_rate=1.0% [FP Canada 2026 PAG], income.income_growth_rate=1.0% [FP Canada 2026 PAG], income.affordability_threshold=32.0% [CMHC GDS/TDS]",
+      "rates: as quoted · condo.other_recurring_costs.municipal_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · condo.other_recurring_costs.school_tax.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · condo.other_recurring_costs.unit_insurance.escalation_rate 2.1% as quoted = 2.1% nominal = 0.0% real · rent.rent_escalation_rate 3.1% as quoted = 3.1% nominal = 1.0% real · condo.mortgage_rate 4.50% as quoted (semi-annual) = 4.551% effective annual",
+      "mode: nominal terms · discount_rate 3.0% real default → 5.2% nominal (incl. 2.1% inflation) (typed rates are as quoted and used as typed; anchored defaults are real and composed with inflation_rate; mortgage_rate is converted by its compounding, not by inflation — see the rates: line)",
+      "rent: $300/month to year 2, then $1,600/month (today's asking rent) from year 3, carried forward at 3.12% a year (1.0% real, rent.reset_market_escalation_rate)",
+      "decisiveness: margin 10.3% of rent PV ≥ 5% tie band [hde verdict rule] (single-path run, uncertainty inputs off)",
+      "condo financing: cash available $35,000 − purchase_costs $8,385 (premium tax $1,524 included) = down payment $26,615 = 5.91% of price, $63,385 below the 20% mortgage-insurance line ($90,000) · loan-to-value 94.09% · insured: 94.09% LTV → 4.00% tier = $16,935 financed; premium tax 9% (QC) = $1,524 cash → loan $440,320 = 97.85% LTV · this cash covers 20% down up to a price of $158,640 (purchase_costs $3,272 at that price; above it the mortgage is insured) · fhsa: balance $16,000, no saving years — no refunds to add",
+      "condo purchase costs: land transfer tax $4,860 (Québec droits sur les mutations immobilières 2026); first_time_buyer: true — no rebate at closing in Québec; Québec first-time-buyer credit $4,860, counted as cash in year 0 (paid on the tax return or as an advance; the source names no end date, so a later purchase assumes it still exists) (land_transfer_tax.qc.first_time_buyer_credit_max) · purchase_costs $8,385 in cash at closing ($2,000 stated + transfer tax $4,860 + premium tax $1,524)",
+      "tax: marginal rate 36.12% resolved from income $72,000 in QC — federal 20.5% × (1 − 16.5% Québec abatement) + QC 19% [tax.federal.*, tax.qc.* 2026] · renter capital $35,000 = sheltered $35,000 (TFSA $19,000 + RRSP $0 + FHSA $16,000) + taxable $0 (+ FHSA refunds $0) · taxable share: 5.16% × (1 − 36.12% × 50% inclusion, capital gains — default) = 4.23% after tax [tax.capital_gains_inclusion_rate]; blended 3.28%; drag $0 at year 10 (PV $0) charged to rent · owner: principal-residence exemption — no tax on the equity gain at sale [tax.principal_residence_exempt_fraction] · FHSA share $16,000 rolls tax-free to an RRSP for the renter (within 15 years of opening [fhsa.max_years_open]) — taxed when withdrawn in retirement: 36.12% retirement marginal rate (= current, default) on $26,470 at year 10 = $9,560 (PV $5,779) charged to rent [tax.retirement_marginal_rate]",
+      "Year-1 cash (undiscounted; PV totals above credit equity at sale)",
+      "Condo: $    36,790/yr ($3,066/mo) — of which $9,812 principal repaid; the rest is unrecoverable; expected appreciation $9,450 (value × nominal growth = real growth composed with inflation; not cash)",
+      "Rent: $     3,600/yr ($300/mo)",
+      "Wait: $    21,600/yr ($1,800/mo) — renting's $3,600 plus the $18,000 saved toward the year-2 purchase, which stays the household's own money",
+      "condo other costs: municipal_tax $2,400/yr = 0.533% of price [no anchor match — hde --print-anchors] · unit_insurance $400/yr [no anchor match — hde --print-anchors]",
+      "wait saving: $1,500 a month, in today's dollars, rising with inflation",
+      "wait purchase: year 2, as planned — the pile covers buying now's down-payment share of the price, the buffer and the closing costs: cash needed at closing (before any first-time-buyer credit)",
+      "wait loan rate: 4.50% quoted from year 3 — condo's rate path, the rate in force that year",
+      "wait transfer tax: $5,147 on the year-2 price of $469,098, by today's brackets — the engine does not index them to inflation, which raises the tax as prices rise and biases against waiting",
+      "wait first-time-buyer credit: Québec first-time-buyer credit $5,037, counted as cash in year 2 (paid on the tax return or as an advance; the source names no end date, so a later purchase assumes it still exists) (land_transfer_tax.qc.first_time_buyer_credit_max)",
+      "wait spend order: the purchase spends the FHSA, then the taxed account, then the TFSA, so what stays invested keeps its shelter — this favours waiting; the reverse order would add $5,779 to the wait's cost on this run",
+      "wait FHSA: state tax.fhsa.annual_contribution to price the refunds on what you'd put in an FHSA while waiting",
+      "Affordability (threshold: 32% — a GDS-shaped ratio, housing cost incl. maintenance over income; the 32% figure is the legacy guideline, CMHC caps GDS at 39%, TDS at 44%)",
+      "Rent: max ratio 26.7%  years exceeding: none"
+    ],
+    "read_back_short": [
+      "[warning] apartment rent growth defaulted to 3.12% a year (1.0% real, FP Canada 2026 shelter-cost growth; a continuing Québec lease rises at about inflation, 2.10% a year, 0.0% real) — it grows the apartment's rent from year 3; slower growth favours renting — set rent.reset_market_escalation_rate for your market view",
+      "[warning] rent: invested capital $35,000 earns 5.2% (after tax on the taxable share and the retirement tax on the FHSA money: blended 3.28%) vs discount_rate 5.2% — net capital term $5,779 charged to the renter over 10 years; the rate spread carries none of it, so setting investment_return_rate = discount_rate changes nothing here — the whole term is the tax the engine charged: $5,779 of retirement tax on the FHSA money (lever: tax.retirement_marginal_rate)",
+      "[warning] condo: not modelled — other_recurring_costs (upkeep inside the unit: no published figure prices it) — owner costs are understated, which biases the verdict toward buying",
+      "[warning] condo.value_growth_rate=0.0% real (2.10% nominal, just inflation) — no appreciation modelled (neutral); the verdict is sensitive to it: state a view or bracket it (a market_scenario prior adds drift in the Monte Carlo only)",
+      "[warning] condo: down payment 5.91% of price is under the 20% mortgage-insurance line — the engine priced the insured mortgage at 94.09% loan-to-value: 4.00% = $16,935 added to the loan, plus $1,524 of provincial tax on the premium paid in cash at closing (it cannot be added to the loan) [CMHC 2026 premium schedule]. The premium is non-refundable and carries interest for the whole amortization; this cash covers 20% down up to a price of $158,640 (purchase_costs $3,272 at that price; above it the mortgage is insured)",
+      "[warning] condo: renewal risk is not modelled — mortgage_rate 4.50% quoted is held for the whole 25-year amortization, but a Canadian fixed term runs at most 5 years and the rate resets at every renewal; set mortgage_renewal_years + mortgage_renewal_rates to price a renewal path (the engine anchors no renewal rate — the path is yours to state)",
+      "[warning] affordability: condo housing cost exceeds 32% of income in years [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] (max 51.1%) — GDS-shaped ratio (housing cost incl. maintenance over income, no other debts): CMHC's cap for that shape is 39% GDS, not the 44% TDS [income.affordability_threshold]",
+      "[warning] affordability: wait housing cost exceeds 32% of income in years [3, 4, 5, 6, 7, 8, 9, 10] (max 50.1%) — the renter's ratio through the purchase in year 2, then the owner's GDS-shaped ratio with the year-2 loan's payment [income.affordability_threshold]",
+      "[warning] wait: the earliest loan, in year 3, opens at today's quote (4.50% quoted) — the engine forecasts no rate; a higher rate then makes saving then buying cost more, a lower one less. State wait.mortgage_rate, or a renewal ladder on condo, for the rate you expect then",
+      "[warning] wait FHSA: no yearly FHSA contribution is stated, so the refunds on what you'd put into an FHSA while waiting, and their tax-free withdrawal for the home, are not counted; leaving them out leans against waiting",
+      "[warning] condo: unpriced — at the minimum qualifying rate a lender would test you at (6.50% as quoted, against your contract 4.50%), year-1 housing cost runs 60.3% of income against this run's own 51.1% — 9.2 points the run does not show, toward buying. Your loan is insured, so that rate is the federal government's, not OSFI's [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+      "[warning] wait: unpriced — at the minimum qualifying rate a lender would test the wait's loan at, opened at the year-2 purchase (6.50% as quoted, against the 4.50% that condo's rate path holds in year 3), year-3 housing cost runs 59.1% of income against this run's own 50.1% — 9.0 points the run does not show, toward waiting. That loan would be insured, so the rate is the federal government's, not OSFI's as the rule stands today; the engine does not forecast the rule in year 2 [qualifying_rate.buffer, qualifying_rate.floor]. Both ratios are the engine's own measure, broader than the gross debt service a lender uses [income.affordability_threshold].",
+      "[warning] lender test: a lender checks you at 6.50%: buying now would take 60.3% of your income, saving then buying 59.1%. An insured loan is held to 39%, so a lender may say no to either. The comparison leaves this test out, which flatters buying now and saving then buying.",
+      "assistant-typed: economic.mode='nominal', condo.mortgage_term_years=25, condo.mortgage_insurance='auto', condo.land_transfer_tax='auto', condo.purchase_costs=$2,000, simulation.num_sims=5,000, simulation.random_seed=42",
+      "anchor-sourced: economic.inflation_rate=2.1% [economic.inflation_rate.nominal_planning], rent.rent_escalation_rate=3.1% [rent.rent_escalation_rate]",
+      "you said: years=10, province='QC', condo.initial_value=$450,000, condo.monthly_fee=$320/mo, condo.cash_available=$35,000, condo.mortgage_rate=4.5%, condo.first_time_buyer=true, condo.other_recurring_costs=3 entries, rent.monthly_rent=$300/mo, rent.move_out_year=2, rent.reset_to_monthly_rent=$1,600/mo, rent.invested_down_payment=$35,000 (derived from tax.renter_capital), income.annual_income=$72,000, income.monthly_take_home=$4,400/mo, tax.renter_capital.tfsa=$19,000, tax.fhsa.balance=$16,000, tax.fhsa.years_until_purchase=0, wait.years=2, wait.monthly_saving=$1,500/mo",
+      "tax: marginal rate 36.12% (resolved from income in QC) · renter capital sheltered $35,000 / taxable $0 · drag none — all sheltered · owner exempt (principal residence) · FHSA retirement tax PV $5,779 charged to rent",
+      "rent: $300/month to year 2, then $1,600/month (today's asking rent) from year 3, carried forward at 3.12% a year (1.0% real, rent.reset_market_escalation_rate)",
+      "decisiveness: margin 10.3% of rent PV ≥ 5% tie band [hde verdict rule] (single-path run, uncertainty inputs off)",
+      "full read-back: 18 more lines (defaults applied, rates, mode, financing, purchase costs, tax, year-1 cash, other costs, wait, affordability) — rerun with --read-back full"
+    ]
+  },
+  "verdict": {
+    "best": "rent",
+    "runner_up": "wait",
+    "margin_pv": 15205.001497462392,
+    "margin_frac": 0.10265050545052752,
+    "monthly_equivalent": 161.60511296047002,
+    "prob_best": null,
+    "decisive": true,
+    "state": "option",
+    "rule": "margin_band",
+    "reason": "margin 10.3% of rent PV ≥ 5% tie band [hde verdict rule] (single-path run, uncertainty inputs off)",
+    "mc_mean_best": null,
+    "mc_best": null,
+    "mc_prob_best": null,
+    "rent_gap_pv": null
+  },
+  "deterministic": {
+    "condo": {
+      "total_pv": 193018.214985107,
+      "breakdown": {
+        "purchase_costs_pv": 3524.1848655158574,
+        "fee_pv": 32755.97889321919,
+        "events_pv": 0.0,
+        "other_pv": 26443.628794005075,
+        "reserve_pv": 0.0,
+        "downpayment_pv": 26615.315134484143,
+        "mortgage_pv": 228677.70139411624,
+        "terminal_equity_pv": -124998.59409623349,
+        "hbp_repayment_pv": 0.0
+      },
+      "cash_year1": 36789.68551227209,
+      "principal_year1": 9812.370223984311,
+      "appreciation_year1": 9449.999999999958
+    },
+    "house": null,
+    "rent": {
+      "total_pv": 148123.98079024025,
+      "breakdown": {
+        "rent_pv": 142345.18079024027,
+        "events_pv": 0.0,
+        "other_pv": 0.0,
+        "invested_capital_pv": 35000.0,
+        "invested_dp_benefit_pv": -29221.2
+      },
+      "cash_year1": 3600.0,
+      "principal_year1": 0.0,
+      "appreciation_year1": 0.0
+    },
+    "wait": {
+      "total_pv": 163328.98228770265,
+      "breakdown": {
+        "capital_pv": 35000.0,
+        "savings_pv": 33734.03968633436,
+        "rent_pv": 6989.520009570546,
+        "owner_pv": 41365.80361491005,
+        "mortgage_pv": 180657.95724868253,
+        "terminal_equity_pv": -98747.66685200064,
+        "invested_excess_pv": -35670.67141979424
+      },
+      "cash_year1": 21600.0,
+      "principal_year1": 0.0,
+      "appreciation_year1": 0.0,
+      "purchase_year": 2
+    },
+    "affordability": {
+      "annual_incomes": [72000.0, 74247.12, 76564.37261519999, 78953.94668452037, 81418.09936054425, 83959.15824158683, 86579.52357030676, 89281.67050093603, 92068.15143727024, 94941.59844362743],
+      "threshold": 0.32,
+      "rent": {
+        "ratios": [0.05, 0.04998981778687173, 0.2666666666666667, 0.2666666666666667, 0.2666666666666667, 0.2666666666666667, 0.26666666666666666, 0.2666666666666667, 0.2666666666666667, 0.2666666666666667],
+        "years_exceeding": []
+      },
+      "condo": {
+        "ratios": [0.5109678543371123, 0.4974661039010279, 0.48435355486619525, 0.471618620312904, 0.4592500620992177, 0.4472369803239317, 0.4355688031082538, 0.42423527668656, 0.41322645579687584, 0.40253269436201217],
+        "years_exceeding": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      },
+      "house": null,
+      "wait": {
+        "ratios": [0.05, 0.04998981778687173, 0.5008997689806022, 0.4876640563680306, 0.47480987635152955, 0.4623258703194825, 0.45020102156574626, 0.4384246449602312, 0.4269863769319222, 0.41587616575488684],
+        "years_exceeding": [3, 4, 5, 6, 7, 8, 9, 10],
+        "purchase_year": 2
+      }
+    }
+  },
+  "monte_carlo": {
+    "condo": {
+      "mean": 193018.21498510704,
+      "std": 2.9103830456733704e-11,
+      "p5": 193018.214985107,
+      "p50": 193018.214985107,
+      "p95": 193018.214985107
+    },
+    "house": null,
+    "rent": {
+      "mean": 148123.98079024025,
+      "std": 0.0,
+      "p5": 148123.98079024025,
+      "p50": 148123.98079024025,
+      "p95": 148123.98079024025
+    },
+    "prob_condo_cheapest": 0.0,
+    "prob_house_cheapest": null,
+    "prob_rent_cheapest": 1.0,
+    "wait": {
+      "mean": 163328.98228770265,
+      "std": 0.0,
+      "p5": 163328.98228770265,
+      "p50": 163328.98228770265,
+      "p95": 163328.98228770265
+    },
+    "prob_wait_cheapest": 0.0,
+    "affordability_mc": {
+      "threshold": 0.32,
+      "prob_condo_exceeds": 1.0,
+      "prob_house_exceeds": null,
+      "prob_rent_exceeds": 0.0,
+      "prob_wait_exceeds": 1.0
+    }
+  },
+  "series": {
+    "money_left": {
+      "units": "$ a month, today's dollars",
+      "years": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "buy_now": [1334, 1429, 1524, 1618, 1711, 1804, 1896, 1988, 2080, 2171],
+      "wait": [4100, 4141, 1423, 1519, 1614, 1709, 1803, 1897, 1990, 2083],
+      "rent": [4100, 4141, 2856, 2885, 2914, 2943, 2972, 3002, 3032, 3062],
+      "of_which_saving": [1500, 1500, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    "wait_build": {
+      "units": "$, today's dollars",
+      "years": [0, 1, 2, 3, 4],
+      "pile": [35000, 53680, 72920, 92737, 113149],
+      "price": [450000, 450000, 450000, 450000, 450000],
+      "target": [35000, 35039, 35077],
+      "twenty_target": [96860, 96899, 96937, 96975, 97011],
+      "purchase": {
+        "year": 2,
+        "down_share": 0.0591,
+        "stays_invested": 37843
+      },
+      "twenty_down": {
+        "year": 4,
+        "within_band": true,
+        "pv_vs_wait": -12652,
+        "pv_vs_buy_now": -42342,
+        "money_left": 1967,
+        "premium_avoided": 16935,
+        "premium_tax_avoided": 1524
+      }
+    },
+    "stretch": {
+      "binds": true,
+      "buy_now": {
+        "year": 1,
+        "housing_share": 0.511,
+        "threshold": 0.32,
+        "insured": true,
+        "premium": 16935,
+        "money_left": 1334,
+        "stress_share": 0.603
+      },
+      "renting": {
+        "money_left": 4100,
+        "saving": 1500,
+        "left_to_live_on": 2600,
+        "housing_share": 0.05,
+        "threshold": 0.32,
+        "after_move_out": {
+          "year": 3,
+          "money_left": 2856,
+          "housing_share": 0.267,
+          "saving": 0,
+          "left_to_live_on": 2856
+        }
+      },
+      "wait": {
+        "year": 3,
+        "housing_share": 0.501,
+        "threshold": 0.32,
+        "insured": true,
+        "premium": 16935,
+        "money_left": 1423,
+        "buy_now_money_left": 1524,
+        "rent_money_left": 2856,
+        "stress_share": 0.591
+      }
+    },
+    "tied_up": {
+      "cash_year0": 30140,
+      "grown_at_H": 33817
+    }
+  },
+  "ranking": {
+    "settled_year": 3,
+    "columns": [
+      "If you...",
+      "Over 10 years, compared with the cheapest path",
+      "Left each month for everything else, year 1",
+      "Year 3"
+    ],
+    "rows": [
+      {
+        "option": "rent",
+        "label": "Moving out later and renting",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "money_left_y1": 2600,
+        "saving_y1": 1500,
+        "money_left_settled": 2856,
+        "cells": [
+          "Moving out later and renting",
+          "the cheapest",
+          "$2,600 (after putting $1,500 aside)",
+          "$2,856"
+        ]
+      },
+      {
+        "option": "wait",
+        "label": "Saving then buying",
+        "gap": 15205,
+        "gap_frac": 0.1027,
+        "within_band": false,
+        "money_left_y1": 2600,
+        "saving_y1": 1500,
+        "money_left_settled": 1423,
+        "cells": [
+          "Saving then buying",
+          "$15,205 more",
+          "$2,600 (after putting $1,500 aside)",
+          "$1,423"
+        ]
+      },
+      {
+        "option": "condo",
+        "label": "Buying now",
+        "gap": 44894,
+        "gap_frac": 0.3031,
+        "within_band": false,
+        "money_left_y1": 1334,
+        "saving_y1": 0,
+        "money_left_settled": 1524,
+        "cells": [
+          "Buying now",
+          "$44,894 more",
+          "$1,334",
+          "$1,524"
+        ]
+      }
+    ],
+    "lead": "Moving out later and renting is clearly the cheapest; buying now and saving then buying cost clearly more than the cheapest.",
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins. The last two columns are your monthly breathing room: your pay after tax, minus housing costs, minus what you're putting aside.",
+    "numbers": [
+      {
+        "label": "Condo price",
+        "figure": "$450,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "10 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "Savings",
+        "figure": "$35,000 ($16,000 FHSA, $19,000 TFSA)",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.cash_available",
+          "tax.fhsa.balance",
+          "tax.renter_capital.tfsa"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "yes",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.first_time_buyer"
+        ]
+      },
+      {
+        "label": "Paid at home",
+        "figure": "$300 a month, 2 more years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.monthly_rent",
+          "rent.move_out_year"
+        ]
+      },
+      {
+        "label": "The apartment after that",
+        "figure": "$1,600 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.reset_to_monthly_rent"
+        ]
+      },
+      {
+        "label": "Put aside each month",
+        "figure": "$1,500, for 2 years, then buy",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "wait.monthly_saving",
+          "wait.years"
+        ]
+      },
+      {
+        "label": "Income",
+        "figure": "$72,000 a year, $4,400 a month after tax",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "income.annual_income",
+          "income.monthly_take_home"
+        ]
+      },
+      {
+        "label": "Mortgage rate",
+        "figure": "4.50%",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.mortgage_rate"
+        ]
+      },
+      {
+        "label": "Condo fee",
+        "figure": "$320 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.monthly_fee"
+        ]
+      },
+      {
+        "label": "Municipal tax",
+        "figure": "$2,400 a year",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.municipal_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "School tax",
+        "figure": "$300 a year",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.school_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "Unit insurance",
+        "figure": "$400 a year",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.unit_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo prices",
+        "figure": "rise 2.10% a year, just inflation",
+        "source": "my guess: no source for where prices are headed",
+        "if_different": null,
+        "keys": [
+          "condo.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Apartment rent increases",
+        "figure": "3.12% a year",
+        "source": "a standard planning figure",
+        "if_different": null,
+        "keys": [
+          "rent.reset_market_escalation_rate"
+        ]
+      },
+      {
+        "label": "Extra closing costs",
+        "figure": "$2,000",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.purchase_costs"
+        ]
+      },
+      {
+        "label": "How long the mortgage runs (amortization)",
+        "figure": "25 years",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.mortgage_term_years"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 10 years: what you pay at home, then rent, the down payment, the mortgage, mortgage insurance, condo fees, municipal tax, school tax, unit insurance and closing costs. Then each path gets credit for what you'd own at the end: the condo sold, minus selling costs and what's left on the mortgage, or, if you rented, your savings and what they earned. It also counts Québec's first-time-buyer credit: $4,860 for buying now, $4,832 for saving then buying. Everything is in today's dollars, so money from different years compares fairly.",
+    "wait_down_line": "On the best-guess price, saving then buying keeps the same 5.91% down; the extra $37,843 stays invested, not put down, which is why its money left each month differs.",
+    "twenty_down_line": "One more option worth knowing, on the best-guess price, is buying with 20% down after year 4, two years after the 2-year wait. That option comes out about even with moving out later and renting, $2,553 (1.7%) more, leaves $1,967 a month after buying, and skips the $16,935 mortgage insurance and $1,524 tax on it.",
+    "down_line": "On the best-guess price, saving then buying keeps the same 5.91% down; the extra $37,843 stays invested, not put down, which is why its money left each month differs. One more option worth knowing, on the best-guess price, is buying with 20% down after year 4, two years after the 2-year wait. That option comes out about even with moving out later and renting, $2,553 (1.7%) more, leaves $1,967 a month after buying, and skips the $16,935 mortgage insurance and $1,524 tax on it.",
+    "fhsa_line": "If you never buy, your FHSA money moves to an RRSP with no tax on the move, but you'd pay tax when you take it out in retirement: $5,779 in today's money, a cost of moving out later and renting.",
+    "next_call": [
+      "[next call] break even: condo.value_growth_rate, rent.reset_market_escalation_rate, condo.purchase_costs, condo.mortgage_term_years"
+    ]
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "numbers"
+    },
+    {
+      "covered_by": "causes"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "causes"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "causes"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "causes"
+    }
+  ]
+}

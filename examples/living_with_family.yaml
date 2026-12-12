@@ -1,0 +1,133 @@
+# Living with family — buy a $450k condo now, stay home two more years and buy, or move out
+# into an apartment? A 26-year-old living with their parents in Laval pays them $300 a
+# month, has $35,000 in an FHSA and a TFSA, and saves $1,500 a month. `rent.monthly_rent`
+# is the contribution to the household (0 when there is none); `rent.move_out_year: 2`
+# is the last year at home, and from year 3 the rent option pays the one-bedroom's
+# `rent.reset_to_monthly_rent`, today's asking rent carried forward at
+# `rent.reset_market_escalation_rate`. The three plans
+# then read as the household means them: rent = home two years, then the apartment;
+# wait = home two years, then buy the condo; buy now = leave home today.
+#
+# ILLUSTRATIVE FIGURES: an invented household, chosen to show the answer's shape. These are
+# no real person's numbers; copy the file and type your own.
+#
+# --- Parameter provenance ---
+# Sources (full table in examples/README.md "Parameter sources"):
+#   FP Canada 2026 = Standards Council / Institute of Financial Planning,
+#                    2026 Projection Assumption Guidelines (fpcanada.ca)
+#   CMHC 2026 premium schedule, Québec transfer-tax brackets, Revenu Québec IPT
+#                  = applied by the ENGINE from its registry (uv run hde --print-anchors)
+#
+#   years 10 ...................... the household's horizon — illustrative
+#   province "QC" ................. QUOTED: an unquoted ON is a YAML boolean
+#   economic.mode nominal ......... a financed wait runs in nominal mode only
+#   inflation_rate 0.021 .......... FP Canada 2026 PAG long-term inflation (the registry value)
+#   discount_rate (omitted) ....... engine default 3% real composed with inflation ⇒ 5.2%, echoed
+#   initial_value 450000 .......... the listing — illustrative
+#   monthly_fee 320 ............... the listing's condo fee — illustrative
+#   cash_available 35000 .......... the whole pile today, FHSA + TFSA — illustrative (under 20% ⇒ insured)
+#   mortgage_rate 0.045 ........... a five-year fixed quote, compounded semi-annually — illustrative
+#   mortgage_term_years 25 ........ the amortization — illustrative
+#   purchase_costs 2000 ........... notary + inspection — illustrative; the duty is priced by the engine
+#   other_recurring_costs ......... the tax bill (municipal + school) and the insurer's quote — illustrative
+#                                   (check: property_tax.laval and school_tax.qc, on assessed value)
+#   monthly_rent 300 .............. what the household pays the parents — a contribution is rent
+#   move_out_year 2 ............... the last year at home: the apartment from year 3
+#   reset_to_monthly_rent 1600 .... what a one-bedroom asks today — illustrative
+#   rent_escalation_rate 0.031 .... FP Canada 2026 shelter-cost growth, 3.1% as the PAG quotes it:
+#                                   the contribution's track
+#   reset_market_escalation_rate (omitted) the apartment's market track: engine default 1.0% real
+#                                   (the same FP Canada figure, composed with inflation), echoed
+#   investment_return_rate (omitted) engine default, the same 3% real as the discount rate
+#   tax.renter_capital ............ $19,000 in a TFSA; the FHSA's $16,000 is derived from tax.fhsa
+#   tax.fhsa ...................... $16,000 in the account; the saving years are the wait itself
+#   annual_income 72000 ........... gross income — illustrative
+#   monthly_take_home 4400 ........ after tax and payroll deductions — illustrative
+#   wait.years 2 .................. the year the household would buy
+#   wait.monthly_saving 1500 ...... the household's own saving — at home, never the cost_gap default
+#                                   (the engine refuses cost_gap at home, rent 0 or a move-out
+#                                   year: no one at home saves nearly the whole cost of owning)
+
+years: 10
+province: "QC"
+
+economic:
+  mode: nominal
+  inflation_rate: 0.021  # FP Canada 2026 PAG long-term inflation
+
+condo:
+  initial_value: 450000  # illustrative listing
+  monthly_fee: 320  # illustrative condo fee
+  cash_available: 35000  # illustrative: FHSA + TFSA today, closing costs netted out of it
+  mortgage_rate: 0.045  # illustrative five-year fixed quote, semi-annual compounding (the default)
+  mortgage_term_years: 25  # illustrative amortization
+  mortgage_insurance: auto  # under 20% down: the engine picks the CMHC tier
+  land_transfer_tax: auto  # Québec transfer duty from the published brackets
+  first_time_buyer: true  # Québec's credit on the duty counts as cash in the purchase year
+  purchase_costs: 2000  # illustrative notary + inspection
+  other_recurring_costs:
+    - name: municipal_tax
+      annual_amount: 2400  # illustrative tax bill (check: property_tax.laval on assessed value)
+      escalation_rate: 0.021  # as quoted: rises with inflation
+    - name: school_tax
+      annual_amount: 300  # illustrative school tax, a separate Québec levy
+      escalation_rate: 0.021
+    - name: unit_insurance
+      annual_amount: 400  # illustrative insurer's quote
+      escalation_rate: 0.021
+
+rent:
+  monthly_rent: 300  # the contribution to the parents (0 if none)
+  move_out_year: 2  # the last year at home
+  reset_to_monthly_rent: 1600  # a one-bedroom's asking rent today, from year 3
+  rent_escalation_rate: 0.031  # as quoted; FP Canada 2026 shelter-cost growth
+
+income:
+  annual_income: 72000  # illustrative gross
+  monthly_take_home: 4400  # illustrative take-home, the household's own figure
+
+tax:
+  renter_capital:
+    tfsa: 19000  # the TFSA share; the FHSA share is derived from fhsa: below
+  fhsa:
+    balance: 16000  # today's FHSA balance
+    years_until_purchase: 0  # the saving years are the wait itself
+
+wait:
+  years: 2  # stay home two more years, then buy
+  monthly_saving: 1500  # the household's own saving
+
+simulation:
+  num_sims: 5000
+  random_seed: 42
+
+# Who stated each value: `user` = the household's own figure, `assistant` = a choice this
+# file makes on its behalf, `anchor:<name>` = exactly the registry's value.
+sources:
+  years: user
+  province: user
+  economic.mode: assistant
+  economic.inflation_rate: anchor:economic.inflation_rate.nominal_planning
+  condo.initial_value: user
+  condo.monthly_fee: user
+  condo.cash_available: user
+  condo.mortgage_rate: user
+  condo.mortgage_term_years: assistant
+  condo.mortgage_insurance: assistant
+  condo.land_transfer_tax: assistant
+  condo.first_time_buyer: user
+  condo.purchase_costs: assistant
+  condo.other_recurring_costs: user
+  rent.monthly_rent: user
+  rent.move_out_year: user
+  rent.reset_to_monthly_rent: user
+  rent.rent_escalation_rate: anchor:rent.rent_escalation_rate
+  income.annual_income: user
+  income.monthly_take_home: user
+  tax.renter_capital.tfsa: user
+  tax.fhsa.balance: user
+  tax.fhsa.years_until_purchase: user
+  wait.years: user
+  wait.monthly_saving: user
+  simulation.num_sims: assistant
+  simulation.random_seed: assistant

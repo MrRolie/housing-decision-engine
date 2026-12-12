@@ -44,3 +44,19 @@ sources:
   discount_rate: assistant
   simulation.condo_fee_vol: assistant
   simulation.house_maintenance_vol: assistant
+  # rev-r16 B2: under a sources block, every figure the table prints is listed
+  condo.initial_value: assistant
+  house.initial_value: assistant
+  rent.monthly_rent: assistant
+  condo.value_growth_rate: assistant
+  house.value_growth_rate: assistant
+  condo.monthly_fee: assistant
+  rent.rent_escalation_rate: assistant
+  condo.purchase_costs: assistant
+  house.purchase_costs: assistant
+  condo.fee_escalation_rate: assistant
+  house.annual_maintenance_rate: assistant
+  rent.invested_down_payment: assistant
+  rent.investment_return_rate: assistant
+  condo.all_cash: assistant
+  house.all_cash: assistant

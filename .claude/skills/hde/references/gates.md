@@ -88,7 +88,7 @@ buyer's year-0 cash; omitted with no block, the renter earns exactly the
 discount rate — say so if you do. With NO `tax:` block, a return equal to the
 discount rate nets the capital term to zero in PV (the breakdown shows +D and
 −D). Under a `tax:` block it does NOT: the tax the engine charges on the
-taxable share, and the FHSA rollover haircut, survive equal rates, so the term
+taxable share, and the retirement tax on the FHSA money, survive equal rates, so the term
 stands and setting the two rates equal would not move it. Never describe the
 renter's capital as a drag or an advantage; the engine's capital-spread warning
 is what says which way it cuts, WHICH cause carries the dollars, and which

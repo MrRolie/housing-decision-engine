@@ -66,6 +66,7 @@ from tests.decomposition_runs import (
     MORTGAGE, NO_REACH, RARE2, THIRD_FAR, THIRD_FAR_ONE, CONTRACT, _block_text, _cli, _load,
     _strict, _sweep_states, corpus, run)
 from tests.test_decomposition_liveness import RESET_TO_OWN_RENT_ALONE
+from tests.test_wait_central import _base as _wait_base
 
 # Two owners that price identically on every future: the market and the
 # economy move both by the same factor, so the margin is one figure.
@@ -129,6 +130,8 @@ def _cli_render(name, source, *extra):
 
 
 REFUSALS = {
+    # a rent-now, buy-later plan beside the owners: refused before anything is priced
+    "beside_wait": (_wait_base(**{"rent.invested_down_payment": 900_000}),),
     "no_futures_two": (MONTREAL,),
     "no_futures_three": (FIXTURE, "--no-monte-carlo"),
     "no_futures_one": (CONDO_ONLY, "--no-monte-carlo"),
@@ -1070,6 +1073,7 @@ def test_the_line_says_what_is_so(template):
 
 REASONS: Dict[str, "re.Pattern"] = {name: re.compile(pattern) for name, pattern in {
     # whole-block refusals
+    "BESIDE_WAIT": r"^this run prices a wait$",
     "NO_FUTURES": r"^this run has no futures$",
     "TOO_FEW": (r"^(?P<n>[\d,]+) (?P<noun>future was|futures were) asked for, below the "
                 r"minimum of (?P<min>\d+)$"),
@@ -1159,6 +1163,7 @@ class _AnyOf:
 
 # Which reason each whole-block refusal code writes.
 _REFUSAL_REASON = {
+    "beside_wait": REASONS["BESIDE_WAIT"],
     "no_futures": REASONS["NO_FUTURES"],
     "too_few_futures": REASONS["TOO_FEW"],
     "single_option": REASONS["SINGLE_OPTION"],
@@ -1281,6 +1286,11 @@ SEAM_ONLY = {
     "NO_DISTANCE_ONE_OPTION": "tests/test_reversal_register.py::"
                               "test_a_register_on_one_option_has_no_verdict_to_reverse",
 }
+
+
+def _r_beside_wait(render, m, node):
+    # "this run prices a wait": the config carries a wait: block
+    assert "wait" in render.raw and render.spec.wait is not None
 
 
 def _r_no_futures(render, m, node):
@@ -1497,6 +1507,7 @@ def _r_path_note(render, m, node):
 
 
 REASON_CLAIMS: Dict[str, Callable[..., None]] = {
+    "BESIDE_WAIT": _r_beside_wait,
     "NO_FUTURES": _r_no_futures,
     "TOO_FEW": _r_too_few,
     "SINGLE_OPTION": _r_single_option,

@@ -32,6 +32,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
+from .money import money
 from .anchors import ANCHORS, PREMIUM_TAX_UNANCHORED, _CMHC_PREMIUM_BANDS
 
 # A purchase at or under 80% loan-to-value is conventional: no insurance is
@@ -60,6 +61,15 @@ _PREMIUM_TAX_ANCHORS = {
 class MortgageInsuranceError(ValueError):
     """A config the premium schedule cannot price (over the maximum
     loan-to-value, a double-counted premium, an unanchored province)."""
+
+
+class UninsurableError(MortgageInsuranceError):
+    """A loan-to-value over the maximum any insurer writes: the plan needs
+    more cash (rev-r12 B2)."""
+
+    def __init__(self, message: str, option: str):
+        super().__init__(message)
+        self.option = option
 
 
 @dataclass(frozen=True)
@@ -227,10 +237,14 @@ def _rate_for(schedule: PremiumSchedule, ltv: float, term_years: Optional[int],
               name: str) -> Tuple[Optional[PremiumBand], float, float]:
     """(band, band_rate, surcharge) for a loan-to-value, refusing over the max."""
     if ltv > schedule.max_ltv + _LTV_TOL:
-        raise MortgageInsuranceError(
-            f"{name}: loan-to-value {ltv:.2%} exceeds the maximum insurable "
-            f"{schedule.max_ltv:.2%} — no insurer writes this loan. Raise the down "
-            f"payment or lower the price")
+        # rev-r12 S1: a hair past the cap read "95.00% exceeds … 95.00%";
+        # the fewest decimals that separate the two figures
+        places = next((p for p in range(2, 10)
+                       if f"{ltv:.{p}%}" != f"{schedule.max_ltv:.{p}%}"), 2)
+        raise UninsurableError(
+            f"{name}: loan-to-value {ltv:.{places}%} exceeds the maximum insurable "
+            f"{schedule.max_ltv:.{places}%} — no insurer writes this loan. Raise the down "
+            f"payment or lower the price", name)
     band = schedule.band_for(ltv)
     if band is None:
         return None, 0.0, 0.0
@@ -267,31 +281,20 @@ def _solve_with_cash(schedule: PremiumSchedule, price: float, base_loan: float,
     return loan
 
 
-def resolve(
+def resolve_schedule(
     data: Dict[str, Any],
     name: str,
     *,
     top_province: Optional[str],
-    initial_value: float,
-    down_payment: Optional[float],
-    cash_available: Optional[float],
-    purchase_costs: float,
     financed_purchase_costs: float,
     all_cash: bool,
-    mortgage_term_years: Optional[int],
-) -> Tuple[Optional[float], float, float, Optional[MortgageInsurance]]:
-    """
-    Derive the insured mortgage for one owned option.
-
-    Returns `(down_payment, purchase_costs, financed_purchase_costs, record)`:
-    the premium joins `financed_purchase_costs` so the rest of the engine
-    finances it with no further change, and the tax is netted out of
-    `cash_available` when the buyer stated a pile, otherwise added to
-    `purchase_costs`. `record` is None when no schedule is active.
-    """
+) -> Optional[PremiumSchedule]:
+    """The premium schedule one owned option is insured on, read once from its
+    config — None when no schedule is active. Every refusal that does not depend
+    on the price or the capital is raised here; `insure` then prices any purchase."""
     setting = data.get("mortgage_insurance", "none")
     if setting is None or (isinstance(setting, str) and setting.strip().lower() == "none"):
-        return down_payment, purchase_costs, financed_purchase_costs, None
+        return None
 
     if all_cash:
         raise MortgageInsuranceError(
@@ -299,7 +302,7 @@ def resolve(
             f"purchase carries no insurance premium; drop one of the two")
     if financed_purchase_costs:
         raise MortgageInsuranceError(
-            f"{name}: financed_purchase_costs ${financed_purchase_costs:,.0f} beside "
+            f"{name}: financed_purchase_costs {money(financed_purchase_costs)} beside "
             f"mortgage_insurance would double count the premium — the engine computes "
             f"it and rolls it into the loan. Drop financed_purchase_costs, or set "
             f"mortgage_insurance: none and keep computing it by hand")
@@ -313,7 +316,38 @@ def resolve(
             f"{name}.mortgage_insurance must be 'auto' (the anchored CMHC schedule), "
             f"'none' (default), or an explicit {{bands, premium_tax_rate}} schedule — "
             f"got {setting!r}")
+    return schedule
 
+
+def costs_before_premium_tax(option) -> float:
+    """An owned option's cash closing costs less the derived premium tax: the
+    costs a purchase at or above 20% down would still pay (no premium, so no
+    tax on it)."""
+    record = option.mortgage_insurance
+    return option.purchase_costs - (record.premium_tax if record is not None else 0.0)
+
+
+def insure(
+    schedule: PremiumSchedule,
+    name: str,
+    *,
+    initial_value: float,
+    down_payment: Optional[float],
+    cash_available: Optional[float],
+    purchase_costs: float,
+    financed_purchase_costs: float,
+    mortgage_term_years: Optional[int],
+) -> Tuple[Optional[float], float, float, Optional[MortgageInsurance]]:
+    """
+    Derive the insured mortgage for one purchase on a resolved schedule.
+
+    Returns `(down_payment, purchase_costs, financed_purchase_costs, record)`:
+    the premium joins `financed_purchase_costs` so the rest of the engine
+    finances it with no further change, and the tax joins `purchase_costs`
+    (cash at closing) — netted out of `cash_available` first when the buyer
+    stated a pile. `record` is None when the capital is incomplete or
+    degenerate (another validator refuses it by name).
+    """
     # Incomplete or degenerate capital structures are somebody else's refusal:
     # the mortgage-block validator says it better than a premium calculation can.
     if initial_value <= 0 or (down_payment is None and cash_available is None):
@@ -334,10 +368,11 @@ def resolve(
     premium = rate * loan
     premium_tax = schedule.premium_tax_rate * premium
 
-    if cash_available is None:
-        purchase_costs = purchase_costs + premium_tax
-    else:
+    # The tax is cash at closing in both forms, so it joins `purchase_costs`
+    # either way; a stated pile also pays it before the down payment.
+    if cash_available is not None:
         down_payment = cash_available - purchase_costs - premium_tax
+    purchase_costs = purchase_costs + premium_tax
     financed_purchase_costs = premium
 
     record = MortgageInsurance(
@@ -376,6 +411,6 @@ def financing_clause(record: MortgageInsurance) -> str:
     if record.premium_tax_rate:
         where = f" ({record.province})" if record.province else ""
         tax = (f"premium tax {record.premium_tax_rate * 100:g}%{where} = "
-               f"${record.premium_tax:,.0f} cash")
-    return (f"insured: {record.ltv:.2%} LTV → {tier} = ${record.premium:,.0f} financed; "
-            f"{tax} → loan ${record.loan:,.0f} = {record.ltv_after:.2%} LTV")
+               f"{money(record.premium_tax)} cash")
+    return (f"insured: {record.ltv:.2%} LTV → {tier} = {money(record.premium)} financed; "
+            f"{tax} → loan {money(record.loan)} = {record.ltv_after:.2%} LTV")

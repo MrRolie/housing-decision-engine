@@ -391,9 +391,12 @@ résidentielle » closed to new applications on 2026-07-07
 What Québec does since 2026 is refund the duty AFTER the fact as a refundable
 tax credit — up to $5,875 (100% of the first $5,000, 25% of the next $3,500),
 phased out between $750,000 and $1,000,000 of value, for a first home acquired
-after 2025-12-31 — registered as `qc.first_time_buyer_credit_max`, a reference
-the read-back names for a Québec first-time buyer and the engine never applies
-(a tax-return credit is not cash at closing, and eligibility cannot be checked).
+after 2025-12-31 — registered as `qc.first_time_buyer_credit_max`. Since judge
+round 6 (2026-12-08) the engine applies it to a first-time buyer on a Québec
+schedule as cash in the purchase year (the advance from October 2026, or the
+return), never at closing: up to a nominal purchase-year price of $750,000 by the
+two tiers, nothing in the taper above it (no published formula; the read-back
+says it leans against the plan that buys there), nil from $1,000,000.
 `first_time_buyer`
 is the USER's assertion of eligibility: the engine applies the published
 maximum and cannot check age, occupancy or prior ownership.
@@ -499,6 +502,14 @@ taxable share is not modelled (toward renting); state where the savings sit
   on buying. The renter's FHSA share (balance + contributions, derived — never
   stated beside the block) rolls to an RRSP and is haircut at
   `retirement_marginal_rate` at the horizon; the buyer's leaves tax-free.
+  Beside a `wait:` block (judge round 6, 2026-12-08) `years_until_purchase` is
+  0 and `annual_contribution` is each WAIT year's contribution, room-capped the
+  same way: it moves from the wait's sheltered pile into its FHSA and its refund
+  (× marginal rate) joins the pile that year, until the purchase. Nothing is
+  assumed when it is not stated (the read-back says how to state it). Keep
+  renting is counted with the same contributions and refunds to the wait's
+  purchase year (item 3, 2026-12-08), its FHSA haircut at the retirement rate at
+  the horizon, so what the wait keeps is the tax-free withdrawal for the home.
 - **The Home Buyers' Plan** (`hbp_withdrawal`, ≤ $60,000 and ≤
   `renter_capital.rrsp`) joins the down payment before the insurance tier is
   chosen, on either financing path — state `cash_available` OR `down_payment`

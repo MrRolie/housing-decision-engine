@@ -83,7 +83,8 @@ person whose AI client has no shell can reach it from a chat once it is hosted. 
 sign-in, three read-only tools:
 
 - `housing_compare` — a comparison: the scenario as a JSON object (the mapping a scenario YAML
-  parses to), with optional `sweep`, `break_even` and `crash_panel` in the CLI flags' grammar
+  parses to), with optional `sweep`, `break_even` and `crash_panel` in the CLI flags' grammar,
+  and `break_even_done`, the keys earlier calls broke even on
 - `housing_input_contract` — every key a scenario takes, one line each; one block of
   `--print-schema` whole on request
 - `housing_source` — one record of `--print-anchors`, by name
@@ -118,7 +119,7 @@ header with no port and `name:*` one with any port; an Origin entry carries its 
 listed is refused; that is a header check, not a control on who can connect. It speaks plain HTTP; TLS is whatever fronts it.
 
 Limits (defaults, each its own setting): per call 10,000 Monte Carlo paths, 40 years, 3 sweep
-points in all, 3 break-even keys and 1 crash cell; a run stopped at 30 s; 2 runs at once, with
+points in all, 5 break-even keys (beside a sweep, keys × (sweep points + 1) at most 15) and 1 crash cell; a run stopped at 30 s; 2 runs at once, with
 a 30 s wait for a slot; 60 comparisons and 60 lookups a minute across all callers; request
 bodies up to 64 KiB. A config key that opens a local file (`market_scenario.path`,
 `renewal_rates.path`) is refused, so the demographic prior and renewal-rate path files are not

@@ -181,7 +181,8 @@ class TestTheGuard:
         data["condo"] = {"initial_value": 400_000, "monthly_fee": 300,
                          "value_growth_rate": 0.0, "down_payment": 100_000,
                          "mortgage_rate": 0.045, "mortgage_term_years": 25}
-        assert len(loads(data)) == 2 == UNPRICED_LINE_CAP
+        # two owned loans; the cap leaves room for a wait's loan beside them
+        assert len(loads(data)) == 2 < UNPRICED_LINE_CAP
 
     def test_the_bigger_load_leads(self):
         """Spec §4, promotion: these lines' size is in points of income, so the
@@ -289,6 +290,24 @@ class TestBothLegs:
 
     def test_a_zero_rate_still_tests_at_the_floor(self):
         assert qualifying_rate_quoted(0.0) == pytest.approx(FLOOR, abs=1e-15)
+
+    def test_an_effective_contract_tests_at_the_floor_s_effective_equivalent(self):
+        """The floor is a contract rate, quoted semi-annual like every Canadian
+        fixed contract (the lead's ruling, 2026-12-09): on an effective-annual
+        contract the comparison is against (1 + 0.0525/2)^2 - 1, about 5.32%,
+        never 5.25% read as effective. The buffer leg stays on the typed axis
+        (TestTheAxis), so only contracts under about 3.32% effective move."""
+        floor = (1 + FLOOR / 2) ** 2 - 1
+        assert f"{floor:.2%}" == "5.32%"
+        assert qualifying_rate_quoted(0.03, "effective_annual") == pytest.approx(floor, abs=1e-15)
+        [load] = loads(cfg(mortgage_rate=0.03, compounding="effective_annual"))
+        assert load.qualifying_quoted == pytest.approx(floor, abs=1e-15)
+        assert load.qualifying_effective == pytest.approx(floor, abs=1e-15)
+        # above the effective crossover the buffer binds, as typed
+        assert qualifying_rate_quoted(0.034, "effective_annual") == pytest.approx(
+            0.034 + BUFFER, abs=1e-15)
+        # a quoted contract keeps the floor as quoted
+        assert qualifying_rate_quoted(0.03, "semi_annual") == pytest.approx(FLOOR, abs=1e-15)
 
 
 # ---------------------------------------------------------------------------
@@ -452,8 +471,26 @@ class TestWhatItMayNeverSay:
         keeps a variable named for the refusal while dropping it from the
         output fails here (found surviving 38 tests, 2026-09-21).
         """
-        for line in self._every_line() + [lines(insured_cfg())[0]]:
-            assert "so this run cannot say how a lender would rule on you" in line, line
+        # Judge round 7 (J8, 2026-12-08): the verdict moved off each line into
+        # ONE lender-test sentence over every plan; it says either that this
+        # run cannot say how a lender would rule, or, above CMHC's 39% cap,
+        # that a lender MAY not approve — never that one will not.
+        configs = [cfg(mortgage_rate=rate, down_payment=down)
+                   for rate in (0.03, 0.045, 0.05, 0.08) for down in (120_000, 200_000)]
+        configs += [ladder_cfg(mortgage_rate=0.045), ladder_cfg(insured=True), insured_cfg()]
+        said = 0
+        for data in configs:
+            spec = load_config_dict(data)
+            out = unpriced_warnings(spec, compute_deterministic(spec), data, lender=True)
+            if not out:
+                continue
+            said += 1
+            sentence = out[-1]
+            assert sentence.startswith("lender test: "), sentence
+            assert ("so this run cannot say how a lender would rule on you" in sentence
+                    or "a lender may say no to" in sentence), sentence
+            assert "will not" not in sentence and "would not" not in sentence, sentence
+        assert said >= 3
 
     def test_every_line_names_the_authority_whose_test_it_applied(self):
         """Both branches, on the RENDERED line, over a corpus rather than one
@@ -746,7 +783,7 @@ class TestWhichTransactionItPrices:
         the ones a laddered run computed."""
         [load] = loads(ladder_cfg())
         line = lines(ladder_cfg())[0]
-        assert "so this run cannot say how a lender would rule on you" in line, line
+        assert line.endswith("[income.affordability_threshold]."), line   # the verdict: J8
         assert "broader than the gross debt service a lender uses" in line, line
         assert "[income.affordability_threshold]" in line, line
         assert TOWARD_BUYING in line, line

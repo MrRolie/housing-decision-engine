@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from .money import money
+
 
 class AnchorError(Exception):
     """Raised at import time when an anchor violates citation discipline."""
@@ -1793,6 +1795,48 @@ ANCHORS["mortgage_insurance.max_ltv"] = Anchor(
     retrieved_on="2026-09-03",
 )
 
+# Canada's minimum down payment by purchase price (the lead's item A, after
+# judge round 8): the one home of the tiers `closing.minimum_down_payment`
+# applies. (price ceiling of the tier, share of the price in it); a price AT
+# OR ABOVE `MINIMUM_DOWN_FULL_PRICE` needs `MINIMUM_DOWN_FULL_SHARE` of the
+# whole price. The source's table lists $1.5 million in both its second row
+# ("$500,000 to $1.5 million") and its third ("$1.5 million or more"); the
+# third's "or more" is read as deciding it.
+MINIMUM_DOWN_TIERS = ((500_000.0, 0.05), (1_500_000.0, 0.10))
+MINIMUM_DOWN_FULL_PRICE = 1_500_000.0
+MINIMUM_DOWN_FULL_SHARE = 0.20
+
+ANCHORS["down_payment.minimum"] = Anchor(
+    name="down_payment.minimum",
+    value=0.05,
+    as_of="2025-10-15",
+    source=(
+        "Financial Consumer Agency of Canada, « How much you need for a down payment », "
+        "Table 1: The minimum down payment based on the purchase price of your home "
+        "(page dated 2025-10-15)"),
+    url="https://www.canada.ca/en/financial-consumer-agency/services/mortgages/down-payment.html",
+    rationale=(
+        "The least down payment a purchase with a mortgage may have, by its price: "
+        "5% of the first $500,000, 10% of the portion above it, and 20% of a price of "
+        "$1.5 million or more (`MINIMUM_DOWN_TIERS`). The engine refused only a loan "
+        "above 95% of the price, so a purchase no lender can make was priced: a "
+        "buy-now config under the minimum is refused with the minimum and the cash it "
+        "needs, and a wait buying at buy-now's share of a later, higher price puts "
+        "down at least the minimum at that price. `value` is the first tier's share; "
+        "the tiers are the rule. The same page says a lender may ask a self-employed "
+        "buyer or one with a poor credit history for more: this is the floor."),
+    band=(0.05, 0.05),
+    short_cite="FCAC minimum down payment",
+    quoted=(
+        "Purchase price of your home | Minimum amount of down payment; "
+        "$500,000 or less | 5% of the purchase price; "
+        "$500,000 to $1.5 million | 5% of the first $500,000 of the purchase price, "
+        "10% for the portion of the purchase price above $500,000; "
+        "$1.5 million or more | 20% of the purchase price"),
+    unit="of the purchase price, by the tier the price falls in",
+    retrieved_on="2026-12-08",
+)
+
 ANCHORS["mortgage_insurance.amortization_surcharge"] = Anchor(
     name="mortgage_insurance.amortization_surcharge",
     value=0.0020,
@@ -2038,7 +2082,7 @@ TRANSFER_TAX_SCHEDULES = {
 for _family, (_label, _url, _source, _unit, _rows, _cite) in TRANSFER_TAX_SCHEDULES.items():
     for _key, _edge, _rate, _quoted in _rows:
         _ceiling = ("with no ceiling" if _edge is None
-                    else f"up to and including ${_edge:,.2f}")
+                    else f"up to and including {money(_edge, 2)}")
         ANCHORS[f"{_family}.{_key}"] = Anchor(
             name=f"{_family}.{_key}",
             value=_rate,
@@ -2145,9 +2189,10 @@ ANCHORS["land_transfer_tax.qc.first_time_buyer_rebate"] = Anchor(
          "a rebate of the duty"),
     rationale=("first_time_buyer: true against the Québec provincial schedule "
                "applies nothing at closing, and the read-back says so rather than "
-               "implying a rebate of zero was computed — then names the credit "
-               "the province pays later, by anchor, so a buyer who qualifies is "
-               "told it exists without the engine booking cash it cannot verify"),
+               "implying a rebate of zero was computed — the province's measure is "
+               "the credit it pays later (land_transfer_tax.qc.first_time_buyer_"
+               "credit_max), which the engine counts as cash in the purchase year "
+               "since judge round 6 (2026-12-08)"),
     band=(0.0, 0.0),
     short_cite=("source: none (no Québec rebate of the duty at closing — the refund "
                 "is a tax credit, see land_transfer_tax.qc.first_time_buyer_credit_max)"),
@@ -2180,25 +2225,25 @@ ANCHORS["land_transfer_tax.qc.first_time_buyer_credit_max"] = Anchor(
           "duty on a first home acquired after 2025-12-31, paid on the return or "
           "as an advance from October 2026; NOT a rebate at closing"),
     rationale=(
-        "THE ENGINE APPLIES NOTHING FROM THIS ENTRY. It is a reference the "
-        "purchase-costs read-back names for a Québec first-time buyer, for "
-        "three reasons that are each sufficient: the credit arrives on the tax "
-        "return (or as an advance once the duty is paid), not as cash at "
-        "closing, which is what `purchase_costs` books; its shape — 100 % of "
-        "the first 5 000 $ of duty, 25 % of the next 3 500 $ (5 000 $ + 875 $ = "
-        "5 875 $), then « réduit progressivement » from a home value of "
-        "750 000 $ to nil at 1 000 000 $ — is not the engine's min(maximum, duty) "
-        "cap, so applying the maximum would overstate the refund on every duty "
-        "between 5 000 $ and 8 500 $ and on every home above 750 000 $; and the "
-        "eligibility the document states (principal residence; neither buyer "
-        "nor spouse lived in a home they owned in the acquisition year or the "
-        "four before; the listed dwelling types) is the buyer's to assert, as "
-        "for every first-time-buyer figure here. Worked from the source: a "
-        "Montréal duty of 8 349 $ on a 650 000 $ home would draw 5 000 + 0.25 × "
-        "3 349 = 5 837 $. Zero-width band: one published maximum. Montréal's own "
-        "acquisition program, which this credit « remplace », is "
-        "land_transfer_tax.montreal.first_time_buyer_rebate. The document names "
-        "no end date for the measure."
+        "Applied since judge round 6 (2026-12-08) to a first-time buyer "
+        "(first_time_buyer: true, the buyer's assertion of the eligibility the "
+        "document states: principal residence; neither buyer nor spouse lived in "
+        "a home they owned in the acquisition year or the four before; the listed "
+        "dwelling types) whose duty is on a Québec schedule, provincial or "
+        "Montréal: the two tiers exactly, 100 % of the first 5 000 $ of duty plus "
+        "25 % of the next 3 500 $ (5 000 $ + 875 $ = 5 875 $ at most), counted as "
+        "CASH IN THE PURCHASE YEAR — the advance from October 2026, or the "
+        "return — never at closing, so it never joins a down payment. The "
+        "« réduit progressivement » from a home value of 750 000 $ to nil at "
+        "1 000 000 $ has no published formula: above 750 000 $ of NOMINAL "
+        "purchase-year price the engine applies nothing and its read-back says "
+        "that leans against the plan that buys there; at 1 000 000 $ or more the credit is nil. "
+        "Worked from the source: a Montréal duty of 8 349 $ on a 650 000 $ home "
+        "draws 5 000 + 0.25 × 3 349 = 5 837 $. Zero-width band: one published "
+        "maximum. Montréal's own acquisition program, which this credit "
+        "« remplace », is land_transfer_tax.montreal.first_time_buyer_rebate. "
+        "The document names no end date for the measure, so a later purchase "
+        "(a wait) assumes it still exists, and the read-back says so."
     ),
     band=(5_875.0, 5_875.0),
     short_cite="Québec crédit d'impôt accès à la propriété 2026",
@@ -2431,7 +2476,7 @@ for _jur, (_label, _url, _source, _unit, _rows, _cite) in TAX_BRACKET_SCHEDULES.
                 **_edition(_TAX_REFRESH_GROUP[_jur], dated=True),
             )
         _span = ("with no ceiling" if _ceiling is None
-                 else f"up to and including ${_ceiling:,.0f}")
+                 else f"up to and including {money(_ceiling)}")
         ANCHORS[f"{_jur}.bracket_{_k}_rate"] = Anchor(
             name=f"{_jur}.bracket_{_k}_rate",
             value=_rate,
@@ -2491,7 +2536,7 @@ for _k, ((_threshold, _fraction), _quoted) in enumerate(
         url=_T4032_ON_URL,
         rationale=(
             f"Ontario surtax tier {_k}: the fraction of basic Ontario tax above "
-            f"${_threshold:,.0f} added on top of it. The tiers STACK: above "
+            f"{money(_threshold)} added on top of it. The tiers STACK: above "
             f"$7,446 both apply, so the marginal Ontario rate there is the bracket "
             f"rate × (1 + 0.20 + 0.36). Engine use: the surtax multiplier on the "
             f"provincial component of the combined marginal rate. {_TAX_OPT_IN}"

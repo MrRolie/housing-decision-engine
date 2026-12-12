@@ -2,6 +2,7 @@
   "engine_version": "0.4.0",
   "warnings": [
     "rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+    "condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
     "decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)"
   ],
   "assumptions": {
@@ -99,10 +100,7 @@
           "source": "FP Canada 2026 PAG §5 inflation 2.1%; PAG p.6: CPI averaged 2.5% over the 10 years to Dec 2025",
           "url": "https://www.fpcanada.ca/docs/professionalsitelibraries/standards/projection-assumption-guidelines.pdf",
           "rationale": "The nominal-mode planning figure the engine SUGGESTS (never applies): the coherence warning for nominal mode with inflation_rate=0 and the --print-schema note both format this value. Band top 2.5% = the realised 10-year CPI average the PAG quotes.",
-          "band": [
-            0.021,
-            0.025
-          ],
+          "band": [0.021, 0.025],
           "short_cite": "FP Canada 2026 PAG",
           "quoted": "",
           "unit": "",
@@ -129,10 +127,7 @@
           "source": "WOWA.ca, 'Cost of Selling a House in Canada 2026'; PropertyMesh 2026 Ontario example (5% total commission)",
           "url": "https://wowa.ca/calculators/cost-selling-house",
           "rationale": "WOWA 2026: combined commission 3.5–5% in Ontario, BC graduated (3–4% on the first $100k, 1–2% above), seller legal fees $1,000–$1,600; WOWA's own Ontario worked example totals 5.9% including 13% HST on the commission. 5% is the commission-plus-notary figure before sales tax; the band (3–8%) brackets a discount brokerage at the low end and a taxed full-commission sale at the high end. One anchor serves both condo and house so the citation cannot drift between options.",
-          "band": [
-            0.03,
-            0.08
-          ],
+          "band": [0.03, 0.08],
           "short_cite": "WOWA 2026",
           "quoted": "",
           "unit": "",
@@ -159,10 +154,7 @@
           "source": "WOWA.ca, 'Cost of Selling a House in Canada 2026'; PropertyMesh 2026 Ontario example (5% total commission)",
           "url": "https://wowa.ca/calculators/cost-selling-house",
           "rationale": "WOWA 2026: combined commission 3.5–5% in Ontario, BC graduated (3–4% on the first $100k, 1–2% above), seller legal fees $1,000–$1,600; WOWA's own Ontario worked example totals 5.9% including 13% HST on the commission. 5% is the commission-plus-notary figure before sales tax; the band (3–8%) brackets a discount brokerage at the low end and a taxed full-commission sale at the high end. One anchor serves both condo and house so the citation cannot drift between options.",
-          "band": [
-            0.03,
-            0.08
-          ],
+          "band": [0.03, 0.08],
           "short_cite": "WOWA 2026",
           "quoted": "",
           "unit": "",
@@ -416,13 +408,7 @@
       "census_year": "2021",
       "constants_as_of": "2026-07-21",
       "start_calendar_year": 2026,
-      "horizon_years": [
-        2030,
-        2035,
-        2040,
-        2045,
-        2050
-      ],
+      "horizon_years": [2030, 2035, 2040, 2045, 2050],
       "source_keys": [
         "census_tenure_age_98100231.csv",
         "compo-ra-base.xlsx",
@@ -535,6 +521,7 @@
     },
     "read_back": [
       "[warning] rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
       "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)",
       "assistant-typed: discount_rate=7.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=5.2%, condo.value_growth_rate=4.1%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=4.1%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=4.7%, rent.investment_return_rate=7.2%, simulation.num_sims=5,000, simulation.random_seed=42, simulation.investment_return_vol=10.0%",
       "anchor-sourced: condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.price_shock.severity_vol=10.0% [price_shock.severity_vol]",
@@ -553,6 +540,7 @@
     ],
     "read_back_short": [
       "[warning] rent: invested capital $145,000 earns 5.0% real (7.2% as quoted) untaxed — no tax: block, so tax on the taxable share is not modelled (toward renting); state where the savings sit (tax.renter_capital)",
+      "[warning] condo: not modelled — other_recurring_costs (insurance and upkeep inside the unit: no published figure prices them) — owner costs are understated, which biases the verdict toward buying",
       "[warning] decisiveness rests on uncertainty inputs the user did not state: simulation.investment_return_vol=10.0% (assistant), condo.price_shock.annual_hazard=3.0% (assistant), condo.price_shock.severity_mean=20.0% (assistant), condo.events=1 entry (cost_vol 20.0%) (assistant), house.price_shock.annual_hazard=3.0% (assistant), house.price_shock.severity_mean=20.0% (assistant), house.events=1 entry (cost_vol 15.0%) (assistant), market_scenario.path='tests/fixtures/scenario_prior_golden.json' (assistant) — the best-guess line, which itself carries the expected loss from condo.price_shock and house.price_shock, says rent by $4,740 (0.9% of its PV — not decisive under the 5% band)",
       "assistant-typed: discount_rate=7.2%, market_scenario.path='tests/fixtures/scenario_prior_golden.json', condo.fee_escalation_rate=5.2%, condo.value_growth_rate=4.1%, condo.purchase_costs=$7,200, condo.other_recurring_costs=1 entry, condo.price_shock.annual_hazard=3.0%, condo.price_shock.severity_mean=20.0%, condo.events=1 entry, house.value_growth_rate=4.1%, house.annual_maintenance_rate=1.2%, house.purchase_costs=$8,200, house.other_recurring_costs=2 entries, house.price_shock.annual_hazard=3.0%, house.price_shock.severity_mean=20.0%, house.events=1 entry, rent.rent_escalation_rate=4.7%, rent.investment_return_rate=7.2%, simulation.num_sims=5,000, simulation.random_seed=42, simulation.investment_return_vol=10.0%",
       "anchor-sourced: condo.price_shock.severity_vol=10.0% [price_shock.severity_vol], house.price_shock.severity_vol=10.0% [price_shock.severity_vol]",
@@ -634,13 +622,7 @@
       "census_year": "2021",
       "constants_as_of": "2026-07-21",
       "start_calendar_year": 2026,
-      "horizon_years": [
-        2030,
-        2035,
-        2040,
-        2045,
-        2050
-      ],
+      "horizon_years": [2030, 2035, 2040, 2045, 2050],
       "source_keys": [
         "census_tenure_age_98100231.csv",
         "compo-ra-base.xlsx",
@@ -707,13 +689,7 @@
       "census_year": "2021",
       "constants_as_of": "2026-07-21",
       "start_calendar_year": 2026,
-      "horizon_years": [
-        2030,
-        2035,
-        2040,
-        2045,
-        2050
-      ],
+      "horizon_years": [2030, 2035, 2040, 2045, 2050],
       "source_keys": [
         "census_tenure_age_98100231.csv",
         "compo-ra-base.xlsx",
@@ -743,5 +719,253 @@
         }
       }
     }
-  }
+  },
+  "ranking": {
+    "settled_year": null,
+    "columns": [
+      "If you...",
+      "Over 25 years, compared with the cheapest path"
+    ],
+    "rows": [
+      {
+        "option": "rent",
+        "label": "Renting",
+        "gap": 0,
+        "gap_frac": 0.0,
+        "within_band": true,
+        "cells": [
+          "Renting",
+          "the cheapest"
+        ]
+      },
+      {
+        "option": "house",
+        "label": "Buying the house now",
+        "gap": 4740,
+        "gap_frac": 0.0088,
+        "within_band": true,
+        "cells": [
+          "Buying the house now",
+          "$4,740 more: basically a tie"
+        ]
+      },
+      {
+        "option": "condo",
+        "label": "Buying the condo now",
+        "gap": 11866,
+        "gap_frac": 0.0221,
+        "within_band": true,
+        "cells": [
+          "Buying the condo now",
+          "$11,866 more: basically a tie"
+        ]
+      }
+    ],
+    "lead": null,
+    "how_to_read": "How to read it: the second column is the bottom line. A smaller number is better, and \"the cheapest\" means that path wins.",
+    "numbers": [
+      {
+        "label": "Condo price",
+        "figure": "$480,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.initial_value"
+        ]
+      },
+      {
+        "label": "House price",
+        "figure": "$550,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.initial_value"
+        ]
+      },
+      {
+        "label": "How long you'd stay",
+        "figure": "25 years",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "years"
+        ]
+      },
+      {
+        "label": "Rent",
+        "figure": "$2,400 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.monthly_rent"
+        ]
+      },
+      {
+        "label": "Condo fee",
+        "figure": "$800 a month",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.monthly_fee"
+        ]
+      },
+      {
+        "label": "The condo's all cash",
+        "figure": "yes",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "condo.all_cash"
+        ]
+      },
+      {
+        "label": "The house's all cash",
+        "figure": "yes",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "house.all_cash"
+        ]
+      },
+      {
+        "label": "The renter's invested savings",
+        "figure": "$145,000",
+        "source": "you",
+        "if_different": null,
+        "keys": [
+          "rent.invested_down_payment"
+        ]
+      },
+      {
+        "label": "First home",
+        "figure": "no",
+        "source": "my guess: you didn't say",
+        "if_different": "yes: same answer",
+        "keys": [
+          "condo.first_time_buyer"
+        ]
+      },
+      {
+        "label": "Condo prices",
+        "figure": "rise 4.10% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.value_growth_rate"
+        ]
+      },
+      {
+        "label": "House prices",
+        "figure": "rise 4.10% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.value_growth_rate"
+        ]
+      },
+      {
+        "label": "Rent increases",
+        "figure": "4.70% a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "rent.rent_escalation_rate"
+        ]
+      },
+      {
+        "label": "Condo property tax",
+        "figure": "$3,600 a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House property tax",
+        "figure": "$4,700 a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.property_tax.annual_amount"
+        ]
+      },
+      {
+        "label": "House home insurance",
+        "figure": "$1,200 a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.other_recurring_costs.home_insurance.annual_amount"
+        ]
+      },
+      {
+        "label": "Condo extra closing costs",
+        "figure": "$7,200",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.purchase_costs"
+        ]
+      },
+      {
+        "label": "House extra closing costs",
+        "figure": "$8,200",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.purchase_costs"
+        ]
+      },
+      {
+        "label": "The discount rate",
+        "figure": "7.20%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "discount_rate"
+        ]
+      },
+      {
+        "label": "The condo's fee growth",
+        "figure": "5.20%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "condo.fee_escalation_rate"
+        ]
+      },
+      {
+        "label": "The house's maintenance",
+        "figure": "1.20% of the price a year",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "house.annual_maintenance_rate"
+        ]
+      },
+      {
+        "label": "The renter's investment return",
+        "figure": "7.20%",
+        "source": "my guess",
+        "if_different": null,
+        "keys": [
+          "rent.investment_return_rate"
+        ]
+      }
+    ],
+    "method_line": "For each path I added up what it would cost you over the 25 years: rent, the down payment, condo fees, upkeep, property tax, home insurance and closing costs. Then each path gets credit for what you'd own at the end: the home sold, minus selling costs, or, if you rented, your savings and what they earned. Everything is in today's dollars, so money from different years compares fairly.",
+    "next_call": []
+  },
+  "warning_notes": [
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    },
+    {
+      "covered_by": "none"
+    }
+  ]
 }

@@ -642,21 +642,21 @@ class TestUnknownKeyRejection:
     def test_unknown_top_level_key_suggests_years(self):
         cfg = {"yeers": 10, "discount_rate": 0.04,
                "house": {"initial_value": 400_000, "all_cash": True}}
-        with pytest.raises(ConfigValidationError, match="unknown key 'yeers' — did you mean 'years'\?"):
+        with pytest.raises(ConfigValidationError, match=r"unknown key 'yeers' — did you mean 'years'\?"):
             load_config_dict(cfg)
 
     def test_legacy_monte_carlo_section_hints_simulation(self):
         """There is no top-level monte_carlo section — hint at 'simulation'."""
         cfg = {"years": 10, "discount_rate": 0.04, "monte_carlo": {"num_sims": 100},
                "house": {"initial_value": 400_000, "all_cash": True}}
-        with pytest.raises(ConfigValidationError, match="did you mean 'simulation'\?"):
+        with pytest.raises(ConfigValidationError, match=r"did you mean 'simulation'\?"):
             load_config_dict(cfg)
 
     def test_unknown_simulation_key(self):
         cfg = {"years": 10, "discount_rate": 0.04,
                "house": {"initial_value": 400_000, "all_cash": True},
                "simulation": {"randomseed": 7}}
-        with pytest.raises(ConfigValidationError, match="did you mean 'random_seed'\?"):
+        with pytest.raises(ConfigValidationError, match=r"did you mean 'random_seed'\?"):
             load_config_dict(cfg)
 
     def test_unknown_price_shock_key(self):
@@ -750,6 +750,9 @@ class TestCoherenceWarnings:
                       # 2026-09-02: owner costs must be stated for a quiet run
                       "purchase_costs": 8_000,
                       "other_recurring_costs": [{"name": "tax", "annual_amount": 3_000,
+                                                 "escalation_rate": 0.0},
+                                                # judge12 J8: an unpriced insurance is said
+                                                {"name": "insurance", "annual_amount": 1_200,
                                                  "escalation_rate": 0.0}]},
             # like-for-like: the all-cash buyer puts $400k down, so the clean
             # fixture gives the renter the same capital (B.5 made the warning

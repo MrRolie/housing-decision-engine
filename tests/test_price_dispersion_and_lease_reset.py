@@ -543,4 +543,6 @@ def test_no_shipped_example_wires_either_channel(config):
     assert spec.simulation.value_growth_vol == 0.0
     if spec.rent is not None:
         assert spec.rent.reset_hazard == 0.0
-        assert spec.rent.reset_to_monthly_rent is None
+        # A move-out year (2026-12-08) reads the apartment's rent from the same
+        # key at a stated year; the lease reset stays off (hazard 0, above).
+        assert spec.rent.reset_to_monthly_rent is None or spec.rent.move_out_year is not None

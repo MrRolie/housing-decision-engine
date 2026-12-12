@@ -23,9 +23,9 @@ real figures. A config that states real figures says `rates: real`; the examples
 --print-schema` is the living contract — `required` flags, `required_if` for the
 capital-structure rule, and a note per key.
 
-Six walkthrough scenarios follow, in reading order, plus `advanced_config.yaml` — the
+Seven walkthrough scenarios follow, in reading order (the seventh in two files), plus `advanced_config.yaml` — the
 every-knob, nominal-mode reference. Each is a complete run: `uv run hde examples/<file>.yaml`.
-Add `--story DIR` to any of them to get the story plots plus a STORY.md one-pager in `DIR`.
+Add `--story DIR` to any of the first six to get the story plots plus a STORY.md one-pager in `DIR`.
 Acts render by what the config supports: acts 1 and 2 always; act 4 ("Your home's possible
 futures") with an owned option; act 3 ("The uncertainty") only when at least one uncertainty
 input is on (a single-path run skips it); act 5 ("Why") only with a `market_scenario:` prior;
@@ -156,6 +156,63 @@ things the run still warns on are the next step: the 0% real growth default
 (`--sweep condo.value_growth_rate=0.021:0.041:3` in quoted terms, or the `MTL_ISLAND_RA06`
 prior copied from the showcase) and the 3.1% quoted (1% real) rent escalation for a
 continuing Québec lease, which runs nearer CPI (`--sweep rent.rent_escalation_rate=0.021,0.031`).
+
+## 7. `wait_then_buy_tight.yaml` and `wait_then_buy_comfortable.yaml` — buy now, or rent a few years and buy later
+
+**Question:** buy now while the payments would be tight, or rent a few more years while saving
+and buy the same house later?
+
+The `wait:` block adds a fourth option, `wait`, priced on the same paths as buying now and
+renting: keep renting `wait.years` years, put aside each year what owning now would cost above
+renting (`monthly_saving: cost_gap`, the default), and buy the same house at its then-price
+once the pile covers buying now's down-payment share plus the closing costs. Both files hold
+illustrative figures for invented households, never real people's numbers.
+
+```bash
+uv run hde examples/wait_then_buy_tight.yaml
+uv run hde examples/wait_then_buy_comfortable.yaml
+```
+
+- **The stretched household** (`wait_then_buy_tight.yaml`): a $650k house in Québec with $70k
+  of cash, so the mortgage is insured and the housing cost runs well over the 32% line. Its
+  `income.monthly_take_home` prices the money left each month for every option, which the
+  `series` block of `--json` carries for charting; `series.stretch.binds` is true. Buying now
+  and buying in year 3 come out within the 5% tie band of each other and both beat renting,
+  so `verdict.rent_gap_pv` carries the smaller of the two gaps.
+- **The well-funded household** (`wait_then_buy_comfortable.yaml`): an $800k house in Ontario
+  with $250k of cash and no income given, so there is no ratio and no money-left series. The
+  verdict is buying now, ahead of waiting by more than the tie band, and `series.tied_up`
+  states the cash buying ties up today and what it would have grown to invested.
+
+`--story` and `--plots` are refused beside `wait:`; `--crash-panel` and `--decompose` print their
+block's refusal (`beside_wait`) in place of the block.
+
+## 8. `living_with_family.yaml` — living with family, then moving out
+
+**Question:** a 26-year-old living with their parents in Laval pays them $300 a month, has
+$35,000 in an FHSA and a TFSA and saves $1,500 a month: buy a $450k condo now, stay home two
+more years and buy it then, or move out into a $1,600 one-bedroom?
+
+`rent.monthly_rent` is what the household pays at home (0 when it pays nothing; a contribution
+counts as rent). `rent.move_out_year: 2` is the last year at home: from year 3 the rent option
+pays `rent.reset_to_monthly_rent`, today's asking rent for the apartment carried forward on the
+market track, in the present value, the affordability ratios and the money left alike. The
+three plans then read as the household means them: rent is home two years and then the
+apartment, the wait is home two years and then the condo, buying now leaves home today. The
+figures are illustrative, an invented household, never a real person's numbers.
+
+```bash
+uv run hde examples/living_with_family.yaml
+```
+
+At home the saving is the household's own figure (`wait.monthly_saving`): the default
+`cost_gap` would save nearly the whole cost of owning, which no one at home saves, so the
+engine refuses it for a household at home (a rent of $0 or a move-out year) and asks for the
+monthly figure. The read-back states the rent's step: $300 a month to year 2, then the
+apartment from year 3 at the rate it is carried forward at. `series.stretch.renting` is year 1
+at home; its `after_move_out` gives the year after the move, with the money left and housing
+share at the apartment's rent. `--story` and `--plots` are refused for a household at home:
+their acts draw one rent for the whole stay.
 
 ## Parameter sources
 

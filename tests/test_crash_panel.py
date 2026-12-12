@@ -12,6 +12,7 @@ import math
 import re
 import tokenize
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 import pytest
@@ -249,7 +250,9 @@ def test_row3_the_permanent_break_even_is_the_selling_cost_oracle():
     """Row 3. A permanent drop raises the condo's total by d × value_N × (1 − s)
     discounted, so the crossing is gap / pv_single(value_N × (1 − s), r, years).
     Solved to adjacent floats: the default bisection stops at a width of 1e-9,
-    which is 5.9e-9 relative at this crossing."""
+    which is 5.9e-9 relative at this crossing. The gap is $4,860.50 more than
+    before Québec's first-time-buyer credit (that $4,860.50) was counted, so
+    the condo is decisive at no drop and the band opens at 0.18%."""
     spec = _spec(_raw(FTB))
     base = compute_deterministic(spec)
     gap = base.rent.total_pv - base.condo.total_pv
@@ -257,7 +260,7 @@ def test_row3_the_permanent_break_even_is_the_selling_cost_oracle():
     value_n = spec.condo.initial_value * (1 + growth) ** spec.simulation.years
     unit = pv_single(value_n * (1 - spec.condo.selling_cost_rate),
                      spec.simulation.discount_rate, spec.simulation.years)
-    assert (round(gap, 2), round(unit, 2)) == (6525.78, 318100.15)
+    assert (round(gap, 2), round(unit, 2)) == (10428.86, 318100.15)
 
     def totals_at(d):
         det = _central(spec, d, 1, PERMANENT)
@@ -267,10 +270,10 @@ def test_row3_the_permanent_break_even_is_the_selling_cost_oracle():
                           to_adjacent_floats=True)
     (crossing,) = out["break_evens"]
     assert crossing["value"] == pytest.approx(gap / unit, rel=1e-9)
-    assert round(crossing["value"], 6) == 0.020515
+    assert round(crossing["value"], 6) == 0.032785
     assert (crossing["cheaper_below"], crossing["cheaper_above"]) == ("condo", "rent")
-    assert crossing["tie_band"][0] is None
-    assert round(crossing["tie_band"][1], 4) == 0.0531
+    assert round(crossing["tie_band"][0], 4) == 0.0018
+    assert round(crossing["tie_band"][1], 4) == 0.0653
 
 
 def test_row4_a_condo_permanent_row_is_the_same_in_every_drop_year():
@@ -280,7 +283,7 @@ def test_row4_a_condo_permanent_row_is_the_same_in_every_drop_year():
     base = compute_deterministic(spec).condo.total_pv
     totals = {c: _central(spec, 0.20, c, PERMANENT).condo.total_pv for c in (1, 9, 10)}
     assert totals[1] == totals[9] == totals[10]
-    assert round(totals[1]) == 264122
+    assert round(totals[1]) == 260219
     assert totals[1] != base
 
 
@@ -288,22 +291,23 @@ def test_row5_a_completed_recovery_leaves_the_condo_total_bit_for_bit():
     """Row 5. full:7 from year 1 on FTB-25L brings m(25) back to exactly 1."""
     spec = _spec(_ftb_laddered(25))
     base = compute_deterministic(spec).condo.total_pv
-    assert round(base, 2) == 377856.33
+    assert round(base, 2) == 373953.25
     for d in (0.10, 0.20, 0.40):
         assert _central(spec, d, 1, FULL_7).condo.total_pv == base
 
 
 def test_row5_a_half_recovery_steps_in_logs_on_the_central_line():
     """Row 5. share:0.5:5 from year 1 at 10%: m(10) = 0.9487 and FTB's condo
-    $216,825 (the level step's m = 0.95 gives another total)."""
+    $212,922 (the level step's m = 0.95 gives another total; $217,783 before
+    Québec's first-time-buyer credit was counted)."""
     spec = _spec(_raw(FTB))
-    assert round(_central(spec, 0.10, 1, Recovery("share", 0.5, 5)).condo.total_pv) == 216825
+    assert round(_central(spec, 0.10, 1, Recovery("share", 0.5, 5)).condo.total_pv) == 212922
 
 
 def test_row5_a_recovery_still_under_way_at_the_sale_is_priced_in_part():
-    """FTB-25L, 20% from year 24, full:5: condo cheaper by $32,272 (spec §1.2)."""
+    """FTB-25L, 20% from year 24, full:5: condo cheaper by $36,175 (spec §1.2, $32,272 before the premium tax was charged, $31,315 before Québec's first-time-buyer credit was counted)."""
     det = _central(_spec(_ftb_laddered(25)), 0.20, 24, FULL_5)
-    assert round(det.rent.total_pv - det.condo.total_pv) == 32272
+    assert round(det.rent.total_pv - det.condo.total_pv) == 36175
 
 
 def test_row6_a_drop_moves_the_house_maintenance():
@@ -362,10 +366,13 @@ def test_a_drop_path_of_the_wrong_length_is_refused():
 
 # --- the Monte Carlo (§4; rows 7 and 8) -------------------------------------------
 
-def _household(base_years: int, value_vol: float, rent_vol: float, seed: int = 42):
+def _household(base_years: int, value_vol: float, rent_vol: float, seed: int = 42,
+               monthly_rent: Optional[float] = None):
     """The worked households (spec, top): P1 is FTB-10L at 0.04 / 0.23, P2b
-    FTB-25L at 0.068 / 0.23, 5,000 paths."""
+    FTB-25L at 0.068 / 0.23, 5,000 paths; `monthly_rent` overrides FTB's."""
     raw = _ftb_laddered(base_years)
+    if monthly_rent is not None:
+        raw["rent"]["monthly_rent"] = monthly_rent
     raw["economic"]["inflation_vol"] = 0.01
     raw["simulation"].update(investment_return_vol=0.10, other_cost_vol=0.01,
                              value_growth_vol=value_vol, rent_escalation_vol=rent_vol,
@@ -420,19 +427,22 @@ def test_row7_the_house_takes_no_draw_either():
 
 def test_row8_a_path_of_ones_is_the_plain_run():
     """Row 8. Built directly, since X1 refuses a 0 drop on the grid: the
-    conditional run on a path of ones is the plain run bit for bit, P1 0.5450."""
+    conditional run on a path of ones is the plain run bit for bit, P1 0.5810
+    (0.5378 before Québec's first-time-buyer credit was counted)."""
     spec = _household(10, 0.04, 0.23)
     plain_mc, plain = _verdict(spec, None)
     ones_mc, ones = _verdict(spec, (1.0,) * 10)
     assert ones_mc.condo.pvs.tobytes() == plain_mc.condo.pvs.tobytes()
     assert ones.prob_best == plain.prob_best
-    assert (ones.best, ones.state, round(ones.prob_best, 4)) == ("condo", "tie", 0.5450)
+    assert (ones.best, ones.state, round(ones.prob_best, 4)) == ("condo", "tie", 0.5810)
 
 
 def test_a_conditional_run_moves_the_verdict_by_the_stated_drop():
-    """P1, 10% permanent from year 1, seed 42: rent option at 0.7192 (§1.4)."""
+    """P1, 10% permanent from year 1, seed 42: rent option at 0.6896 (0.7192 in §1.4,
+    before the premium tax was charged at year 0; 0.7264 before Québec's
+    first-time-buyer credit was counted)."""
     _, verdict = _verdict(_household(10, 0.04, 0.23), drop_path(10, 0.10, 1, PERMANENT))
-    assert (verdict.best, verdict.state, round(verdict.prob_best, 4)) == ("rent", "option", 0.7192)
+    assert (verdict.best, verdict.state, round(verdict.prob_best, 4)) == ("rent", "option", 0.6896)
 
 
 def test_a_run_with_no_value_dispersion_takes_the_drop_too():
@@ -487,18 +497,18 @@ def test_row11_the_underwater_balance_reads_the_jumped_ladder():
 
 
 def test_row12_the_jump_lands_on_the_first_renewal_only():
-    """Row 12. FTB-25L (four priced renewals), jump=0.0237: condo $403,362.00
-    and years above 32% 1–10 at no drop; with a 20% permanent drop, rent by a
-    `margin_pv` of $689 (the printed `rent − condo` gap reads −688), `tie`.
-    The jump on every renewal gives $432,244.22, years 1–11, and rent by a
-    `margin_pv` of $29,571, `option`."""
+    """Row 12. FTB-25L (four priced renewals), jump=0.0237: condo $399,458.92
+    and years above 32% 1–10 at no drop; with a 20% permanent drop, condo by a
+    `margin_pv` of $3,215, `tie` (spec §6 quotes $403,362.00 and rent by $689,
+    before the premium tax was charged at year 0; $404,319.42 and rent by
+    $1,646 before Québec's first-time-buyer credit was counted)."""
     panel = _panel(_spec(_ftb_laddered(25)),
                    "drop=0.20;year=1;recovery=permanent;jump=0.0237", monte_carlo=False)
     none, (row,) = panel["no_drop"], panel["rows"]
-    assert round(none["central"]["totals"]["condo"], 2) == 403362.00
+    assert round(none["central"]["totals"]["condo"], 2) == 399458.92
     assert none["affordability"]["condo"]["years_exceeding"] == list(range(1, 11))
     central = row["central"]
-    assert (central["best"], round(central["margin_pv"]), central["state"]) == ("rent", 689, "tie")
+    assert (central["best"], round(central["margin_pv"]), central["state"]) == ("condo", 3215, "tie")
 
 
 def test_a_jump_of_zero_leaves_the_ladder_as_loaded():
@@ -517,15 +527,16 @@ def _p2b():
 def test_row14_level_is_the_central_move_and_sd_the_row_own_spread():
     """Row 14. P2b at seed 42, 20% permanent from year 1: `level_pv` −40,835
     (the printed `level` column, the difference of printed gaps, reads
-    −40,836), `sd` 77,718 (the plain run's is 88,671), futures `condo` 0.6080
-    `tie`, central `condo` `option`."""
+    −40,836), `sd` 77,718 (the plain run's is 88,671), futures `condo` 0.6292
+    `tie` (0.6042 before Québec's first-time-buyer credit was counted),
+    central `condo` `option`."""
     panel = _panel(_p2b(), "drop=0.20;year=1;recovery=permanent")
     (row,) = panel["rows"]
     assert round(row["level_pv"]) == -40835
     assert round(row["futures"]["gap_sd"]) == 77718
     assert round(panel["no_drop"]["futures"]["gap_sd"]) == 88671
     futures = row["futures"]
-    assert (futures["best"], round(futures["prob_best"], 4), futures["state"]) == ("condo", 0.6080, "tie")
+    assert (futures["best"], round(futures["prob_best"], 4), futures["state"]) == ("condo", 0.6292, "tie")
     assert (row["central"]["best"], row["central"]["state"]) == ("condo", "option")
 
 
@@ -534,13 +545,15 @@ def _p2():
 
 
 def test_row15_a_disagreement_row_carries_both_options():
-    """Row 15. P2 at seed 42, 32% permanent from year 1: the verdict is
-    `condo` `disagreement` at 0.4968 and the majority is rent at 0.5032."""
-    (row,) = _panel(_p2(), "drop=0.32;year=1;recovery=permanent")["rows"]
+    """Row 15. P2 at seed 42, 34% permanent from year 1: the verdict is
+    `condo` `disagreement` at 0.4950 and the majority is rent at 0.5050 (32% before
+    the premium tax was charged at year 0 moved the row to 31.5%, and Québec's
+    first-time-buyer credit, counted since, to 34%: 31.5% is now a `tie`)."""
+    (row,) = _panel(_p2(), "drop=0.34;year=1;recovery=permanent")["rows"]
     futures = row["futures"]
     assert (futures["best"], round(futures["prob_best"], 4), futures["state"]) == (
-        "condo", 0.4968, "disagreement")
-    assert (futures["mc_best"], round(futures["mc_prob_best"], 4)) == ("rent", 0.5032)
+        "condo", 0.4950, "disagreement")
+    assert (futures["mc_best"], round(futures["mc_prob_best"], 4)) == ("rent", 0.5050)
 
 
 def test_the_no_drop_row_is_the_plain_run():
@@ -552,7 +565,7 @@ def test_the_no_drop_row_is_the_plain_run():
     assert none["futures"]["prob_best"] == plain.prob_best
     assert (none["drop"], none["sale_multiple"], none["level_pv"]) == (None, 1.0, 0.0)
     (row,) = panel["rows"]
-    assert (row["futures"]["best"], round(row["futures"]["prob_best"], 4)) == ("rent", 0.7192)
+    assert (row["futures"]["best"], round(row["futures"]["prob_best"], 4)) == ("rent", 0.6896)
 
 
 def test_futures_are_absent_without_a_monte_carlo_and_on_a_single_path_run():
@@ -572,7 +585,7 @@ def test_the_rows_group_by_year_then_recovery_with_one_break_even_each():
         (1, None), (1, 7), (9, None), (9, 7)]
     first = panel["break_evens"][0]
     assert set(first["break_evens"][0]) == {"value", "cheaper_below", "cheaper_above", "tie_band"}
-    assert round(first["break_evens"][0]["value"], 6) == 0.020515
+    assert round(first["break_evens"][0]["value"], 6) == 0.032785
 
 
 def test_row3_the_runner_solves_the_break_even_to_adjacent_floats():
@@ -820,28 +833,30 @@ def _check_arithmetic(cols, rows):
 
 
 def test_row10_every_line_of_the_block_is_a_fixed_template():
-    """Row 10 on P1 at seed 42 (FTB's central line): the band-from-no-drop
-    template for a permanent drop, the no-crossing one for full:7 from year 1,
-    and every gap and level recomputed from the printed figures."""
-    spec = _household(10, 0.04, 0.23)
+    """Row 10 on P1 at seed 42, its rent $1,840 (FTB's $1,850 leaves the
+    condo decisive at no drop since Québec's first-time-buyer credit is
+    counted): the band-from-no-drop template for a permanent drop, the
+    no-crossing one for full:7 from year 1, and every gap and level recomputed
+    from the printed figures."""
+    spec = _household(10, 0.04, 0.23, monthly_rent=1_840)
     panel = _panel(spec, "drop=0.10,0.20;year=1;recovery=permanent,full:7")
     lines, cols, rows = _parse_block(format_crash_panel(panel, paths=5000))
     _check_arithmetic(cols, rows)
     assert lines[1] == "  central line" + lines[1][len("  central line"):]
     assert lines[1].endswith("futures (5,000)")
-    assert ("  break-even: too close to call from no drop to 5.31%; rent is cheaper above 5.31% "
-            "(crossing 2.05%) [solved, central case]") in lines
+    assert ("  break-even: too close to call from no drop to 6.18%; rent is cheaper above 6.18% "
+            "(crossing 2.94%) [solved, central case]") in lines
     assert ("  break-even: no crossing from no drop to a 99% drop: too close to call throughout "
             "[solved, central case]") in lines
     none = rows[0]
     assert (none["drop"], none["sale value"], none["condo"], none["rent"], none["rent − condo"]) == (
-        "none", "×1", "200,502", "207,027", "+6,525")
+        "none", "×1", "196,599", "205,950", "+9,351")
     ten = rows[1]
     assert (ten["drop"], ten["sale value"], ten["level"], ten["best"]) == ("10%", "×0.900", "−31,810", "rent")
-    assert lines[3].split() == ["none", "×1", "200,502", "207,027", "+6,525", "0", "condo", "tie",
-                                "condo", "0.5450", "tie", "48,104", "none", "condo", "max", "36.2%",
+    assert lines[3].split() == ["none", "×1", "196,599", "205,950", "+9,351", "0", "condo", "tie",
+                                "condo", "0.5712", "tie", "48,093", "none", "condo", "max", "36.2%",
                                 "breaches", "years", "[1,", "2,", "3,", "4,", "5];", "rent", "max",
-                                "23.4%", "breaches", "none"]
+                                "23.2%", "breaches", "none"]
     twenty = next(l for l in lines if l.startswith("  20%"))
     assert "condo 1–2" in twenty
 
@@ -866,21 +881,23 @@ def test_row10_a_recovery_under_way_at_the_sale_moves_the_futures_by_its_sale_mu
     _check_arithmetic(cols, rows)
     printed = [l.split()[:12] for l in lines if re.match(r"  \d+% ", l)]
     assert printed == [
-        ["10%", "×0.914", "227,970", "207,027", "−20,943", "−27,468", "rent", "option",
-         "rent", "0.6838", "option", "45,016"],
-        ["20%", "×0.826", "255,879", "207,027", "−48,852", "−55,377", "rent", "option",
-         "rent", "0.8812", "option", "41,958"],
-        ["40%", "×0.645", "313,293", "207,027", "−106,266", "−112,791", "rent", "option",
-         "rent", "0.9984", "option", "36,003"],
+        ["10%", "×0.914", "224,067", "207,027", "−17,040", "−27,468", "rent", "option",
+         "rent", "0.6548", "option", "45,016"],
+        ["20%", "×0.826", "251,976", "207,027", "−44,949", "−55,377", "rent", "option",
+         "rent", "0.8590", "option", "41,958"],
+        ["40%", "×0.645", "309,390", "207,027", "−102,363", "−112,791", "rent", "option",
+         "rent", "0.9980", "option", "36,003"],
     ]
 
 
 def test_row15_the_disagreement_cell_names_both_options():
-    """Row 15, rendered: `condo 0.4968 disagreement · rent 0.5032 of the futures`."""
-    panel = _panel(_p2(), "drop=0.32;year=1;recovery=permanent")
-    lines, _, _ = _parse_block(format_crash_panel(panel, paths=5000))
-    row = next(l for l in lines if l.startswith("  32%"))
-    assert "condo 0.4968 disagreement · rent 0.5032 of the futures" in row
+    """Row 15, rendered: `condo 0.4950 disagreement · rent 0.5050 of the futures`."""
+    panel = _panel(_p2(), "drop=0.34;year=1;recovery=permanent")
+    # A drop with a decimal widens the drop column, which the integer-drop
+    # template parser does not read; the row's cell is what this pins.
+    lines = format_crash_panel(panel, paths=5000).splitlines()
+    row = next(l for l in lines if l.startswith("  34%"))
+    assert "condo 0.4950 disagreement · rent 0.5050 of the futures" in row
 
 
 def test_x8_three_options_print_the_rows_and_the_refusal_line():
@@ -961,7 +978,7 @@ def test_a_refused_grid_prints_its_refusal_in_place_and_the_run_goes_on():
     code, out, _ = _cli(str(FTB), "--crash-panel", "drop=1.5;year=1;recovery=permanent", "-q")
     assert code == 0
     assert "crash panel — refused (drop_out_of_range): drop 1.5 is outside (0, 0.99]" in out
-    assert out.startswith("Condo: $200,502")
+    assert out.startswith("Condo: $196,599")
     code, out, _ = _cli(str(FTB), "--crash-panel", "drop=0.1;year=11;recovery=permanent", "--json")
     panel = json.loads(out)["crash_panel"]
     assert panel["refused"] == {"code": "year_out_of_range",
@@ -997,8 +1014,7 @@ def test_the_json_block_is_the_runner_document():
     (be,) = panel["break_evens"]
     # One input, one name: the flag's `drop=` is the break-even's `crash.drop`.
     assert (be["key"], be["bracket"]) == ("crash.drop", [0.0, 0.99])
-    assert be["no_crossing"] == {"cheaper": "condo", "lo": 0.0, "hi": 0.99,
-                                 "tie_bands": [[None, None]]}
+    assert be["no_crossing"] == {"cheaper": "condo", "lo": 0.0, "hi": 0.99, "tie_bands": []}
     assert "widen" not in json.dumps(panel)
 
 
@@ -1016,9 +1032,13 @@ def _no_crossing_case(spec, arg: str):
 
 
 def test_no_crossing_tie_throughout_where_every_row_is_a_tie():
-    """FTB, full:7 from year 1: m(10) = 1, so every row is the base's 3.25%
-    tie, and the line says so instead of "condo is cheaper throughout"."""
-    line, states, record = _no_crossing_case(_spec(_raw(FTB)),
+    """FTB at a $1,840 rent, full:7 from year 1: m(10) = 1, so every row is
+    the base's 4.76% tie, and the line says so instead of "condo is cheaper
+    throughout" (FTB's own $1,850 is decisive since Québec's first-time-buyer
+    credit is counted, and prints that)."""
+    raw = _raw(FTB)
+    raw["rent"]["monthly_rent"] = 1_840
+    line, states, record = _no_crossing_case(_spec(raw),
                                              "drop=0.1,0.4,0.99;year=1;recovery=full:7")
     assert set(states.values()) == {"tie"}
     assert line == ("  break-even: no crossing from no drop to a 99% drop: too close to call "
@@ -1052,15 +1072,17 @@ def test_no_crossing_tie_then_decisive():
 def test_no_crossing_decisive_then_tie():
     """FTB-25L, full:15 from year 11: four of the fifteen recovery years fall
     after the sale, so the sale meets part of the drop and a deep enough one
-    brings the condo's lead inside the band without crossing."""
+    brings the condo's lead inside the band without crossing (at 98.28%;
+    97.27% before Québec's first-time-buyer credit was counted, so the
+    deepest row is 99%, not 98%)."""
     line, states, record = _no_crossing_case(_spec(_ftb_laddered(25)),
-                                             "drop=0.4,0.9,0.98;year=11;recovery=full:15")
-    assert states == {0.4: "option", 0.9: "option", 0.98: "tie"}
+                                             "drop=0.4,0.9,0.99;year=11;recovery=full:15")
+    assert states == {0.4: "option", 0.9: "option", 0.99: "tie"}
     assert line == ("  break-even: no crossing from no drop to a 99% drop: condo is cheaper "
-                    "below 97.50%; too close to call from 97.50% to a 99% drop "
+                    "below 98.28%; too close to call from 98.28% to a 99% drop "
                     "[solved, central case]")
     (band,) = record["tie_bands"]
-    assert 0.9 < band[0] < 0.98 and band[1] is None
+    assert 0.9 < band[0] < 0.99 and band[1] is None
 
 
 def _synthetic(fracs):

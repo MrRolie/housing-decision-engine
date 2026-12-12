@@ -33,6 +33,7 @@ from tests.decomposition_runs import (
     ALL_OTHER, CONDO_ONLY, FIXTURE, INCOME, MONTREAL, MORTGAGE, RARE2, _block_text, _cli,
     _load, _strict, force_income_move, not_printable_at_every_figure, run, untag)
 from tests.test_decomposition_sentences import TWINS
+from tests.test_wait_central import _base as _waiting
 
 
 def _inputs(raw):
@@ -267,6 +268,7 @@ def _no_distance_single_option(tmp_path, monkeypatch):
 
 WITNESSES = {
     "REFUSAL_CODES": {
+        "beside_wait": _whole(_waiting(**{"rent.invested_down_payment": 900_000})),
         "no_futures": _whole(MONTREAL),
         "too_few_futures": _whole(MORTGAGE, "39"),
         "single_option": _whole(CONDO_ONLY),

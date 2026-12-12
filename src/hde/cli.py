@@ -11,10 +11,11 @@ import re
 import sys
 from pathlib import Path
 
+from .money import money
 from .reporting import format_text_report, verdict_line
 from .run import (  # noqa: F401 - the two warning constants are re-exported
     PRIOR_WITHOUT_MONTE_CARLO, RATES_WITHOUT_MONTE_CARLO, RunRefused, check_options,
-    document, parse_crash_panel, run_pipeline,
+    document, dumps, parse_crash_panel, run_pipeline,
 )
 from .rate_paths import RatePathsChanged
 
@@ -186,6 +187,14 @@ def _main() -> int:
              "rides --json as 'break_evens'",
     )
     parser.add_argument(
+        "--break-even-done",
+        action="append",
+        default=[],
+        metavar="KEY[,KEY...]",
+        help="Keys earlier calls of this answer broke even on (repeatable): the "
+             "'[next call] break even:' lines leave them out",
+    )
+    parser.add_argument(
         "--crash-panel",
         type=str,
         default=None,
@@ -274,6 +283,7 @@ def _main() -> int:
         decompose_paths=(None if args.decompose in (None, _DECOMPOSE_AT_NUM_SIMS)
                          else args.decompose),
         crash_panel=args.crash_panel,
+        break_even_done=args.break_even_done,
         monte_carlo=not args.no_monte_carlo,
         deterministic=not args.no_deterministic,
         read_back_only=bool(args.read_back),
@@ -309,6 +319,18 @@ def _main() -> int:
     if raw is None:
         print("Configuration error: Empty configuration file", file=sys.stderr)
         return 1
+    # The story and its plots draw no wait: refused on the config's own key,
+    # before anything is priced or printed, as the flags alone refuse above.
+    story_flag = "--story" if args.story else "--plots" if args.plots else None
+    if story_flag is not None and isinstance(raw, dict) and "wait" in raw:
+        from .story_plots import WAIT_REFUSAL
+        print(f"Error: {story_flag} {WAIT_REFUSAL}", file=sys.stderr)
+        return 1
+    if story_flag is not None and isinstance(raw, dict):
+        from .story_plots import AT_HOME_REFUSAL, at_home
+        if isinstance(raw.get("rent"), dict) and at_home(raw["rent"]):
+            print(f"Error: {story_flag} {AT_HOME_REFUSAL}", file=sys.stderr)
+            return 1
 
     # Warnings print to stderr as the run gathers them, so --quiet and piped
     # stdout stay clean; the same list rides the --json document. The wall
@@ -330,8 +352,7 @@ def _main() -> int:
     # Output results. --read-back keeps stdout to the block alone, so a caller
     # that wants only the lines to carry does not have to parse them out.
     if args.json and not args.read_back:
-        import json as _json
-        print(_json.dumps(document(run), indent=2, ensure_ascii=False))
+        print(dumps(document(run)))
         # plots/story still render below when requested
     elif args.read_back:
         pass  # the block below is the whole of stdout
@@ -341,21 +362,21 @@ def _main() -> int:
         if det_result is not None:
             parts = []
             if det_result.condo is not None:
-                parts.append(f"Condo: ${det_result.condo.total_pv:,.0f}")
+                parts.append(f"Condo: {money(det_result.condo.total_pv)}")
             if det_result.house is not None:
-                parts.append(f"House: ${det_result.house.total_pv:,.0f}")
+                parts.append(f"House: {money(det_result.house.total_pv)}")
             if det_result.rent is not None:
-                parts.append(f"Rent: ${det_result.rent.total_pv:,.0f}")
+                parts.append(f"Rent: {money(det_result.rent.total_pv)}")
             sentence = verdict_line(verdict)
             print("  ".join(parts) + (f" | {sentence}" if sentence else ""))
         elif mc_result is not None:
             parts = []
             if mc_result.condo is not None:
-                parts.append(f"Condo MC mean: ${mc_result.condo.summary.mean:,.0f}")
+                parts.append(f"Condo MC mean: {money(mc_result.condo.summary.mean)}")
             if mc_result.house is not None:
-                parts.append(f"House MC mean: ${mc_result.house.summary.mean:,.0f}")
+                parts.append(f"House MC mean: {money(mc_result.house.summary.mean)}")
             if mc_result.rent is not None:
-                parts.append(f"Rent MC mean: ${mc_result.rent.summary.mean:,.0f}")
+                parts.append(f"Rent MC mean: {money(mc_result.rent.summary.mean)}")
             print("  ".join(parts))
     else:
         # Print full report — requires deterministic results

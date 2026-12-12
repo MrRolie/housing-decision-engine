@@ -1372,7 +1372,7 @@ class TestRefusals:
         the reader something false about a field that exists and moves."""
         raw = yaml.safe_load(SINGLE_PATH.read_text(encoding="utf-8"))
         assert single_path_run(load_config_dict(raw))
-        rows = run_sweep(raw, "condo.mortgage_rate", [0.044, 0.048, 0.053],
+        rows = run_sweep(raw, "condo.mortgage_rate", [0.042, 0.048, 0.056],
                          monte_carlo=False)["rows"]
         assert [(r["decisive"], r["rule"]) for r in rows] == [
             (True, "margin_band"), (False, "margin_band"), (True, "margin_band")]
